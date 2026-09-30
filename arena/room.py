@@ -65,6 +65,7 @@ class TrainingRoom:
         if not 0 <= seed <= 2**32 - 1:
             raise ValueError("seed must fit in 32 bits")
         self.rules = rules
+        self.managed = False
         self.spot_rules = load_spot_rules_for_date(start_day) if spot_rules_snapshot is None else dict(spot_rules_snapshot)
         self.start_day = start_day
         self.seed = seed
@@ -183,6 +184,8 @@ class TrainingRoom:
         raise PermissionError("invalid room access token")
 
     def check_invite(self, code: str) -> None:
+        if not isinstance(code, str) or not code.strip():
+            raise ValueError("room invite code is required")
         if not compare_digest(token_hash(code.strip().upper()), self.invite_digest):
             raise ValueError("invalid room invite code")
 
@@ -192,8 +195,12 @@ class TrainingRoom:
 
     def join(self, code: str | None, seat_id: str, name: str, token_digest: str,
              telemetry_mode: str = "delayed") -> None:
-        if code is not None:
-            self.check_invite(code)
+        self.check_invite(code)
+        self.assign_seat(seat_id, name, token_digest, telemetry_mode)
+
+    def assign_seat(self, seat_id: str, name: str, token_digest: str,
+                    telemetry_mode: str = "delayed") -> None:
+        """Internal assignment after management authorization or trusted replay."""
         if self.started:
             raise ValueError("room has already started")
         if seat_id not in self.seats:

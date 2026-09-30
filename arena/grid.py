@@ -5,6 +5,8 @@ actual topology. It exposes congestion and a price stress signal.
 """
 
 from dataclasses import asdict, dataclass
+from collections import deque
+from math import isfinite
 
 
 @dataclass(frozen=True)
@@ -32,33 +34,70 @@ def _clamp(value: float, cap: float) -> float:
 def clear_grid(generation_mw: dict[str, float], demand_mw: dict[str, float],
                west_central_capacity_mw: float, east_central_capacity_mw: float,
                import_capacity_mw: float) -> GridState:
+    zones = ("west", "central", "east")
+    if set(generation_mw) != set(zones) or set(demand_mw) != set(zones):
+        raise ValueError("grid requires west, central and east")
     for value in (*generation_mw.values(), *demand_mw.values(),
                   west_central_capacity_mw, east_central_capacity_mw, import_capacity_mw):
-        if value < 0:
-            raise ValueError("grid quantities must be nonnegative")
-    missing = max(sum(demand_mw.values()) - sum(generation_mw.values()), 0)
-    imports = min(missing, import_capacity_mw)
-    west_net = generation_mw["west"] - demand_mw["west"]
-    east_net = generation_mw["east"] - demand_mw["east"]
-    central_net = generation_mw["central"] + imports - demand_mw["central"]
-    west_flow = _clamp(west_net, west_central_capacity_mw)
-    east_flow = _clamp(east_net, east_central_capacity_mw)
-    central_after = central_net + west_flow + east_flow
-    unserved = {"west": max(-west_net - west_central_capacity_mw, 0),
-                "east": max(-east_net - east_central_capacity_mw, 0),
-                "central": max(-central_after, 0)}
-    surplus = {"west": max(west_net - west_central_capacity_mw, 0),
-               "east": max(east_net - east_central_capacity_mw, 0),
-               "central": max(central_after, 0)}
+        if type(value) not in (int, float) or not isfinite(value) or value < 0:
+            raise ValueError("grid quantities must be finite and nonnegative")
+    # Feasible transport, not AC power flow or economic dispatch. Every supplied
+    # MWh must originate at a generator/import and traverse a capacity-limited path.
+    residual = {node: {} for node in ("source", *zones, "external", "sink")}
+
+    def edge(left, right, capacity):
+        residual[left][right] = capacity
+        residual[right].setdefault(left, 0.0)
+
+    for zone in zones:
+        edge("source", zone, generation_mw[zone])
+        edge(zone, "sink", demand_mw[zone])
+    for zone, capacity in (("west", west_central_capacity_mw),
+                           ("east", east_central_capacity_mw)):
+        edge(zone, "central", capacity)
+        edge("central", zone, capacity)
+
+    def augment():
+        while True:
+            parents = {"source": None}
+            queue = deque(["source"])
+            while queue and "sink" not in parents:
+                node = queue.popleft()
+                for other, capacity in residual[node].items():
+                    if capacity > 1e-10 and other not in parents:
+                        parents[other] = node
+                        queue.append(other)
+            if "sink" not in parents:
+                return
+            amount = float("inf")
+            node = "sink"
+            while parents[node] is not None:
+                previous = parents[node]
+                amount = min(amount, residual[previous][node])
+                node = previous
+            node = "sink"
+            while parents[node] is not None:
+                previous = parents[node]
+                residual[previous][node] -= amount
+                residual[node][previous] += amount
+                node = previous
+
+    augment()  # Use deliverable domestic generation before importing.
+    edge("source", "external", import_capacity_mw)
+    edge("external", "central", import_capacity_mw)
+    augment()
+    imports = import_capacity_mw - residual["source"]["external"]
+    west_flow = west_central_capacity_mw - residual["west"]["central"]
+    east_flow = east_central_capacity_mw - residual["east"]["central"]
+    unserved = {zone: max(0.0, residual[zone]["sink"]) for zone in zones}
+    surplus = {zone: max(0.0, residual["source"][zone]) for zone in zones}
     unmet = sum(unserved.values())
-    served = {zone: round(1 - min(shortage / demand_mw[zone], 1), 6)
-              if demand_mw[zone] > 0 else 1.0
-              for zone, shortage in unserved.items()}
-    congested = abs(west_net) > west_central_capacity_mw or abs(east_net) > east_central_capacity_mw
+    served = {zone: 1 - min(unserved[zone] / demand_mw[zone], 1)
+              if demand_mw[zone] > 0 else 1.0 for zone in zones}
+    congested = any(abs(flow) >= cap - 1e-9 and (unmet > 1e-9 or sum(surplus.values()) > 1e-9)
+                    for flow, cap in ((west_flow, west_central_capacity_mw),
+                                      (east_flow, east_central_capacity_mw)))
     adder = min(0.25, unmet * 0.022 + (0.025 if congested else 0))
-    return GridState(round(west_flow, 3), round(east_flow, 3),
-                     west_central_capacity_mw, east_central_capacity_mw,
-                     round(imports, 3), congested, round(unmet, 3),
-                     {zone: round(value, 3) for zone, value in unserved.items()},
-                     {zone: round(value, 3) for zone, value in surplus.items()},
-                     served, round(adder, 4))
+    return GridState(west_flow, east_flow, west_central_capacity_mw,
+                     east_central_capacity_mw, imports, congested, unmet,
+                     unserved, surplus, served, round(adder, 4))

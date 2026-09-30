@@ -130,11 +130,11 @@ class Market:
             raise MarketError("market is closed today")
         if side not in {"buy", "sell"}:
             raise MarketError("side must be buy or sell")
-        if not 0 <= period < self.rules.periods_per_day:
+        if type(period) is not int or not 0 <= period < self.rules.periods_per_day:
             raise MarketError("invalid delivery period")
-        if not isfinite(price) or not self.rules.fusion_price_min <= price <= self.rules.fusion_price_max:
+        if type(price) not in (int, float) or not isfinite(price) or not self.rules.fusion_price_min <= price <= self.rules.fusion_price_max:
             raise MarketError("price outside fusion limits")
-        if not isfinite(quantity_mwh) or quantity_mwh <= 0:
+        if type(quantity_mwh) not in (int, float) or not isfinite(quantity_mwh) or quantity_mwh <= 0:
             raise MarketError("quantity_mwh must be positive")
         if quantity_mwh > self.rules.max_order_quantity_mwh:
             raise MarketError("order quantity exceeds limit")

@@ -8,6 +8,7 @@ never stores account credentials, raw browser input, or claimed human intent.
 from datetime import datetime, timezone
 from contextlib import contextmanager
 import json
+from math import isfinite
 from pathlib import Path
 import sqlite3
 from uuid import uuid4
@@ -21,6 +22,17 @@ LABELS = {
     "market_regime": {"scarce", "balanced", "surplus", "uncertain"},
     "anomaly": {"yes", "no", "uncertain"},
 }
+
+
+def safe_evidence(value):
+    """Preserve malformed historical evidence as tagged data, never JSON NaN/Inf."""
+    if isinstance(value, float) and not isfinite(value):
+        return {"invalid_number": str(value)}
+    if isinstance(value, dict):
+        return {key: safe_evidence(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [safe_evidence(item) for item in value]
+    return value
 
 
 def utc_now() -> str:
@@ -76,10 +88,10 @@ class DecisionStore:
                 (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""", [
                 (r["id"], r["room_id"], r["schema_version"], r["seat_id"], r["controller"],
                  r["kind"], r["recorded_at"], r["trading_day"], r["point"],
-                 r["market_event_index"], json.dumps(r["observation"], ensure_ascii=False),
-                 json.dumps(r["intent"], ensure_ascii=False),
-                 json.dumps(r["outcome"], ensure_ascii=False),
-                 json.dumps(r["policy"], ensure_ascii=False)) for r in records])
+                 r["market_event_index"], json.dumps(safe_evidence(r["observation"]), ensure_ascii=False, allow_nan=False),
+                 json.dumps(safe_evidence(r["intent"]), ensure_ascii=False, allow_nan=False),
+                 json.dumps(safe_evidence(r["outcome"]), ensure_ascii=False, allow_nan=False),
+                 json.dumps(safe_evidence(r["policy"]), ensure_ascii=False, allow_nan=False)) for r in records])
 
     def annotate(self, room_id: str, decision_id: str, label_key: str, label_value: str,
                  annotator_id: str, rationale: str, confidence: float | None = None,
@@ -129,10 +141,10 @@ class DecisionStore:
                        "controller": row["controller"], "kind": row["kind"],
                        "recorded_at": row["recorded_at"], "trading_day": row["trading_day"],
                        "point": row["point"], "market_event_index": row["market_event_index"],
-                       "observation": json.loads(row["observation_json"]),
-                       "intent": json.loads(row["intent_json"]),
-                       "outcome": json.loads(row["outcome_json"]),
-                       "policy": json.loads(row["policy_json"])}
+                       "observation": safe_evidence(json.loads(row["observation_json"])),
+                       "intent": safe_evidence(json.loads(row["intent_json"])),
+                       "outcome": safe_evidence(json.loads(row["outcome_json"])),
+                       "policy": safe_evidence(json.loads(row["policy_json"]))}
 
     def annotations(self, room_id: str) -> list[dict]:
         with self._connect() as connection:

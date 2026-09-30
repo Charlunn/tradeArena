@@ -7,6 +7,7 @@ from hashlib import sha256
 from hmac import compare_digest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
+from math import isfinite
 from pathlib import Path
 from secrets import token_hex, token_urlsafe
 from threading import RLock
@@ -37,6 +38,29 @@ ROOM_DATA = ROOT / "data" / "rooms"
 ROOMS: dict[str, TrainingRoom] = {}
 ROOM_LOCK = RLock()
 MANAGEMENT = Management(ROOT / "data" / "management.json")
+
+
+def strict_int(value: object) -> int:
+    if type(value) is not int:
+        raise ValueError("expected an integer")
+    return value
+
+
+def strict_number(value: object) -> float:
+    if type(value) not in (int, float) or not isfinite(value):
+        raise ValueError("expected a finite number")
+    return float(value)
+
+
+def validate_json_numbers(value: object) -> None:
+    if isinstance(value, float) and not isfinite(value):
+        raise ValueError("non-finite JSON number")
+    if isinstance(value, dict):
+        for item in value.values():
+            validate_json_numbers(item)
+    elif isinstance(value, list):
+        for item in value:
+            validate_json_numbers(item)
 
 
 def decision_store() -> DecisionStore:
@@ -234,6 +258,7 @@ def save_room(room_id: str, room: TrainingRoom) -> None:
                "start_day": room.start_day.isoformat(), "seed": room.seed,
                "host_digest": room.host_digest, "invite_digest": room.invite_digest,
                "additional_host_digests": sorted(room.additional_host_digests),
+               "managed": room.managed,
                "scenario_controls": room.scenario_controls,
                "month_preset_snapshot": room.month_preset,
                "roster_settings": room.roster_settings,
@@ -276,11 +301,13 @@ def load_room(room_id: str) -> TrainingRoom:
                         payload.get("roster_settings"),
                         payload.get("month_preset_snapshot"),
                         payload.get("spot_rules", {}))
+    # Unmarked legacy rooms fail closed when account management is configured.
+    room.managed = payload.get("managed", bool(MANAGEMENT.read()["accounts"]))
     room.additional_host_digests = set(payload.get("additional_host_digests", []))
     for command in payload["commands"]:
         kind = command["type"]
         if kind == "join":
-            room.join(None, command["seat_id"], command["name"],
+            room.assign_seat(command["seat_id"], command["name"],
                       command["token_digest"], command["telemetry_mode"])
         elif kind == "start":
             room.start()
@@ -337,9 +364,10 @@ class ArenaHandler(BaseHTTPRequestHandler):
 
     def _body(self) -> dict:
         length = int(self.headers.get("Content-Length", "0"))
-        if length > 65536:
+        if not 0 <= length <= 65536:
             raise ValueError("request body too large")
         data = json.loads(self.rfile.read(length) or b"{}")
+        validate_json_numbers(data)
         if not isinstance(data, dict):
             raise ValueError("request body must be an object")
         return data
@@ -377,7 +405,8 @@ class ArenaHandler(BaseHTTPRequestHandler):
     @staticmethod
     def _check_managed_room(room_id: str, token: str) -> None:
         data = MANAGEMENT.read()
-        if data.get("room_id") != room_id:
+        room = ROOMS.get(room_id)
+        if room is not None and not room.managed:
             return
         for account in data["accounts"].values():
             allowed = account.get("enabled", True) and (
@@ -552,7 +581,7 @@ class ArenaHandler(BaseHTTPRequestHandler):
             elif parts == ["api", "rooms"]:
                 start_day = date.fromisoformat(body["start_day"])
                 rules = load_rules_for_date(start_day)
-                seed = int(body.get("seed", 42))
+                seed = strict_int(body.get("seed", 42))
                 invite_code = token_hex(4).upper()
                 host_token = token_urlsafe(32)
                 room = TrainingRoom(rules, start_day, seed,
@@ -576,6 +605,8 @@ class ArenaHandler(BaseHTTPRequestHandler):
                         self._json(200, room.lobby(body["invite_code"]))
                         return
                     if action == "join":
+                        if room.managed:
+                            raise PermissionError("managed rooms require account assignment")
                         seat_token = token_urlsafe(32)
                         room.join(body["invite_code"], body["seat_id"], body["name"],
                                   token_hash(seat_token), body.get("telemetry_mode", "delayed"))
@@ -634,8 +665,8 @@ class ArenaHandler(BaseHTTPRequestHandler):
                             room.ai_round()
                         elif action == "orders":
                             result_order = room.submit(seat_id, body["side"], date.fromisoformat(body["delivery_day"]),
-                                                       int(body["period"]), float(body["price"]),
-                                                       float(body["quantity_mwh"]))
+                                                       strict_int(body["period"]), strict_number(body["price"]),
+                                                       strict_number(body["quantity_mwh"]))
                         elif action == "orders-batch":
                             room.submit_batch(seat_id, body["orders"])
                         elif action == "auction-submit":
@@ -647,14 +678,14 @@ class ArenaHandler(BaseHTTPRequestHandler):
                         elif action == "cancel-period":
                             room.cancel_period(seat_id, body["order_ids"])
                         elif action == "cancel":
-                            room.cancel(seat_id, int(body["order_id"]))
+                            room.cancel(seat_id, strict_int(body["order_id"]))
                         elif action == "production-plan":
                             room.set_production_plan(seat_id, date.fromisoformat(body["delivery_day"]), body["mode"])
                         elif action == "generation-plan":
                             room.set_generation_plan(seat_id, date.fromisoformat(body["delivery_day"]),
-                                                     float(body["available_fraction"]))
+                                                     strict_number(body["available_fraction"]))
                         else:
-                            room.curtail(seat_id, int(body["duration_points"]), float(body["fraction"]))
+                            room.curtail(seat_id, strict_int(body["duration_points"]), strict_number(body["fraction"]))
                     except (ValueError, MarketError, KeyError, TypeError, OverflowError) as error:
                         room.trace(seat_id, "organizer" if is_host else "human", action,
                                    observation, intent, {"accepted": False, "reason_code": str(error)})
@@ -686,7 +717,7 @@ class ArenaHandler(BaseHTTPRequestHandler):
                     digest = sha256(json.dumps(overrides, sort_keys=True).encode()).hexdigest()[:8]
                     values["version"] = rules.version + "+" + digest
                     rules = MarketRules.from_dict(values)
-                seed = int(body.get("seed", 42))
+                seed = strict_int(body.get("seed", 42))
                 role = body.get("human_role", "industrial_user")
                 controls = body.get("scenario_controls", {})
                 if not isinstance(controls, dict):
@@ -707,13 +738,13 @@ class ArenaHandler(BaseHTTPRequestHandler):
                 if len(parts) == 4 and parts[3] == "orders":
                     match.submit_human(
                         body["side"], date.fromisoformat(body["delivery_day"]),
-                        int(body["period"]), float(body["price"]),
-                        float(body["quantity_mwh"]),
+                        strict_int(body["period"]), strict_number(body["price"]),
+                        strict_number(body["quantity_mwh"]),
                     )
                     save_match(parts[2], match)
                     self._json(200, match.snapshot())
                 elif len(parts) == 4 and parts[3] == "cancel":
-                    match.cancel_human(int(body["order_id"]))
+                    match.cancel_human(strict_int(body["order_id"]))
                     save_match(parts[2], match)
                     self._json(200, match.snapshot())
                 elif len(parts) == 4 and parts[3] == "ai-round":
@@ -733,13 +764,13 @@ class ArenaHandler(BaseHTTPRequestHandler):
                     save_match(parts[2], match)
                     self._json(200, match.snapshot())
                 elif len(parts) == 4 and parts[3] == "production-curtail":
-                    match.curtail_production(int(body["duration_points"]), float(body["fraction"]))
+                    match.curtail_production(strict_int(body["duration_points"]), strict_number(body["fraction"]))
                     save_match(parts[2], match)
                     self._json(200, match.snapshot())
                 elif len(parts) == 4 and parts[3] == "price-response":
                     threshold = body.get("threshold")
                     match.set_price_response(None if threshold is None else float(threshold),
-                                             float(body.get("fraction", 0)))
+                                             strict_number(body.get("fraction", 0)))
                     save_match(parts[2], match)
                     self._json(200, match.snapshot())
                 elif len(parts) == 4 and parts[3] == "statement-confirm":
@@ -841,11 +872,12 @@ class ArenaHandler(BaseHTTPRequestHandler):
                     if not old.finished:
                         raise ValueError("当前比赛尚未结束")
                 start_day = date.fromisoformat(body["start_day"])
-                seed = int(body.get("seed", 42))
+                seed = strict_int(body.get("seed", 42))
                 room_id = uuid4().hex[:12]
                 host_token = MANAGEMENT.room_token(data, room_id, account["username"])
                 room = TrainingRoom(load_rules_for_date(start_day), start_day, seed,
                                     token_hash(host_token), token_hash(token_urlsafe(24)))
+                room.managed = True
                 ROOMS[room_id] = room
                 save_room(room_id, room)
                 data["room_id"] = room_id
@@ -914,7 +946,7 @@ class ArenaHandler(BaseHTTPRequestHandler):
                     prepared.append((member, seat_id))
                 for member, seat_id in prepared:
                     seat_token = MANAGEMENT.room_token(data, room_id, member["username"])
-                    room.join(None, seat_id, member["name"], token_hash(seat_token))
+                    room.assign_seat(seat_id, member["name"], token_hash(seat_token))
                     room.trace(seat_id, "organizer", "seat_assignment",
                                {"trading_day": room.trading_day.isoformat(), "point": room.current_point,
                                 "market_event_index": len(room.market.events)},
@@ -940,7 +972,7 @@ class ArenaHandler(BaseHTTPRequestHandler):
                     raise ValueError("成员已有主体")
                 seat_id = body["seat_id"]
                 seat_token = MANAGEMENT.room_token(data, room_id, member["username"])
-                room.join(None, seat_id, member["name"], token_hash(seat_token))
+                room.assign_seat(seat_id, member["name"], token_hash(seat_token))
                 room.trace(seat_id, "organizer" if action == "assign" else "human",
                            "seat_assignment",
                            {"trading_day": room.trading_day.isoformat(), "point": room.current_point,
