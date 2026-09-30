@@ -19,9 +19,11 @@ from zipfile import ZipFile, ZIP_DEFLATED
 from .config import MarketRules, load_rules_for_date
 from .decision_data import (DecisionStore, SCHEMA_VERSION as DECISION_SCHEMA_VERSION,
                             TAXONOMY_VERSION, utc_now)
+from .engine_version import ENGINE_VERSION, ENGINE_FINGERPRINT, require_compatible
 from .core import MarketError
 from .game import BOTS, GameSession
 from .management import Management
+from .state_lock import StateDirectoryLock
 from .monthly import simulate_month
 from .production import profiles
 from .room import TrainingRoom, token_hash
@@ -80,11 +82,11 @@ def training_export(room_id: str, room: TrainingRoom) -> dict:
             "filled_mwh": round(order.quantity_mwh - order.remaining_mwh, 6),
             "fill_ratio": round((order.quantity_mwh - order.remaining_mwh) / order.quantity_mwh, 6),
             "trade_ids": trade_ids_by_order.get(order.id, [])}
-    return {"manifest": {"schema_version": DECISION_SCHEMA_VERSION,
+    return {"manifest": {"schema_version": DECISION_SCHEMA_VERSION, "engine_version": ENGINE_VERSION, "engine_fingerprint": ENGINE_FINGERPRINT,
                          "taxonomy_version": TAXONOMY_VERSION, "room_id": room_id,
                          "exported_at": utc_now(), "source": "synthetic_training_room",
                          "capture_note": "Decision evidence starts when this feature is enabled; older room history cannot be reconstructed as observations.",
-                         "observation_note": "Pre-action server reconstruction; do not join future outcomes into policy inputs.",
+                         "observation_note": "Client-referenced server snapshot when available, otherwise explicitly marked server reconstruction; not proof of human attention. Never join future outcomes into policy inputs.",
                          "actor_note": "AI means deterministic heuristic policy, not a trained model."},
             "rules": asdict(room.rules), "spot_rules": room.spot_rules,
             "start_day": room.start_day.isoformat(),
@@ -118,6 +120,7 @@ def subject_analysis(room: TrainingRoom, decision_counts: dict[str, int]) -> lis
              "size": seat.size, "controller": "human" if seat.is_human else "ai",
              "decision_records": decision_counts.get(seat.id, 0),
              "orders": orders.get(seat.id, 0), "trades": trades.get(seat.id, 0),
+             "training_evaluation": room.evaluation(seat.id),
              "traded_mwh": round(volumes.get(seat.id, 0.0), 3),
              "simulated_settlement_yuan": round(sum(row.total_yuan for row in room.settlements[seat.id]), 2)}
             for seat in room.seats.values()]
@@ -136,7 +139,7 @@ def write_training_archive(room_id: str, room: TrainingRoom, output) -> None:
 
     with ZipFile(output, "w", compression=ZIP_DEFLATED, compresslevel=6) as archive:
         archive.writestr("manifest.json", json.dumps({
-            "schema_version": DECISION_SCHEMA_VERSION, "taxonomy_version": TAXONOMY_VERSION,
+            "schema_version": DECISION_SCHEMA_VERSION, "engine_version": ENGINE_VERSION, "engine_fingerprint": ENGINE_FINGERPRINT, "taxonomy_version": TAXONOMY_VERSION,
             "room_id": room_id, "exported_at": utc_now(), "source": "synthetic_training_room",
             "observation_semantics": "server_reconstructed_pre_action",
             "posthoc_files": ["order_outcomes.jsonl", "settlements.jsonl"],
@@ -182,6 +185,7 @@ def write_training_archive(room_id: str, room: TrainingRoom, output) -> None:
 def save_match(match_id: str, match: GameSession) -> None:
     DATA.mkdir(parents=True, exist_ok=True)
     payload = {
+        "engine_version": ENGINE_VERSION, "engine_fingerprint": ENGINE_FINGERPRINT,
         "schema_version": 2 if match.legacy_external_bot else (4 if match.network_enabled or match.production else 3),
         "rules": asdict(match.rules), "start_day": match.start_day.isoformat(),
         "spot_rules": match.spot_rules,
@@ -208,6 +212,7 @@ def load_match(match_id: str) -> GameSession:
     if not path.exists():
         raise ValueError("match not found")
     payload = json.loads(path.read_text(encoding="utf-8"))
+    require_compatible(payload)
     if payload.get("schema_version") not in (2, 3, 4):
         raise ValueError("saved match uses an older clock version")
     match = GameSession(MarketRules.from_dict(payload["rules"]),
@@ -253,7 +258,8 @@ def load_match(match_id: str) -> GameSession:
 
 def save_room(room_id: str, room: TrainingRoom) -> None:
     ROOM_DATA.mkdir(parents=True, exist_ok=True)
-    payload = {"schema_version": 2, "rules": asdict(room.rules),
+    payload = {"schema_version": 2, "engine_version": ENGINE_VERSION,
+               "engine_fingerprint": ENGINE_FINGERPRINT, "rules": asdict(room.rules),
                "spot_rules": room.spot_rules,
                "start_day": room.start_day.isoformat(), "seed": room.seed,
                "host_digest": room.host_digest, "invite_digest": room.invite_digest,
@@ -289,6 +295,7 @@ def load_room(room_id: str) -> TrainingRoom:
                             spot_rules_snapshot=payload.get("spot_rules", {}))
         save_room(room_id, room)
         return room
+    require_compatible(payload)
     if payload.get("schema_version") != 2:
         raise ValueError("unsupported room version")
     room = TrainingRoom(MarketRules.from_dict(payload["rules"]),
@@ -649,6 +656,8 @@ class ArenaHandler(BaseHTTPRequestHandler):
                                    if seat_id else {"trading_day": room.trading_day.isoformat(),
                                        "point": room.current_point, "market_event_index": len(room.market.events),
                                        "rules_version": room.rules.version})
+                    if seat_id:
+                        observation = room.client_observation(seat_id, body.get("observation_version"), observation)
                     intent = {"action": action, **{key: body[key] for key in (
                         "side", "delivery_day", "period", "price", "quantity_mwh", "order_id",
                         "mode", "available_fraction", "duration_points", "fraction", "orders", "order_ids") if key in body}}
@@ -1029,21 +1038,28 @@ class ArenaHandler(BaseHTTPRequestHandler):
 
 
 def main() -> None:
+    global DATA, ROOM_DATA, MANAGEMENT
     parser = argparse.ArgumentParser()
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8765)
     parser.add_argument("--home", choices=("solo", "room"), default="solo",
                         help="landing page for this deployment")
+    parser.add_argument("--data-dir", type=Path, default=ROOT / "data")
     args = parser.parse_args()
+    DATA = args.data_dir / "matches"
+    ROOM_DATA = args.data_dir / "rooms"
+    MANAGEMENT = Management(args.data_dir / "management.json")
     ArenaHandler.home_page = "room.html" if args.home == "room" else "index.html"
-    server = ThreadingHTTPServer((args.host, args.port), ArenaHandler)
-    print(f"Elec Trade Arena: http://{args.host}:{args.port}", flush=True)
-    try:
-        server.serve_forever()
-    except KeyboardInterrupt:
-        pass
-    finally:
-        server.server_close()
+    with StateDirectoryLock(args.data_dir):
+        server = ThreadingHTTPServer((args.host, args.port), ArenaHandler)
+        print(f"Elec Trade Arena: http://{args.host}:{args.port}", flush=True)
+        try:
+            server.serve_forever()
+        except KeyboardInterrupt:
+            pass
+        finally:
+            server.server_close()
+
 
 
 if __name__ == "__main__":

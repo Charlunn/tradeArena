@@ -46,8 +46,8 @@ def new_record(room_id: str, seat_id: str | None, controller: str, kind: str,
             "kind": kind, "recorded_at": utc_now(),
             "trading_day": observation.get("trading_day"), "point": observation.get("point"),
             "market_event_index": observation.get("market_event_index"),
-            "observation": observation, "intent": intent, "outcome": outcome,
-            "policy": policy or {}}
+            "observation": safe_evidence(observation), "intent": safe_evidence(intent), "outcome": safe_evidence(outcome),
+            "policy": safe_evidence(policy or {})}
 
 
 class DecisionStore:

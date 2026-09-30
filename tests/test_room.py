@@ -116,7 +116,7 @@ class RoomTests(unittest.TestCase):
         thermal_total = sum(-sum(large._actual(row.id, delivery)[72:76])
                             for row in large.roster
                             if row.kind == "generator" and row.archetype == "thermal")
-        dispatched = sum(large.scenario.grid_at(delivery, point)["generation"]["thermal_mw"]
+        dispatched = sum(large.scenario.grid_at(delivery, point)["metered_generation"]["thermal_mw"]
                          for point in range(72, 76)) / 4
         self.assertAlmostEqual(thermal_total, dispatched, delta=.01)
         small = make()
@@ -219,7 +219,7 @@ class RoomTests(unittest.TestCase):
                          round(sum(match._forecast(client, day, 12)
                                    for client in vpp.client_ids), 4))
         before = sum(match._actual(vpp.id, day))
-        for _ in range(12 * 4):
+        while match.current_point < 12 * 4:
             match.advance_tick()
         match.curtail(vpp.id, 4, 0.2)
         self.assertLess(sum(match._actual(vpp.id, day)), before)
@@ -280,7 +280,7 @@ class RoomTests(unittest.TestCase):
         after = match.snapshot("token-a")
         self.assertNotEqual(before["own"]["forecast_mwh"], after["own"]["forecast_mwh"])
         self.assertNotEqual(old_prices, match.scenario.prices(delivery))
-        for _ in range(14 * 4):
+        while match.current_point < 14 * 4:
             match.advance_tick()
         before_load = sum(match.production["load_cement_002"].actual_points(match.trading_day))
         match.curtail("load_cement_002", 4, 0.5)

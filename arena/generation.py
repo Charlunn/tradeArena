@@ -26,6 +26,7 @@ def dispatch_day(demand_mw: list[float], solar_factor: float,
     thermal_mw = min(state.get("thermal_mw", 0.0), thermal["max_mw"])
     hydro_mw = min(state.get("hydro_mw", 0.0), hydro["max_mw"])
     thermal_on = bool(state.get("thermal_on", False)) and thermal["max_mw"] > 0
+    shutting_down = bool(state.get("thermal_shutting_down", False)) and thermal_on
     run_points = state.get("thermal_run_points", 0)
     down_points = state.get("thermal_down_points", thermal["min_down_points"])
     starts = state.get("thermal_starts_so_far", 0)
@@ -49,18 +50,25 @@ def dispatch_day(demand_mw: list[float], solar_factor: float,
             run_points = 0
             starts += 1
         if thermal_on and residual < thermal["min_mw"] * 0.5 and run_points >= thermal["min_up_points"]:
-            thermal_on = False
-            down_points = 0
-        target = max(thermal["min_mw"], min(thermal["max_mw"], residual)) if thermal_on else 0.0
+            shutting_down = True
+        target = (max(thermal["min_mw"], min(thermal["max_mw"], residual))
+                  if thermal_on and not shutting_down else 0.0)
         ramp = thermal["ramp_mw_per_point"]
         thermal_mw = max(0.0, min(thermal_mw + ramp, max(thermal_mw - ramp, target)))
+        if shutting_down and thermal_mw <= 1e-9:
+            thermal_on = False
+            shutting_down = False
+            down_points = 0
+            run_points = 0
         if thermal_on:
             run_points += 1
+            down_points = 0
         else:
             down_points += 1
         rows.append({"solar_mw": solar_mw, "wind_mw": wind_mw,
                      "hydro_mw": hydro_mw, "thermal_mw": thermal_mw,
-                     "thermal_on": thermal_on, "thermal_starts_so_far": starts,
+                     "thermal_on": thermal_on, "thermal_shutting_down": shutting_down,
+                     "thermal_starts_so_far": starts,
                      "thermal_run_points": run_points, "thermal_down_points": down_points,
                      "hydro_water_left_mwh": max(water_left, 0)})
     return rows

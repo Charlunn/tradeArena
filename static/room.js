@@ -215,7 +215,8 @@ async function fetchRoom() {
 async function refresh() {
   if (!state.session || state.polling || state.busy) return;
   state.polling = true;
-  try { render(await fetchRoom()); }
+  const revision = state.revision || 0;
+  try { const room = await fetchRoom(); if (!state.busy && revision === (state.revision || 0)) render(room); }
   catch (error) { notice(`房间同步失败：${error.message}`, true); }
   finally { state.polling = false; }
 }
@@ -223,7 +224,8 @@ async function refresh() {
 async function act(action, body={}) {
   if (!state.session || state.busy) return;
   state.busy = true;
-  try { await api(`/api/rooms/${state.session.id}/${action}`,body); render(await fetchRoom()); return true; }
+  state.revision = (state.revision || 0) + 1;
+  try { await api(`/api/rooms/${state.session.id}/${action}`,{...body,observation_version:state.room?.observation_version}); render(await fetchRoom()); return true; }
   catch (error) { notice(error.message,true); return false; }
   finally { state.busy = false; }
 }

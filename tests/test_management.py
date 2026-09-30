@@ -214,6 +214,7 @@ class ManagementWorkflowTest(unittest.TestCase):
                          token=first["room_session"]["token"])
                 self.assertEqual(invalid_day.exception.code, 400)
                 invalid_day.exception.close()
+                call(f"/api/rooms/{room['room']['id']}/ai-round", {}, room["room_session"]["token"])
                 report = call("/api/manage/decision-report", token=admin)
                 self.assertGreater(report["summary"]["by_controller"].get("ai", 0), 0)
                 self.assertGreaterEqual(report["summary"]["by_controller"].get("organizer", 0), 1)

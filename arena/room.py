@@ -1,7 +1,7 @@
 """Shared, replayable training room for human and AI market participants."""
 
 from dataclasses import asdict, dataclass
-from collections import defaultdict
+from collections import defaultdict, OrderedDict
 from copy import copy, deepcopy
 from datetime import date, timedelta
 from hashlib import sha256
@@ -9,8 +9,11 @@ from hmac import compare_digest
 from itertools import count
 from math import isfinite, sin, pi
 from random import Random
+import json
+import zlib
 from typing import Mapping
 
+from .agents import AdaptiveAgent, Observation, visible_book
 from .config import MarketRules
 from .core import Market, MarketError
 from .game import SyntheticScenario
@@ -66,6 +69,8 @@ class TrainingRoom:
             raise ValueError("seed must fit in 32 bits")
         self.rules = rules
         self.managed = False
+        self.observed_snapshots = OrderedDict()
+        self.last_ai_point = None
         self.spot_rules = load_spot_rules_for_date(start_day) if spot_rules_snapshot is None else dict(spot_rules_snapshot)
         self.start_day = start_day
         self.seed = seed
@@ -227,7 +232,17 @@ class TrainingRoom:
             raise ValueError("room has already started")
         self.started = True
         self.commands.append({"type": "start"})
-        self._ai_orders(0)
+        self._open_day()
+
+    def _open_day(self) -> None:
+        # Room training begins at 10:00; no AI orders are inserted before access.
+        self.current_point = 10 * self.rules.points_per_period
+        self.public_spot[self.trading_day.isoformat()] = self.scenario.prices(self.trading_day)[:self.current_point]
+        self.last_ai_point = None
+
+    def _require_open(self) -> None:
+        if not self.started or self.finished or self.current_point < 10 * self.rules.points_per_period:
+            raise ValueError("room is not open for trading")
 
     def _forecast(self, seat_id: str, day: date, period: int) -> float:
         row = self.participants[seat_id]
@@ -315,6 +330,7 @@ class TrainingRoom:
 
     def submit(self, seat_id: str, side: str, day: date, period: int,
                price: float, quantity_mwh: float) -> dict:
+        self._require_open()
         if not self.started or self.finished:
             raise ValueError("room is not trading")
         if seat_id not in self.seats:
@@ -329,6 +345,7 @@ class TrainingRoom:
         return self._order(order)
 
     def cancel(self, seat_id: str, order_id: int) -> None:
+        self._require_open()
         if not self.started or self.finished:
             raise ValueError("room is not trading")
         self.market.cancel(seat_id, order_id)
@@ -336,6 +353,7 @@ class TrainingRoom:
 
     def submit_batch(self, seat_id: str, orders: list[dict]) -> list[dict]:
         """Commit one delivery day's hourly declarations atomically for one action."""
+        self._require_open()
         if not self.started or self.finished or seat_id not in self.seats:
             raise ValueError("room seat is not trading")
         if not isinstance(orders, list) or not 1 <= len(orders) <= 24:
@@ -358,6 +376,9 @@ class TrainingRoom:
             period = item["period"]
             if not isinstance(period, int) or isinstance(period, bool):
                 raise ValueError("invalid delivery period")
+            if any(type(item[key]) not in (int, float) or not isfinite(item[key])
+                   for key in ("price", "quantity_mwh")):
+                raise ValueError("price and quantity must be finite numbers")
             price, quantity = float(item["price"]), float(item["quantity_mwh"])
             staged._validate_position(seat_id, item["side"], day, period, quantity)
             order = staged.market.submit(seat_id, item["side"], day, period, price, quantity, _charge=index == 0)
@@ -370,7 +391,7 @@ class TrainingRoom:
         """Cancel selected orders within exactly one period for one action."""
         if not self.started or self.finished:
             raise ValueError("room is not trading")
-        if not isinstance(order_ids, list) or not order_ids or len(set(order_ids)) != len(order_ids):
+        if not isinstance(order_ids, list) or not order_ids or any(type(i) is not int for i in order_ids) or len(set(order_ids)) != len(order_ids):
             raise ValueError("select orders from one period")
         selected = [self.market.orders.get(order_id) for order_id in order_ids]
         if any(order is None or order.agent_id != seat_id or order.status != "open" for order in selected):
@@ -382,6 +403,7 @@ class TrainingRoom:
         self.commands.append({"type": "cancel_period", "seat_id": seat_id, "order_ids": list(order_ids)})
 
     def auction_submit(self, seat_id: str, orders: list[dict]) -> list[dict]:
+        self._require_open()
         if not self.started or self.finished or seat_id not in self.seats:
             raise ValueError("room seat is not trading")
         if not isinstance(orders, list) or not 1 <= len(orders) <= 24:
@@ -404,6 +426,9 @@ class TrainingRoom:
             period = item["period"]
             if not isinstance(period, int) or isinstance(period, bool):
                 raise ValueError("invalid delivery period")
+            if any(type(item[key]) not in (int, float) or not isfinite(item[key])
+                   for key in ("price", "quantity_mwh")):
+                raise ValueError("price and quantity must be finite numbers")
             price, quantity = float(item["price"]), float(item["quantity_mwh"])
             staged._validate_position(seat_id, item["side"], day, period, quantity)
             order = staged.market.submit(seat_id, item["side"], day, period, price, quantity,
@@ -555,77 +580,63 @@ class TrainingRoom:
             return 0
         placed = 0
         active = self._active_ai()
-        if self.record_decisions:
-            for row in self.roster:
-                if row.claimable and not self.seats[row.id].is_human:
-                    self.trace(row.id, "ai", "participation_selection",
-                               {"trading_day": self.trading_day.isoformat(), "point": self.current_point,
-                                "delivery_day": day.isoformat(), "market_event_index": len(self.market.events),
-                                "round": round_number, "archetype": row.archetype, "size": row.size},
-                               {"selection_rule": "seeded_daily_quota"},
-                               {"selected": row.id in active},
-                               {"policy_id": "roster-activity-v1", "policy_type": "deterministic_heuristic"})
+        history = tuple(self.public_spot.get(self.trading_day.isoformat(), []))
         for period in range(self.rules.periods_per_day):
-            for seat_id in sorted(active):
-                seat = self.seats[seat_id]
+            arrivals = sorted(active, key=lambda key: _rng(self.seed, self.trading_day, period,
+                              round_number, key, "arrival").random())
+            for seat_id in arrivals:
                 if ((period + _rng(seat_id, day, "hours").randrange(3)) % 3 != 0 or
                         (seat_id, day, period, round_number) in self.ai_ordered):
                     continue
-                forecast = self._forecast(seat_id, day, period)
-                if forecast <= 0.005:
-                    self.trace(seat_id, "ai", "quote_decision",
-                               {"trading_day": self.trading_day.isoformat(), "point": self.current_point,
-                                "delivery_day": day.isoformat(), "period": period,
-                                "market_event_index": len(self.market.events), "forecast_mwh": forecast},
-                               {"action": "hold"}, {"reason_code": "forecast_below_minimum"},
-                               {"policy_id": "roster-quotes-v1", "policy_type": "deterministic_heuristic"})
-                    continue
                 row = self.participants[seat_id]
-                rng = _rng(self.seed, self.trading_day, day, period, seat_id, round_number)
-                side = ("sell" if 18 <= period <= 22 else "buy") if row.kind == "vpp" else seat.side
-                for raw_price, raw_quantity in self._ai_quotes(row, side, day, period,
-                                                                round_number, forecast, rng):
-                    observation = self.decision_observation(seat_id, day, period) if self.record_decisions else {}
-                    observation["ai_private_signal"] = {"base_price": row.base_price,
-                        "round": round_number, "seed_derivation": "room_seed:trading_day:delivery_day:period:seat_id:round"}
-                    price = round(min(self.rules.fusion_price_max,
-                                      max(self.rules.fusion_price_min, raw_price)), 4)
-                    quantity = round(min(raw_quantity, self.rules.max_order_quantity_mwh), 3)
-                    intent = {"action": "submit", "side": side, "delivery_day": day.isoformat(),
-                              "period": period, "raw_price": raw_price, "raw_quantity_mwh": raw_quantity,
-                              "price": price, "quantity_mwh": quantity}
-                    policy = {"policy_id": "roster-quotes-v1", "policy_type": "deterministic_heuristic",
-                              "archetype": row.archetype, "size": row.size,
-                              "reason_code": "exposure_and_depth" if row.size == "大型" else
-                                             "visible_best_quote" if row.size == "小型" else "size_based_quote"}
-                    if quantity <= 0:
-                        self.trace(seat_id, "ai", "quote_decision", observation, intent,
-                                   {"accepted": False, "reason_code": "rounded_quantity_zero"}, policy)
-                        continue
+                forecast = self._forecast(seat_id, day, period)
+                side = ("sell" if 18 <= period <= 22 else "buy") if row.kind == "vpp" else row.side
+                position = self._position(seat_id, day, period)
+                desired = (forecast - position if side == "buy" else
+                           forecast + position if row.kind == "generator" else
+                           position - self._baseline(seat_id, day, period) + forecast * .25)
+                rng = _rng(self.seed, seat_id, self.trading_day, "private_signal")
+                signal = row.base_price + rng.uniform(-.012, .012)
+                if history:
+                    signal = .6 * signal + .4 * history[-1]
+                obs = Observation(self.trading_day, day, period, position,
+                    self.rules.max_monthly_actions - self.market.actions_used(seat_id),
+                    history, signal, max(0., desired), self.rules.fusion_price_min,
+                    self.rules.fusion_price_max, load_forecast_mwh=forecast,
+                    book=visible_book(self.market, seat_id, day, period),
+                    max_order_quantity_mwh=self.rules.max_order_quantity_mwh)
+                policy = AdaptiveAgent(side, margin=.004 if row.size == "大型" else .012,
+                                       fraction=.55 if row.size == "大型" else .25)
+                evidence = self.decision_observation(seat_id, day, period) if self.record_decisions else {}
+                evidence["ai_private_signal"] = {"expected_price": signal, "expected_uncovered_mwh": max(0., desired)}
+                for intent in policy.decide(obs):
+                    outcome = {"accepted": True}
                     try:
-                        self._validate_position(seat_id, side, day, period, quantity)
-                        order = self.market.submit(seat_id, side, day, period, price, quantity)
+                        if intent.action == "cancel":
+                            self.market.cancel(seat_id, intent.order_id)
+                        elif intent.action == "submit":
+                            self._validate_position(seat_id, intent.side, day, period, intent.quantity_mwh)
+                            order = self.market.submit(seat_id, intent.side, day, period,
+                                                       intent.price, intent.quantity_mwh)
+                            outcome["order_id"] = order.id
+                            placed += 1
+                        elif intent.action != "wait":
+                            raise ValueError("unknown policy action")
                     except MarketError as error:
-                        self.trace(seat_id, "ai", "quote_decision", observation, intent,
-                                   {"accepted": False, "reason_code": str(error)}, policy)
-                        if str(error) not in {"monthly action limit reached",
-                                              "hourly gross quantity exceeds limit",
-                                              "buy quantity exceeds seat forecast ceiling",
-                                              "sell quantity exceeds seat position or generation"}:
-                            raise
-                    else:
-                        self.trace(seat_id, "ai", "quote_decision", observation, intent,
-                                   {"accepted": True, "order_id": order.id,
-                                    "market_event_index_after": len(self.market.events)}, policy)
-                        placed += 1
+                        outcome = {"accepted": False, "reason_code": str(error)}
+                    outcome["market_event_index_after"] = len(self.market.events)
+                    self.trace(seat_id, "ai", "quote_decision", evidence, asdict(intent), outcome,
+                               {"policy_id": "adaptive-observation-v2", "policy_type": "deterministic_heuristic"})
                 self.ai_ordered.add((seat_id, day, period, round_number))
         return placed
 
     def ai_round(self) -> int:
         if not self.started or self.finished:
             raise ValueError("room is not trading")
-        if self.ai_rounds_today >= 2:
-            raise ValueError("AI rounds are exhausted today")
+        self._require_open()
+        if self.last_ai_point == self.current_point:
+            raise ValueError("advance the clock before another AI round")
+        self.last_ai_point = self.current_point
         self.ai_rounds_today += 1
         self.commands.append({"type": "ai_round"})
         return self._ai_orders(self.ai_rounds_today)
@@ -648,8 +659,31 @@ class TrainingRoom:
                     for point in range(points)]
         unit = row.archetype + "_mw"
         share = self._generation_share(row, day)
-        return [round(-self.scenario.grid_at(day, point)["generation"][unit] *
+        return [round(-self.scenario.grid_at(day, point)["metered_generation"][unit] *
                       share / self.rules.points_per_period, 6) for point in range(points)]
+
+    def evaluation(self, seat_id: str) -> dict:
+        rows = self.settlements[seat_id]
+        subject = self.participants[seat_id]
+        clients = ([seat_id] if seat_id in self.production else
+                   list(subject.client_ids) if subject.kind in {"retailer", "vpp"} else [])
+        lost_output_value = 0.
+        unserved_mwh = 0.
+        for row in rows:
+            for client in clients:
+                model = self.production[client]
+                gross = sum(model.actual_breakdown(row.delivery_day)["gross_mwh"])
+                full = sum(model.actual_breakdown(row.delivery_day, apply_curtail=False)["gross_mwh"])
+                unserved = max(0., sum(model.actual_points(row.delivery_day)) - sum(self._actual(client, row.delivery_day)))
+                unserved_mwh += unserved
+                lost_output_value += (max(0., full - gross) + unserved) * model.profile["output_value_yuan_per_mwh"]
+        cost = sum(row.total_yuan for row in rows)
+        return {"settled_energy_yuan": round(cost, 2),
+                "absolute_imbalance_mwh": round(sum(row.over_contract_exposure_mwh + row.under_contract_exposure_mwh for row in rows), 6),
+                "unserved_mwh": round(unserved_mwh, 6),
+                "lost_output_proxy_yuan": round(lost_output_value, 2),
+                "energy_plus_output_loss_yuan": round(cost + lost_output_value, 2) if clients else None,
+                "note": "Synthetic production-loss proxy; compare like subjects, not a cross-role profit ranking."}
 
     def _settle(self, day: date, prices: list[float]) -> None:
         for seat_id in self.seats:
@@ -676,6 +710,12 @@ class TrainingRoom:
         self.public_spot.setdefault(day.isoformat(), []).append(prices[self.current_point])
         self.current_point += 1
         if self.current_point < len(prices):
+            interval = self.rules.points_per_period * 2
+            if (self.current_point == 10 * self.rules.points_per_period + 1 or
+                    self.current_point % interval == 0) and self.last_ai_point != self.current_point:
+                self.last_ai_point = self.current_point
+                self.ai_rounds_today += 1
+                self._ai_orders(self.ai_rounds_today)
             return
         self._settle(day, prices)
         if day >= self.month_end:
@@ -683,9 +723,8 @@ class TrainingRoom:
             self.finished = True
             return
         self.market.advance_to(day + timedelta(days=1))
-        self.current_point = 0
         self.ai_rounds_today = 0
-        self._ai_orders(0)
+        self._open_day()
 
     def advance_tick(self) -> None:
         if not self.started or self.finished:
@@ -724,7 +763,9 @@ class TrainingRoom:
                 "current_point": self.current_point,
                 "points_per_day": self.rules.periods_per_day * self.rules.points_per_period,
                 "points_per_period": self.rules.points_per_period,
-                "ai_rounds_remaining": max(0, 2 - self.ai_rounds_today),
+                "market_open_time": "10:00",
+                "market_event_index": len(self.market.events),
+                "ai_rounds_remaining": max(0, self.rules.periods_per_day * self.rules.points_per_period - self.current_point - (self.last_ai_point == self.current_point)),
                 "seats": [{"id": seat.id, "name": seat.name, "side": seat.side,
                            "archetype": seat.archetype, "kind": seat.kind,
                            "zone": seat.zone, "size": seat.size,
@@ -833,10 +874,32 @@ class TrainingRoom:
                                  if key != "point_rows"}
                                 for row in self.settlements[seat_id]],
                 "total_yuan": round(sum(row.total_yuan for row in self.settlements[seat_id]), 2),
+                "training_evaluation": self.evaluation(seat_id),
                 "latest_point_rows": (list(self.settlements[seat_id][-1].point_rows)
                                       if self.settlements[seat_id] else []),
             }
+        if seat_id:
+            observed = {key: payload[key] for key in ("trading_day", "current_point", "market_event_index", "viewer", "book", "recent_trades", "latest_spot", "latest_grid", "own", "query_data")}
+            raw = json.dumps(observed, sort_keys=True, ensure_ascii=False, allow_nan=False).encode()
+            version = sha256(raw).hexdigest()
+            self.observed_snapshots[version] = (seat_id, zlib.compress(raw))
+            self.observed_snapshots.move_to_end(version)
+            while len(self.observed_snapshots) > 128:
+                self.observed_snapshots.popitem(last=False)
+            payload["observation_version"] = version
         return payload
+
+    def client_observation(self, seat_id: str, version: object, server_observation: dict) -> dict:
+        result = dict(server_observation)
+        stored = self.observed_snapshots.get(version) if isinstance(version, str) else None
+        if stored and stored[0] == seat_id:
+            result["client_snapshot"] = json.loads(zlib.decompress(stored[1]))
+            result["observation_version"] = version
+            result["visibility"] = "client_referenced_server_snapshot"
+        else:
+            result["visibility"] = "server_reconstructed_client_snapshot_unavailable"
+        # Client echoes a version it received; this does not prove a human read it.
+        return result
 
     def _query_data(self, seat_id: str | None) -> dict:
         """Read-only monthly queries, with the same publication boundary as ticks.

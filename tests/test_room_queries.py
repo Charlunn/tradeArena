@@ -46,10 +46,10 @@ class RoomQueryTests(TestCase):
             self.assertEqual([row["day"] for row in first["day_ahead"]], ["2026-10-29"])
             self.assertTrue(first["day_ahead"][0]["forecast"])
             self.assertEqual(first["day_ahead"], room.snapshot("member")["query_data"]["day_ahead"])
-        self.assertEqual(first["realtime"], [])
+        self.assertEqual(len(first["realtime"][0]["prices"]), 40)
         room.advance_tick()
         query = room.snapshot("member")["query_data"]
-        self.assertEqual(len(query["realtime"][0]["prices"]), 1)
+        self.assertEqual(len(query["realtime"][0]["prices"]), 41)
         room.advance_day()
         query = room.snapshot("member")["query_data"]
         self.assertEqual(len(query["realtime"][0]["prices"]), room.rules.periods_per_day * room.rules.points_per_period)

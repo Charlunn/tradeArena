@@ -94,10 +94,6 @@ class IntegrityTests(unittest.TestCase):
             connection.execute('UPDATE decisions SET intent_json=?', ('{"price":Infinity}',))
         json.dumps(store.decisions('r'), allow_nan=False)
 
-
-if __name__ == '__main__':
-    unittest.main()
-
 class GridConservationTests(unittest.TestCase):
     def test_no_phantom_power_and_randomized_nodal_balance(self):
         from arena.grid import clear_grid
@@ -153,7 +149,7 @@ class PhysicalStateTests(unittest.TestCase):
     def test_generator_forecast_does_not_read_actual_or_grid(self):
         from unittest.mock import patch
         day = date(2026, 10, 28)
-        room = TrainingRoom(load_rules_for_date(day), day, 13, token_hash('host'), token_hash('invite'))
+        room = TrainingRoom(load_rules_for_date(day), day, 13, token_hash('host'), token_hash('INVITE'))
         with patch.object(room.scenario, 'grid_at', side_effect=AssertionError('future actual read')), \
              patch.object(room.scenario, '_weather', side_effect=AssertionError('future weather read')):
             forecast = room._forecast('gen_solar_001', date(2026, 10, 30), 12)
@@ -169,3 +165,113 @@ class PhysicalStateTests(unittest.TestCase):
         scenario.invalidate(date(2026, 10, 29))
         self.assertEqual(list(scenario._dispatch_end), [day])
         self.assertEqual(before, scenario.prices(target))
+    def test_shutdown_ramp_does_not_count_as_off_time(self):
+        from arena.generation import dispatch_day, fleet_config
+        config = fleet_config()
+        rows = dispatch_day([30.] * 20 + [0.] * 5, 0., 0., 0., config=config)
+        tail = rows[20:]
+        self.assertTrue(any(row['thermal_shutting_down'] for row in tail))
+        for row in tail:
+            if row['thermal_mw'] > 0:
+                self.assertTrue(row['thermal_on'])
+                self.assertEqual(row['thermal_down_points'], 0)
+
+
+class ObservationAndPolicyTests(unittest.TestCase):
+    def make_room(self):
+        day = date(2026, 10, 28)
+        room = TrainingRoom(load_rules_for_date(day), day, 13, token_hash('host'), token_hash('INVITE'))
+        room.join('invite', 'load_cement_002', 'one', token_hash('one'))
+        room.join('invite', 'gen_thermal_001', 'two', token_hash('two'))
+        return room
+
+    def test_opening_has_no_hidden_ai_priority_and_no_two_round_limit(self):
+        room = self.make_room()
+        room.start()
+        self.assertEqual(room.current_point, 40)
+        self.assertEqual(len(room.public_spot[room.trading_day.isoformat()]), 40)
+        self.assertEqual(len(room.market.orders), 0)
+        for _ in range(3):
+            room.ai_round()
+            with self.assertRaisesRegex(ValueError, 'advance the clock'):
+                room.ai_round()
+            room.advance_tick()
+            if room.last_ai_point == room.current_point:
+                room.advance_tick()
+        self.assertGreaterEqual(room.ai_rounds_today, 3)
+
+    def test_observation_version_is_seat_bound_and_references_original_payload(self):
+        room = self.make_room(); room.start()
+        snapshot = room.snapshot('one')
+        original_book = list(snapshot['book'])
+        room.ai_round()
+        current = room.decision_observation('load_cement_002')
+        observed = room.client_observation('load_cement_002', snapshot['observation_version'], current)
+        self.assertEqual(observed['client_snapshot']['book'], original_book)
+        self.assertEqual(observed['visibility'], 'client_referenced_server_snapshot')
+        self.assertNotIn('client_snapshot', room.client_observation('gen_thermal_001', snapshot['observation_version'], current))
+        self.assertNotIn('client_snapshot', room.client_observation('load_cement_002', 'expired', current))
+
+    def test_policy_can_wait_cancel_and_submit_using_one_interface(self):
+        from dataclasses import replace
+        from arena.agents import AdaptiveAgent, Observation, VisibleOrder
+        day = date(2026, 10, 28)
+        obs = Observation(day, date(2026, 10, 30), 12, 0, 10, (), .2, 2, .08, .284)
+        policy = AdaptiveAgent('buy')
+        self.assertEqual(policy.decide(obs)[0].action, 'submit')
+        self.assertEqual(policy.decide(replace(obs, actions_remaining=0))[0].action, 'wait')
+        stale = replace(obs, book=(VisibleOrder(1, 'buy', .28, 1, True),))
+        result = policy.decide(stale)[0]
+        self.assertEqual((result.action, result.order_id), ('cancel', 1))
+
+    def test_incompatible_replay_fails_without_overwriting_archive(self):
+        from arena.engine_version import require_compatible, ENGINE_FINGERPRINT
+        with self.assertRaisesRegex(ValueError, 'different engine'):
+            require_compatible({'engine_fingerprint': 'old'})
+        require_compatible({'engine_fingerprint': ENGINE_FINGERPRINT})
+
+class ProcessLockTests(unittest.TestCase):
+    def test_second_writer_is_rejected_and_lock_is_released(self):
+        from arena.state_lock import StateDirectoryLock
+        with TemporaryDirectory() as directory:
+            with StateDirectoryLock(directory):
+                with self.assertRaisesRegex(RuntimeError, 'already in use'):
+                    with StateDirectoryLock(directory):
+                        pass
+            with StateDirectoryLock(directory):
+                pass
+
+class MeteringTests(unittest.TestCase):
+    def test_discarded_generation_is_not_metered_as_sold_electricity(self):
+        from arena.game import SyntheticScenario
+        day = date(2026, 10, 28)
+        scenario = SyntheticScenario(13, load_rules_for_date(day), {'west_central_capacity_mw': 0}, network_enabled=True, start_day=day)
+        scenario.prices(day)
+        for state in scenario._grid_cache[day]:
+            metered = sum(state['metered_generation'][kind + '_mw'] for kind in ('solar','wind','hydro','thermal'))
+            served = sum(state['demand_by_zone_mw'][zone] - state['unserved_by_zone_mw'][zone] for zone in ('west','central','east'))
+            self.assertAlmostEqual(metered + state['imports_mw'], served, places=8)
+
+class ConcurrentRequestTests(unittest.TestCase):
+    setUp = IntegrityTests.setUp
+    tearDown = IntegrityTests.tearDown
+    call = IntegrityTests.call
+
+    def test_parallel_orders_have_unique_ids_and_exact_action_charges(self):
+        from concurrent.futures import ThreadPoolExecutor
+        day = date(2026, 10, 28)
+        room = TrainingRoom(load_rules_for_date(day), day, 13, token_hash('host'), token_hash('INVITE42'))
+        token = 'synthetic-member-token-1234567890'
+        room.join('INVITE42', 'load_cement_002', 'test', token_hash(token))
+        room.start(); api.ROOMS['parallel0001'] = room
+        body = {'side':'buy', 'delivery_day':'2026-10-30', 'period':0, 'price':.08, 'quantity_mwh':.001}
+        with ThreadPoolExecutor(max_workers=5) as pool:
+            results = list(pool.map(lambda _: self.call('/api/rooms/parallel0001/orders', body, token), range(5)))
+        self.assertEqual([status for status, _ in results], [200] * 5)
+        self.assertEqual(room.market.actions_used('load_cement_002'), 5)
+        self.assertEqual(len(room.market.orders), 5)
+        self.assertEqual(len({order.sequence for order in room.market.orders.values()}), 5)
+
+
+if __name__ == '__main__':
+    unittest.main()

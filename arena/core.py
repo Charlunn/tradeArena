@@ -184,6 +184,8 @@ class Market:
         return order
 
     def cancel(self, agent_id: str, order_id: int, *, _charge: bool = True) -> None:
+        if type(order_id) is not int:
+            raise MarketError("invalid order id")
         if not self.is_trading_day:
             raise MarketError("market is closed today")
         order = self.orders.get(order_id)

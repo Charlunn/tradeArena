@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 from typing import Mapping
 
-from .agents import AgentPolicy, Observation, ThresholdAgent
+from .agents import AgentPolicy, Observation, ThresholdAgent, visible_book
 from .config import MarketRules, load_rules
 from .game import GameSession
 
@@ -45,10 +45,17 @@ def run_policy_match(policy: AgentPolicy, rules: MarketRules, start_day: date,
                     rules.fusion_price_min, rules.fusion_price_max,
                     forecast, telemetry.get("last_observed_mwh"),
                     telemetry.get("as_of_point"), grid.get("congestion"),
+                    book=visible_book(match.market, match.human_id, delivery, period),
+                    max_order_quantity_mwh=rules.max_order_quantity_mwh,
                 )
                 for intent in policy.decide(observation):
-                    match.submit_human(intent.side, delivery, period,
-                                       intent.price, intent.quantity_mwh)
+                    if intent.action == "cancel":
+                        match.cancel_human(intent.order_id)
+                    elif intent.action == "submit":
+                        match.submit_human(intent.side, delivery, period,
+                                           intent.price, intent.quantity_mwh)
+                    elif intent.action != "wait":
+                        raise ValueError("unknown policy action")
         match.advance()
     result = match.snapshot()
     return {

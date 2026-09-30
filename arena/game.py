@@ -12,7 +12,7 @@ from math import pi, sin
 from random import Random
 from typing import Callable, Mapping
 
-from .agents import AgentPolicy, Observation, ThresholdAgent
+from .agents import AgentPolicy, Observation, ThresholdAgent, visible_book
 from .config import MarketRules
 from .core import Market, MarketError
 from .settlement import IllustrativeTwoSettlement, V6VolumeDifferenceSettlement, SettlementResult
@@ -209,7 +209,15 @@ class SyntheticScenario:
                                   self.west_central_capacity_mw,
                                   self.east_central_capacity_mw,
                                   self.controls.import_capacity_factor * self.network_scale)
-                grid_states.append({**grid.to_dict(), "generation": unit})
+                metered = dict(unit)
+                for kind, zone in (("solar", "west"), ("wind", "west"),
+                                   ("thermal", "central"), ("hydro", "east")):
+                    supplied_fraction = (1 - grid.surplus_by_zone_mw[zone] / generation[zone]
+                                         if generation[zone] > 0 else 0.)
+                    metered[kind + "_mw"] = unit[kind + "_mw"] * supplied_fraction
+                grid_states.append({**grid.to_dict(), "generation": unit,
+                                    "metered_generation": metered,
+                                    "demand_by_zone_mw": network_demand[point]})
                 price = (0.155 + peak * 0.025 + grid.price_adder_yuan_per_kwh
                          + grid.imports_mw * 0.006
                          + (self.controls.coal_cost_yuan_per_mwh - 190) / 5000)
@@ -229,7 +237,8 @@ class SyntheticScenario:
     def grid_at(self, day: date, point: int) -> dict | None:
         if not self.network_enabled:
             return None
-        self.prices(day)
+        if day not in self._grid_cache:
+            self.prices(day)
         return self._grid_cache[day][point]
 
     def actual_consumption(self, role: str, day: date) -> list[float]:
@@ -362,7 +371,14 @@ class GameSession:
         return day if day <= self.last_day else None
 
     def _quote(self, bot: BotProfile, day: date, period: int, round_number: int) -> tuple[float, float] | None:
-        availability = self.scenario.availability(bot.archetype, day, period)
+        # Independent forecast stream; never inspect hidden future weather.
+        forecast_rng = _rng(self.seed, self.trading_day, day, bot.id, "availability_forecast")
+        daylight = max(0., sin(pi * (period + .5 - 6) / 12))
+        availability = ({"solar": .775 * daylight * self.scenario.controls.solar_resource,
+                         "wind": .60 * self.scenario.controls.wind_resource,
+                         "hydro": .65 * self.scenario.controls.hydro_inflow,
+                         "thermal": .75}.get(bot.archetype, 1.))
+        availability = min(1., max(0., availability * forecast_rng.uniform(.9, 1.1)))
         if availability < 0.06:
             return None
         rng = _rng(self.seed, self.trading_day.isoformat(), day.isoformat(),
@@ -401,12 +417,19 @@ class GameSession:
                     if self.rules.count_submit else 10**9,
                     history, quote[0], quote[1],
                     self.rules.fusion_price_min, self.rules.fusion_price_max,
+                    book=visible_book(self.market, bot.id, delivery, period),
+                    max_order_quantity_mwh=self.rules.max_order_quantity_mwh,
                 )
                 intents = self.bot_policies[bot.id].decide(observation)
                 for intent in intents:
-                    self.market.submit(bot.id, intent.side, delivery, period,
-                                       intent.price, intent.quantity_mwh)
-                    placed += 1
+                    if intent.action == "cancel":
+                        self.market.cancel(bot.id, intent.order_id)
+                    elif intent.action == "submit":
+                        self.market.submit(bot.id, intent.side, delivery, period,
+                                           intent.price, intent.quantity_mwh)
+                        placed += 1
+                    elif intent.action != "wait":
+                        raise ValueError("unknown policy action")
                 self._bot_ordered.add(key)
         return placed
 
