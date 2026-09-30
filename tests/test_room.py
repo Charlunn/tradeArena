@@ -113,7 +113,7 @@ class RoomTests(unittest.TestCase):
         large.set_generation_plan("gen_thermal_001", delivery, 0.0)
         large_prices = large.scenario.prices(delivery)
         self.assertEqual(large._forecast("gen_thermal_001", delivery, 18), 0)
-        thermal_total = sum(large._forecast(row.id, delivery, 18)
+        thermal_total = sum(-sum(large._actual(row.id, delivery)[72:76])
                             for row in large.roster
                             if row.kind == "generator" and row.archetype == "thermal")
         dispatched = sum(large.scenario.grid_at(delivery, point)["generation"]["thermal_mw"]

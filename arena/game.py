@@ -80,8 +80,11 @@ class SyntheticScenario:
                  include_default_industrial_load: bool = True,
                  network_scale: float = 1.0,
                  demand_adjustment: Callable[[date, int], Mapping[str, float]] | None = None,
-                 generation_factors: Callable[[date], Mapping[str, float]] | None = None):
+                 generation_factors: Callable[[date], Mapping[str, float]] | None = None,
+                 start_day: date | None = None):
         self.seed = seed
+        self.start_day = start_day
+        self._dispatch_end: dict[date, dict] = {}
         self.rules = rules
         scenario_values = dict(controls or {})
         self.west_central_capacity_mw = scenario_values.pop("west_central_capacity_mw", 4.0)
@@ -108,8 +111,11 @@ class SyntheticScenario:
         self._grid_cache: dict[date, list[dict]] = {}
 
     def invalidate(self, day: date) -> None:
-        self._price_cache.pop(day, None)
-        self._grid_cache.pop(day, None)
+        # A physical state change affects subsequent days, not just this cache key.
+        for cache in (self._price_cache, self._grid_cache, self._dispatch_end):
+            for cached_day in list(cache):
+                if cached_day >= day:
+                    cache.pop(cached_day)
 
     def _weather(self, day: date) -> tuple[float, float, float]:
         rng = _rng(self.seed, day.isoformat(), "weather")
@@ -137,6 +143,14 @@ class SyntheticScenario:
     def prices(self, day: date) -> list[float]:
         if day in self._price_cache:
             return self._price_cache[day]
+        previous_state = None
+        if self.network_enabled and self.start_day is not None:
+            if day < self.start_day:
+                raise ValueError("physical day precedes scenario start")
+            if day > self.start_day:
+                previous_day = day - timedelta(days=1)
+                self.prices(previous_day)
+                previous_state = self._dispatch_end[previous_day]
         solar, wind, hydro = self._weather(day)
         rng = _rng(self.seed, day.isoformat(), "spot")
         prices = []
@@ -177,7 +191,8 @@ class SyntheticScenario:
                             daily_generation_config[kind][field] = value * factor
             dispatch = dispatch_day([sum(values.values()) for values in network_demand],
                                     solar, wind, hydro, self.rules.points_per_period,
-                                    daily_generation_config)
+                                    daily_generation_config, initial_state=previous_state)
+            self._dispatch_end[day] = dict(dispatch[-1])
         for point in range(points):
             hour = point * 24 / points
             daylight = max(0.0, sin(pi * (hour - 6) / 12))
@@ -312,7 +327,7 @@ class GameSession:
         self.market = Market(rules, start_day)
         self.scenario = SyntheticScenario(seed, rules, self.scenario_controls,
                                           legacy_external_bot, self.production, network_enabled,
-                                          self.generation_snapshot)
+                                          self.generation_snapshot, start_day=start_day)
         self.bot_policies = dict(bot_policies) if bot_policies is not None else {
             bot.id: ThresholdAgent(bot.side, margin=0) for bot in self.bots
         }

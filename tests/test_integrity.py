@@ -129,3 +129,43 @@ class GridConservationTests(unittest.TestCase):
         self.assertEqual(state.imports_mw, 10)
         self.assertEqual(state.unmet_balance_mw, 0)
         self.assertEqual(state.surplus_by_zone_mw['west'], 100)
+
+class PhysicalStateTests(unittest.TestCase):
+    def test_dispatch_carries_state_and_scales_hydro(self):
+        from arena.generation import dispatch_day, fleet_config
+        from copy import deepcopy
+        config = fleet_config()
+        first = dispatch_day([30.] * 96, .5, .5, .8, config=config)
+        carried = dispatch_day([30.], .5, .5, .8, config=config, initial_state=first[-1])
+        fresh = dispatch_day([30.], .5, .5, .8, config=config)
+        self.assertGreater(carried[0]['thermal_run_points'], fresh[0]['thermal_run_points'])
+        self.assertLessEqual(abs(carried[0]['thermal_mw'] - first[-1]['thermal_mw']), config['thermal']['ramp_mw_per_point'])
+        scaled = deepcopy(config)
+        for values in scaled.values():
+            if not isinstance(values, dict):
+                continue
+            for key in values:
+                if key.endswith('_mw') or key.endswith('_mwh') or key == 'ramp_mw_per_point':
+                    values[key] *= 20
+        large = dispatch_day([600.] * 96, .5, .5, .8, config=scaled)
+        self.assertAlmostEqual(sum(x['hydro_mw'] for x in large), 20 * sum(x['hydro_mw'] for x in first), places=2)
+
+    def test_generator_forecast_does_not_read_actual_or_grid(self):
+        from unittest.mock import patch
+        day = date(2026, 10, 28)
+        room = TrainingRoom(load_rules_for_date(day), day, 13, token_hash('host'), token_hash('invite'))
+        with patch.object(room.scenario, 'grid_at', side_effect=AssertionError('future actual read')), \
+             patch.object(room.scenario, '_weather', side_effect=AssertionError('future weather read')):
+            forecast = room._forecast('gen_solar_001', date(2026, 10, 30), 12)
+        self.assertGreater(forecast, 0)
+
+    def test_physical_cache_invalidates_downstream_days(self):
+        from arena.game import SyntheticScenario
+        day = date(2026, 10, 28)
+        scenario = SyntheticScenario(13, load_rules_for_date(day), network_enabled=True, start_day=day)
+        target = date(2026, 10, 30)
+        before = scenario.prices(target)
+        self.assertEqual(len(scenario._dispatch_end), 3)
+        scenario.invalidate(date(2026, 10, 29))
+        self.assertEqual(list(scenario._dispatch_end), [day])
+        self.assertEqual(before, scenario.prices(target))

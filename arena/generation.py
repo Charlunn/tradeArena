@@ -13,18 +13,22 @@ def fleet_config() -> dict:
 def dispatch_day(demand_mw: list[float], solar_factor: float,
                  wind_factor: float, hydro_factor: float,
                  points_per_hour: int = 4,
-                 config: dict | None = None) -> list[dict]:
+                 config: dict | None = None,
+                 initial_state: dict | None = None) -> list[dict]:
     """Dispatch each point in order; output is reproducible for a fixed day."""
     config = config or fleet_config()
     thermal = config["thermal"]
     hydro = config["hydro"]
-    water_left = hydro["daily_water_mwh"] * hydro_factor
-    thermal_mw = 0.0
-    hydro_mw = 0.0
-    thermal_on = False
-    run_points = 0
-    down_points = thermal["min_down_points"]
-    starts = 0
+    state = initial_state or {}
+    # Daily inflow is an explicit training assumption, not a midnight reset.
+    inflow = hydro["daily_water_mwh"] * hydro_factor
+    water_left = state.get("hydro_water_left_mwh", 0.0) + inflow
+    thermal_mw = min(state.get("thermal_mw", 0.0), thermal["max_mw"])
+    hydro_mw = min(state.get("hydro_mw", 0.0), hydro["max_mw"])
+    thermal_on = bool(state.get("thermal_on", False)) and thermal["max_mw"] > 0
+    run_points = state.get("thermal_run_points", 0)
+    down_points = state.get("thermal_down_points", thermal["min_down_points"])
+    starts = state.get("thermal_starts_so_far", 0)
     rows = []
     for point, demand in enumerate(demand_mw):
         hour = point / points_per_hour
@@ -32,7 +36,7 @@ def dispatch_day(demand_mw: list[float], solar_factor: float,
         solar_mw = config["solar"]["max_mw"] * solar_factor * daylight
         wind_mw = config["wind"]["max_mw"] * wind_factor
         peak = max(0.0, sin(pi * (hour - 16) / 8))
-        hydro_target = min(hydro["max_mw"], 0.55 + peak * 2.1,
+        hydro_target = min(hydro["max_mw"], hydro["max_mw"] * (0.55 / 3.5 + peak * 0.6),
                            max(demand - solar_mw - wind_mw, 0))
         hydro_mw = max(0.0, min(max(hydro_mw - hydro["ramp_mw_per_point"],
                                   min(hydro_mw + hydro["ramp_mw_per_point"], hydro_target)),
@@ -54,8 +58,9 @@ def dispatch_day(demand_mw: list[float], solar_factor: float,
             run_points += 1
         else:
             down_points += 1
-        rows.append({"solar_mw": round(solar_mw, 3), "wind_mw": round(wind_mw, 3),
-                     "hydro_mw": round(hydro_mw, 3), "thermal_mw": round(thermal_mw, 3),
+        rows.append({"solar_mw": solar_mw, "wind_mw": wind_mw,
+                     "hydro_mw": hydro_mw, "thermal_mw": thermal_mw,
                      "thermal_on": thermal_on, "thermal_starts_so_far": starts,
-                     "hydro_water_left_mwh": round(max(water_left, 0), 3)})
+                     "thermal_run_points": run_points, "thermal_down_points": down_points,
+                     "hydro_water_left_mwh": max(water_left, 0)})
     return rows

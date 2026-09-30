@@ -115,7 +115,7 @@ class TrainingRoom:
             generation_config=generation_snapshot,
             additional_production=self.production,
             additional_retailer_count=0, include_default_industrial_load=False,
-            network_scale=scale, generation_factors=self._generation_factors)
+            network_scale=scale, generation_factors=self._generation_factors, start_day=start_day)
         self.generation_snapshot = self.scenario.generation_config
         self.settlement_policy = IllustrativeTwoSettlement()
         self.settlements: dict[str, list[SettlementResult]] = {key: [] for key in self.seats}
@@ -237,11 +237,25 @@ class TrainingRoom:
             return round(sum(self.production[client].forecast_hourly(day, period)
                              for client in row.client_ids), 4)
         if row.kind == "generator":
-            unit = row.archetype + "_mw"
-            first = period * self.rules.points_per_period
-            return round(sum(self.scenario.grid_at(day, point)["generation"][unit]
-                             for point in range(first, first + self.rules.points_per_period)) /
-                         self.rules.points_per_period * self._generation_share(row, day), 4)
+            # Forecast is a planning signal, never a lookup of realized dispatch.
+            # Separate seed stream and issued day prevent perfect future telemetry.
+            rng = _rng(self.seed, self.trading_day, day, row.id, "generation_forecast_v2")
+            capacity = self.generation_snapshot[row.archetype]["max_mw"]
+            total = self.generation_weights[row.archetype]
+            share = row.size_weight / total if total else 0.0
+            fraction = self.generation_plans.get((row.id, day), 1.0)
+            controls = self.scenario.controls
+            if row.archetype == "solar":
+                from math import sin, pi
+                daylight = max(0.0, sin(pi * (period + 0.5 - 6) / 12))
+                availability = min(1., max(0., .775 * controls.solar_resource + rng.uniform(-.12, .12))) * daylight
+            elif row.archetype == "wind":
+                availability = min(1., max(0., .60 * controls.wind_resource + rng.uniform(-.15, .15)))
+            elif row.archetype == "hydro":
+                availability = min(1., max(0., .55 * controls.hydro_inflow + rng.uniform(-.08, .08)))
+            else:
+                availability = .75
+            return round(capacity * share * fraction * availability, 4)
         return 0.0
 
     def _generation_factors(self, day: date) -> dict[str, float]:
