@@ -1,0 +1,22 @@
+{
+  "source": "页面结构源/融合交易.mhtml",
+  "sha256": "384a4d28e1e92203943d9b417992322e44162bacb1bbb8f226e9a4b3b4957aac",
+  "rules": 944,
+  "table_column_widths": [
+    120,
+    80,
+    80,
+    80,
+    80,
+    80,
+    80,
+    80,
+    100,
+    100,
+    100,
+    100,
+    130
+  ],
+  "trade_dialog_width": 580,
+  "cancel_dialog_width": "70vw"
+}

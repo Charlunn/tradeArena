@@ -1,0 +1,40 @@
+{
+  "schema_version": 1,
+  "name": "Qinghai representative synthetic roster",
+  "reference_registered_entities_2024_06": 1686,
+  "target_fraction_of_reference_count": 0.80,
+  "generation_scale": 20,
+  "industry_base_load_factor": 0.07,
+  "ai_daily_quota": {"hydro": 4, "thermal": 3, "solar": 18, "wind": 10, "industrial_per_sector": 3, "retailer": 12, "vpp": 3},
+  "generation": [
+    {"type": "hydro", "name": "水电站", "count": 60, "zone": "east", "base_price": 0.17},
+    {"type": "thermal", "name": "燃煤及燃气机组", "count": 30, "zone": "central", "base_price": 0.23},
+    {"type": "solar", "name": "光伏场站", "count": 380, "zone": "west", "base_price": 0.11},
+    {"type": "wind", "name": "风电场站", "count": 180, "zone": "west", "base_price": 0.15}
+  ],
+  "industry": [
+    {"profile": "electrolytic_aluminum", "count": 45},
+    {"profile": "ferroalloy", "count": 35},
+    {"profile": "polysilicon", "count": 35},
+    {"profile": "silicon_metal", "count": 30},
+    {"profile": "solar_wafer", "count": 25},
+    {"profile": "solar_cell", "count": 25},
+    {"profile": "lithium_carbonate", "count": 35},
+    {"profile": "battery_material", "count": 35},
+    {"profile": "salt_potash", "count": 35},
+    {"profile": "magnesium", "count": 25},
+    {"profile": "chemical", "count": 30},
+    {"profile": "cement", "count": 30},
+    {"profile": "special_steel", "count": 20},
+    {"profile": "mining", "count": 30},
+    {"profile": "oil_gas", "count": 20},
+    {"profile": "data_center", "count": 20},
+    {"profile": "rail_traction", "count": 35},
+    {"profile": "food_processing", "count": 40}
+  ],
+  "retail": [
+    {"type": "retailer", "name": "售电公司", "count": 130, "base_price": 0.15},
+    {"type": "vpp", "name": "虚拟电厂", "count": 20, "base_price": 0.17}
+  ],
+  "source_note": "Counts and individual capacities are synthetic. The 1686 reference is the public registered-entity count at June 2024, not a list of identified companies."
+}

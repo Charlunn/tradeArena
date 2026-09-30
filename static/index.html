@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>青海电力交易仿真系统 · 单人训练</title>
+  <script>if(!sessionStorage.getItem('arena-management-token'))location.replace('/login');</script>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2307111d'/%3E%3Ctext x='32' y='47' text-anchor='middle' font-size='44'%3E%E2%9A%A1%3C/text%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/static/app.css">
+  <link rel="stylesheet" href="/static/enterprise.css">
+  <link rel="stylesheet" href="/static/simulation.css">
+  <script src="/static/app.js" defer></script>
+  <script src="/static/simulation-v2.js" defer></script>
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand"><span class="brand-mark" aria-hidden="true">仿</span><span><strong>青海电力交易仿真系统</strong><small>SIMULATION TRAINING SYSTEM</small></span></div>
+      <div class="topbar-right"><span class="system-clock" id="system-clock"></span><span class="environment-badge">模拟训练</span><a class="ghost-button" href="/manage">管理</a><a class="ghost-button" href="/room">培训房间</a><button class="ghost-button" id="monthly-button" type="button" hidden>省级月度沙盘</button><button class="ghost-button" id="new-match-button" type="button" hidden>新建场次</button></div>
+    </header>
+    <aside class="system-sidebar" aria-label="仿真系统菜单">
+      <div class="sidebar-switch"><strong>训练菜单</strong><span>模拟训练</span></div>
+      <div class="sidebar-search">融合交易</div>
+      <nav>
+        <a class="nav-item" href="/manage">管理</a>
+        <button type="button" data-view="home" class="nav-item active">训练日程</button>
+        <div class="nav-parent">融合交易</div>
+        <button type="button" data-view="fusion" class="nav-item sub">融合交易申报</button>
+        <button type="button" data-view="orders" class="nav-item sub">我的委托</button>
+        <button type="button" data-view="trades" class="nav-item sub">成交详情</button>
+        <button type="button" data-view="results" class="nav-item sub">交易结果</button>
+        <button type="button" data-view="contracts" class="nav-item sub">合同曲线</button>
+        <button type="button" data-view="settlement" class="nav-item sub">结算单</button>
+        <a class="nav-item" href="/room">培训房间</a>
+      </nav>
+      <div class="sidebar-foot">模拟训练系统</div>
+    </aside>
+    <div class="workspace-tabs" role="presentation"><span class="workspace-tab active" id="workspace-tab">首页</span></div>
+    <div class="breadcrumb" id="workspace-breadcrumb">当前位置： 首页</div>
+
+    <main id="setup-screen" class="setup-screen">
+      <section class="setup-hero">
+        <div class="home-toolbar"><button type="button" class="calendar-arrow" id="calendar-prev">‹</button><strong id="calendar-month"></strong><button type="button" class="calendar-arrow" id="calendar-next">›</button><button type="button" class="primary-button" id="open-create">创建模拟场次</button></div>
+        <div class="simulation-calendar"><div class="calendar-grid" id="calendar-grid"></div></div>
+        <div class="home-list-head">交易日程 <span>模拟训练</span></div><table class="home-event-table"><thead><tr><th>序号</th><th>交易名称</th><th>申报时间</th><th>交易方式</th><th>状态</th><th>操作</th></tr></thead><tbody id="home-event-body"></tbody></table>
+      </section>
+      <section class="setup-card" id="create-dialog" hidden>
+        <button type="button" class="dialog-close" id="close-create" aria-label="关闭">×</button>
+        <div class="section-heading"><div><p class="eyebrow">单人训练</p><h2>创建一场比赛</h2></div><span class="step-label">01 / 01</span></div>
+        <form id="create-form">
+          <div class="form-grid">
+            <label>起始交易日<input type="date" id="start-day" name="start_day" required></label>
+            <label>随机种子<input type="number" id="seed" name="seed" value="42" min="0" max="4294967295" required></label>
+          </div>
+          <label>你的席位<select id="human-role" name="human_role"><option value="industrial_user">企业自用 · 购电侧</option><option value="retailer">售电公司 · 购电侧</option></select></label>
+          <div class="form-grid">
+            <label>企业生产类型<select id="production-profile"><option value="polysilicon">多晶硅 · 长周期还原炉</option><option value="cement">水泥 · 熟料窑与粉磨</option><option value="special_steel">特种钢 · 电炉与轧机</option><option value="electrolytic_aluminum">电解铝 · 连续电解</option><option value="generic">普通企业 · 固定负荷</option></select></label>
+            <label>负荷可见性<select id="telemetry-mode"><option value="delayed">人工抄报 · 延迟4小时</option><option value="iot">物联网 · 15分钟点实时可见</option></select></label>
+          </div>
+          <details class="rule-editor"><summary><span>调整本场规则</span><small>不改变其他比赛</small></summary>
+            <div class="form-grid rule-fields">
+              <label>每月挂撤单次数<input id="rule-actions" type="number" min="0" step="1"></label>
+              <label>已有月度及以上合同 / 预测负荷<input id="rule-base-ratio" type="number" min="0" max="1" step="0.05"></label>
+              <label>已有合同模拟价格 元/kWh<input id="rule-base-price" type="number" min="0" step="0.001"></label>
+              <label>持仓 / 预测负荷上限<input id="rule-load-ceiling" type="number" min="1" step="0.05"></label>
+              <label>最早交割天数 D+<input id="rule-offset" type="number" min="1" step="1"></label>
+              <label>单笔电量上限 MWh<input id="rule-order-max" type="number" min="0.001" step="0.001"></label>
+              <label>单时段累计上限 MWh<input id="rule-hour-max" type="number" min="0.001" step="0.001"></label>
+              <label>融合下限 元/kWh<input id="rule-fusion-min" type="number" min="0" step="0.001"></label>
+              <label>融合上限 元/kWh<input id="rule-fusion-max" type="number" min="0" step="0.001"></label>
+              <label>现货下限 元/kWh<input id="rule-spot-min" type="number" min="0" step="0.001"></label>
+              <label>现货上限 元/kWh<input id="rule-spot-max" type="number" min="0" step="0.001"></label>
+              <label>方向限制<select id="rule-direction"><option value="delivery_day_period">按交割日 × 小时</option><option value="delivery_day">按交割日</option><option value="none">不限制</option></select></label>
+              <label>成交价格<select id="rule-execution"><option value="midpoint">买卖报价中点</option><option value="resting">在簿订单报价</option><option value="incoming">新订单报价</option></select></label>
+              <label>撮合顺序<select id="rule-matching"><option value="price_time">价格优先、时间优先</option><option value="time_price">时间优先</option></select></label>
+              <label>未成交订单有效期<select id="rule-lifetime"><option value="trading_day">本交易日</option><option value="until_cancelled">跨交易日，交割前有效</option></select></label>
+              <label>交易日历<select id="rule-weekdays"><option value="true">周一至周五</option><option value="false">每天开市</option></select></label>
+            </div>
+          </details>
+          <details class="rule-editor"><summary><span>设置供需情景</span><small>用于本场 AI 出力、负荷和现货曲线</small></summary>
+            <div class="form-grid rule-fields">
+              <label>水电来水系数<input id="scenario-hydro" type="number" min="0" max="3" step="0.01" value="1"></label>
+              <label>风资源系数<input id="scenario-wind" type="number" min="0" max="3" step="0.01" value="1"></label>
+              <label>光资源系数<input id="scenario-solar" type="number" min="0" max="3" step="0.01" value="1"></label>
+              <label>企业负荷系数<input id="scenario-load" type="number" min="0" max="3" step="0.01" value="1"></label>
+              <label>外购能力系数<input id="scenario-import" type="number" min="0" max="3" step="0.01" value="1.5"></label>
+              <label>煤电变动成本 元/MWh<input id="scenario-coal" type="number" min="0" step="5" value="190"></label>
+              <label>西部—中部线路容量 MW<input id="scenario-west-line" type="number" min="0" max="50" step="0.5" value="4"></label>
+              <label>东部—中部线路容量 MW<input id="scenario-east-line" type="number" min="0" max="50" step="0.5" value="8"></label>
+              <label>厂内光伏容量 MW<input id="scenario-onsite-pv" type="number" min="0" max="50" step="0.1" placeholder="留空用行业模板"></label>
+              <label>厂内余热发电容量 MW<input id="scenario-waste-heat" type="number" min="0" max="50" step="0.1" placeholder="留空用行业模板"></label>
+            </div>
+          </details>
+          <p class="helper-note">当前 AI、现货曲线和结算是可替换的演示模型；游戏不会连接真实交易平台。</p>
+          <button class="primary-button create-button" type="submit">创建比赛 <span>↗</span></button>
+        </form>
+      </section>
+    </main>
+
+    <main id="monthly-screen" class="monthly-screen" hidden>
+      <div class="monthly-head"><div><p class="eyebrow">PROVINCIAL MONTHLY SCENARIO</p><h1>省级月度沙盘</h1><p class="subline">调节水情、负荷和政策，观察省内电量平衡及各类发电企业的月度变化。</p></div><div class="head-actions"><button class="primary-button" id="monthly-use" type="button">以此情景开赛 →</button><button class="outline-button" id="monthly-back" type="button">返回交易台</button></div></div>
+      <div class="monthly-layout">
+        <section class="panel monthly-controls"><div class="panel-header"><div><p class="eyebrow">SCENARIO CONTROLS</p><h2>本月条件</h2></div></div>
+          <form id="monthly-form">
+            <label>模拟月份<select id="monthly-month"></select></label>
+            <div class="form-grid">
+              <label>水电来水系数<input id="monthly-hydro" type="number" min="0" max="3" step="0.01" value="1"></label>
+              <label>全省负荷系数<input id="monthly-load" type="number" min="0" max="3" step="0.01" value="1"></label>
+              <label>风资源系数<input id="monthly-wind" type="number" min="0" max="3" step="0.01" value="1"></label>
+              <label>光资源系数<input id="monthly-solar" type="number" min="0" max="3" step="0.01" value="1"></label>
+              <label>外购通道容量系数<input id="monthly-import" type="number" min="0" max="3" step="0.01" value="1.5"></label>
+              <label>煤电变动成本 元/MWh<input id="monthly-coal" type="number" min="0" step="5" value="190"></label>
+              <label>煤电容量补偿 元/MWh<input id="monthly-capacity" type="number" min="0" step="5" value="0"></label>
+              <label>燃煤机组容量 MW<select id="monthly-startup-capacity"><option value="135">135</option><option value="300">300</option><option value="350">350</option><option value="660及以上">660及以上</option></select></label>
+              <label>启动状态<select id="monthly-startup-state"><option value="cold">冷态</option><option value="warm">温态</option><option value="hot">热态</option></select></label>
+              <label>本月启动次数<input id="monthly-startup-count" type="number" min="0" step="1" value="0"></label>
+              <label>新能源机制电量占比<input id="monthly-mechanism-ratio" type="number" min="0" max="1" step="0.05" value="0"></label>
+              <label>新能源机制价格 元/MWh<input id="monthly-mechanism-price" type="number" min="0" step="5" value="230"></label>
+              <label>月度及以上合同 / 预测负荷<input id="monthly-contract" type="number" min="0" max="1" step="0.05" value="0.8"></label>
+              <label>融合补购 / 预测负荷<input id="monthly-fusion" type="number" min="0" max="1" step="0.05" value="0.2"></label>
+              <label>实际负荷相对预测偏差<input id="monthly-load-error" type="number" min="-1" max="1" step="0.05" value="0"></label>
+              <label>月度计量调平量 GWh<input id="monthly-meter" type="number" step="0.01" value="0"></label>
+            </div>
+            <button class="primary-button" type="submit">运行月度情景 →</button>
+          </form>
+        </section>
+        <section class="monthly-results">
+          <div id="monthly-summary" class="metrics-grid"></div>
+          <section class="panel"><div class="panel-header"><div><p class="eyebrow">GENERATION IMPACT</p><h2>不同发电类型</h2></div><small class="muted">收入与利润均为模拟值</small></div><div class="table-wrap"><table><thead><tr><th>类型</th><th>可发 GWh</th><th>上网 GWh</th><th>弃电 GWh</th><th>市场收入 百万元</th><th>模拟利润 百万元</th><th>较基准变化</th></tr></thead><tbody id="monthly-generation"></tbody></table></div></section>
+          <section class="panel"><div class="panel-header"><div><p class="eyebrow">LOAD & RECONCILIATION</p><h2>负荷、合同与调平</h2></div></div><div id="monthly-user" class="monthly-text"></div></section>
+          <p class="chart-note">年度电量锚点参考青海 2026 年交易方案公开文本；月度分配、风光拆分、成本、价格、出力和利润均为可调整的训练假设。超缺额只显示风险电量，不冒充正式回收费用。计量尾差按已发布细则第168条的价格口径演示。</p>
+        </section>
+      </div>
+    </main>
+
+    <main id="arena-screen" class="arena-screen" hidden>
+      <section class="arena-head">
+        <div><p class="eyebrow">训练场次 / <span id="match-id-label"></span></p><h1>融合交易申报 <span id="day-heading"></span></h1><p class="subline" id="match-subline"></p></div>
+        <div class="head-actions"><button class="outline-button" type="button" id="export-button">导出记录 ↓</button><button class="primary-button" type="button" id="advance-button">推进至下一天 →</button></div>
+      </section>
+
+      <section class="metrics-grid" aria-label="比赛指标">
+        <div class="metric-card"><span>本月剩余操作</span><strong id="metric-actions">—</strong><small>挂单、撤单共用</small></div>
+        <div class="metric-card"><span>累计成交</span><strong id="metric-volume">—</strong><small>MWh · 你的成交量</small></div>
+        <div class="metric-card"><span>电费与欠产损失</span><strong id="metric-cost">—</strong><small>元 · 已交割日期</small></div>
+        <div class="metric-card accent"><span>合同相对现货价差</span><strong id="metric-savings">—</strong><small>元 · 只比较已供电电费</small></div>
+      </section>
+      <section class="panel" id="production-panel" hidden><div class="panel-header"><div><p class="eyebrow">FACTORY & GRID</p><h2>生产、负荷与线路</h2></div></div>
+        <div id="production-summary" class="monthly-text"></div>
+        <div class="form-grid">
+          <label>所选交割日排产<select id="production-plan-mode"><option value="normal">正常排产</option><option value="avoid_peak">避峰排产</option><option value="catch_up">补产 · 消化已发生欠产</option></select></label>
+          <label>实时压减时长<select id="production-curtail-points"><option value="4">1小时</option><option value="8">2小时</option><option value="16">4小时</option></select></label>
+          <label>可调设备压减比例<input id="production-curtail-fraction" type="number" min="0.01" max="1" step="0.05" value="0.25"></label>
+          <label>自动响应触发价 · 元/kWh<input id="price-response-threshold" type="number" min="0.08" max="0.65" step="0.01" value="0.28"></label>
+          <label>自动压减比例<input id="price-response-fraction" type="number" min="0.01" max="1" step="0.05" value="0.25"></label>
+        </div>
+        <div class="head-actions"><button class="outline-button" id="production-plan-button" type="button">保存交割日排产</button><button class="outline-button" id="production-curtail-button" type="button">从当前时点压减</button></div>
+        <div class="head-actions"><button class="outline-button" id="price-response-enable" type="button">启用按价自动压减</button><button class="outline-button" id="price-response-disable" type="button">关闭自动压减</button></div><p id="price-response-status" class="helper-note"></p>
+        <div id="grid-summary" class="monthly-text"></div>
+      </section>
+
+      <div class="trade-day-tabs" id="trade-day-tabs"></div>
+      <section class="timeline-panel panel">
+        <div><p class="eyebrow">TRADING WINDOW</p><h2>选择交割日与时段</h2></div>
+        <div class="timeline-controls"><label>交割日<input id="delivery-day" type="date"></label><button class="outline-button" type="button" id="ai-round-button">运行一轮 AI</button><button class="outline-button" type="button" id="tick-button">推进15分钟</button><span class="rounds-note" id="rounds-note"></span></div>
+        <div id="hour-strip" class="hour-strip" aria-label="24小时合约"></div>
+      </section>
+
+      <div class="arena-columns">
+        <div class="main-column">
+          <section class="panel fusion-market-table" id="fusion-market-table"><div class="fusion-action-row"><span>选择交易单元11：</span><select id="trade-unit"><option>模拟交易单元</option></select><button type="button" class="primary-button" id="batch-open">批量上报</button><button type="button" class="primary-button" id="orders-open">我的交易信息</button><button type="button" class="primary-button" id="market-refresh">刷新</button><span>本月申报限制：<b id="action-limit">—</b>　已申报/撤销笔数：<b id="action-used">—</b>　剩余申报/撤销笔数：<b id="action-left">—</b></span><div class="fusion-toolbar-right"><button type="button" class="outline-button" id="training-open">训练控制</button><button type="button" class="outline-button" id="detail-open">展开详细信息</button></div></div><div class="table-wrap"><table><thead><tr><th>时段类型</th><th>最新价</th><th>买1<br>(价/量)</th><th>买2<br>(价/量)</th><th>买3<br>(价/量)</th><th>卖1<br>(价/量)</th><th>卖2<br>(价/量)</th><th>卖3<br>(价/量)</th><th>持有量<br>(日均/周期)</th><th>未成交量<br>(日均)</th><th>可买量<br>(日均)</th><th>可卖量<br>(日均)</th><th class="quick-action-heading">操作</th></tr></thead><tbody id="market-period-body"></tbody></table></div></section>
+          <section class="panel book-panel">
+            <div class="panel-header"><div><p class="eyebrow">FUSION ORDER BOOK</p><h2 id="book-heading">盘口</h2></div><span class="mini-badge">滚动撮合</span></div>
+            <div class="book-grid"><div><h3>卖盘 <span>ASK</span></h3><div id="asks-list" class="depth-list"></div></div><div><h3>买盘 <span>BID</span></h3><div id="bids-list" class="depth-list"></div></div></div>
+            <div class="book-footer"><span>该时段持有合同（含已有合同）</span><strong id="selected-position">0 MWh</strong></div>
+          </section>
+          <section class="panel chart-panel"><div class="panel-header"><div><p class="eyebrow">SPOT MARKET</p><h2>已公布的最近交割日现货价格</h2></div><span id="spot-day-label" class="muted"></span></div><div id="spot-chart" class="spot-chart"></div><p class="chart-note">曲线只展示已交割日期；本原型使用合成出清价格。</p></section>
+          <section class="panel"><div class="panel-header"><div><p class="eyebrow">MATCHED TRADES</p><h2>最近成交</h2></div></div><div class="table-wrap"><table><thead><tr><th>交割日</th><th>时段</th><th>买方</th><th>卖方</th><th>电量</th><th>价格</th></tr></thead><tbody id="trades-body"></tbody></table></div></section>
+        </div>
+        <div class="side-column">
+          <section class="panel ticket-panel"><div class="panel-header"><div><p class="eyebrow">ORDER TICKET</p><h2>下单</h2></div></div>
+            <form id="order-form"><div class="side-toggle"><button type="button" data-side="buy" class="active">买入</button><button type="button" data-side="sell">卖出</button></div><p class="ticket-target" id="ticket-target"></p><label>报价 · 元/kWh<input id="order-price" type="number" min="0" step="0.0001" required></label><label>电量 · MWh<input id="order-quantity" type="number" min="0.001" step="0.001" value="1" required></label><div class="ticket-range" id="ticket-range"></div><button class="primary-button" id="submit-order-button" type="submit">提交挂单 →</button></form>
+          </section>
+          <section class="panel"><div class="panel-header"><div><p class="eyebrow">YOUR ORDERS</p><h2>我的委托</h2></div></div><div id="my-orders" class="orders-list"></div></section>
+          <section class="panel"><div class="panel-header"><div><p class="eyebrow">SETTLEMENT</p><h2>逐日复盘</h2></div></div><div id="settlement-list" class="settlement-list"></div></section>
+          <section class="panel"><div class="panel-header"><div><p class="eyebrow">STATEMENT</p><h2>模拟结算核对单</h2></div></div><div id="statement-summary" class="monthly-text"></div><label>核对交割日<select id="statement-day"></select></label><div class="table-wrap statement-point-wrap"><table><thead><tr><th>时点</th><th>表计 MWh</th><th>现货价</th><th>基准合同</th><th>融合合同</th><th>实时量差电费</th><th>中长期合同电费</th><th>回收（仿真）</th><th>小计</th></tr></thead><tbody id="statement-point-body"></tbody></table></div><div class="form-grid"><label>异议类别<select id="statement-query-category"><option value="meter">计量</option><option value="contract">合同</option><option value="spot">现货价格</option><option value="fees">费用</option><option value="other">其他</option></select></label><label>异议说明<input id="statement-query-note" type="text" maxlength="500" placeholder="写明要核对的日期和项目"></label></div><div class="head-actions"><button class="outline-button" id="statement-query-button" type="button">提交核对异议</button><button class="outline-button" id="statement-confirm-button" type="button">确认模拟核对单</button></div></section>
+        </div>
+      </div>
+      <p class="footnote">Elec Trade Arena · 本场结果用于策略训练。AI 行为、现货形成和结算细项尚未按青海真实数据校准。</p>
+      <section id="reference-page" class="reference-page" hidden></section>
+    </main>
+    <div id="simulation-modal" class="simulation-modal" hidden><div class="simulation-modal-card"><div class="simulation-modal-head"><strong id="simulation-modal-title"></strong><button type="button" id="simulation-modal-close" aria-label="关闭">×</button></div><div id="simulation-modal-content"></div></div></div>
+    <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  </div>
+</body>
+</html>

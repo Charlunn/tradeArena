@@ -1,0 +1,11 @@
+{
+  "source": "青发改价格函〔2026〕400号，第二项，第2页",
+  "effective_from": "2026-10-01",
+  "unit": "万元/次，含税",
+  "rows": [
+    {"capacity_mw": 135, "cold": 19.2, "warm": 14.7, "hot": 6.8},
+    {"capacity_mw": 300, "cold": 91.1, "warm": 63.7, "hot": 44.4},
+    {"capacity_mw": 350, "cold": 87.0, "warm": 60.9, "hot": 43.5},
+    {"capacity_mw": "660及以上", "cold": 140.1, "warm": 98.1, "hot": 70.1}
+  ]
+}

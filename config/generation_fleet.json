@@ -1,0 +1,8 @@
+{
+  "schema_version": 1,
+  "scale_note": "Synthetic MW and MWh for training; not Qinghai registered unit data.",
+  "thermal": {"min_mw": 2.0, "max_mw": 8.0, "ramp_mw_per_point": 1.0, "min_up_points": 16, "min_down_points": 8},
+  "hydro": {"max_mw": 3.5, "ramp_mw_per_point": 0.8, "daily_water_mwh": 52.0},
+  "wind": {"max_mw": 2.2},
+  "solar": {"max_mw": 7.0}
+}

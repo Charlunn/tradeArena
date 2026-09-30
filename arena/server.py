@@ -1,0 +1,1018 @@
+"""Local web server for Elec Trade Arena. No third-party dependencies."""
+
+import argparse
+from dataclasses import asdict
+from datetime import date
+from hashlib import sha256
+from hmac import compare_digest
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import json
+from pathlib import Path
+from secrets import token_hex, token_urlsafe
+from threading import RLock
+from tempfile import TemporaryFile
+from urllib.parse import parse_qs, urlparse
+from uuid import uuid4
+from zipfile import ZipFile, ZIP_DEFLATED
+
+from .config import MarketRules, load_rules_for_date
+from .decision_data import (DecisionStore, SCHEMA_VERSION as DECISION_SCHEMA_VERSION,
+                            TAXONOMY_VERSION, utc_now)
+from .core import MarketError
+from .game import BOTS, GameSession
+from .management import Management
+from .monthly import simulate_month
+from .production import profiles
+from .room import TrainingRoom, token_hash
+from .spot_rules import load_spot_rules_for_date
+from .roster import roster_snapshot
+from .presets import month_preset, monthly_presets, scenario_controls as preset_controls
+
+
+ROOT = Path(__file__).resolve().parent.parent
+STATIC = ROOT / "static"
+DATA = ROOT / "data" / "matches"
+MATCHES: dict[str, GameSession] = {}
+ROOM_DATA = ROOT / "data" / "rooms"
+ROOMS: dict[str, TrainingRoom] = {}
+ROOM_LOCK = RLock()
+MANAGEMENT = Management(ROOT / "data" / "management.json")
+
+
+def decision_store() -> DecisionStore:
+    return DecisionStore(ROOM_DATA / "decisions.sqlite3")
+
+
+def training_export(room_id: str, room: TrainingRoom) -> dict:
+    store = decision_store()
+    trade_ids_by_order: dict[int, list[int]] = {}
+    for trade in room.market.trades:
+        trade_ids_by_order.setdefault(trade.buy_order_id, []).append(trade.id)
+        trade_ids_by_order.setdefault(trade.sell_order_id, []).append(trade.id)
+    order_outcomes = {}
+    for order in room.market.orders.values():
+        order_outcomes[str(order.id)] = {
+            "seat_id": order.agent_id, "status": order.status,
+            "filled_mwh": round(order.quantity_mwh - order.remaining_mwh, 6),
+            "fill_ratio": round((order.quantity_mwh - order.remaining_mwh) / order.quantity_mwh, 6),
+            "trade_ids": trade_ids_by_order.get(order.id, [])}
+    return {"manifest": {"schema_version": DECISION_SCHEMA_VERSION,
+                         "taxonomy_version": TAXONOMY_VERSION, "room_id": room_id,
+                         "exported_at": utc_now(), "source": "synthetic_training_room",
+                         "capture_note": "Decision evidence starts when this feature is enabled; older room history cannot be reconstructed as observations.",
+                         "observation_note": "Pre-action server reconstruction; do not join future outcomes into policy inputs.",
+                         "actor_note": "AI means deterministic heuristic policy, not a trained model."},
+            "rules": asdict(room.rules), "spot_rules": room.spot_rules,
+            "start_day": room.start_day.isoformat(),
+            "seed": room.seed, "scenario_controls": room.scenario_controls,
+            "month_preset": room.month_preset, "roster_settings": room.roster_settings,
+            "roster": roster_snapshot(room.roster),
+            "generation_snapshot": room.generation_snapshot,
+            "production_profile_snapshots": {key: model.profile for key, model in room.production.items()},
+            "commands": [{key: value for key, value in command.items()
+                          if key not in {"token_digest", "name"}} for command in room.commands],
+            "market_events": room.market.events, "public_spot": room.public_spot,
+            "decisions": store.decisions(room_id), "expert_annotations": store.annotations(room_id),
+            "subject_analysis": subject_analysis(room, store.summary(room_id)["by_seat"]),
+            "posthoc_order_outcomes": order_outcomes,
+            "posthoc_settlements": {seat_id: [{**asdict(row), "delivery_day": row.delivery_day.isoformat()}
+                                            for row in rows]
+                                    for seat_id, rows in room.settlements.items()}}
+
+
+def subject_analysis(room: TrainingRoom, decision_counts: dict[str, int]) -> list[dict]:
+    volumes: dict[str, float] = {}
+    trades: dict[str, int] = {}
+    for trade in room.market.trades:
+        for seat_id in (trade.buyer_id, trade.seller_id):
+            volumes[seat_id] = volumes.get(seat_id, 0.0) + trade.quantity_mwh
+            trades[seat_id] = trades.get(seat_id, 0) + 1
+    orders: dict[str, int] = {}
+    for order in room.market.orders.values():
+        orders[order.agent_id] = orders.get(order.agent_id, 0) + 1
+    return [{"seat_id": seat.id, "name": seat.name, "kind": seat.kind,
+             "size": seat.size, "controller": "human" if seat.is_human else "ai",
+             "decision_records": decision_counts.get(seat.id, 0),
+             "orders": orders.get(seat.id, 0), "trades": trades.get(seat.id, 0),
+             "traded_mwh": round(volumes.get(seat.id, 0.0), 3),
+             "simulated_settlement_yuan": round(sum(row.total_yuan for row in room.settlements[seat.id]), 2)}
+            for seat in room.seats.values()]
+
+
+def write_training_archive(room_id: str, room: TrainingRoom, output) -> None:
+    """Write a compressed training bundle without loading all decisions in RAM."""
+    store = decision_store()
+    trade_ids_by_order: dict[int, list[int]] = {}
+    for trade in room.market.trades:
+        trade_ids_by_order.setdefault(trade.buy_order_id, []).append(trade.id)
+        trade_ids_by_order.setdefault(trade.sell_order_id, []).append(trade.id)
+
+    def encode(value: object) -> bytes:
+        return (json.dumps(value, ensure_ascii=False, allow_nan=False, separators=(",", ":")) + "\n").encode("utf-8")
+
+    with ZipFile(output, "w", compression=ZIP_DEFLATED, compresslevel=6) as archive:
+        archive.writestr("manifest.json", json.dumps({
+            "schema_version": DECISION_SCHEMA_VERSION, "taxonomy_version": TAXONOMY_VERSION,
+            "room_id": room_id, "exported_at": utc_now(), "source": "synthetic_training_room",
+            "observation_semantics": "server_reconstructed_pre_action",
+            "posthoc_files": ["order_outcomes.jsonl", "settlements.jsonl"],
+            "legacy_note": "Older commands have no reconstructed decision observation",
+            "policy_note": "AI is a deterministic heuristic, not a trained model"
+        }, ensure_ascii=False))
+        archive.writestr("configuration.json", json.dumps({
+            "rules": asdict(room.rules), "spot_rules": room.spot_rules,
+            "start_day": room.start_day.isoformat(),
+            "seed": room.seed, "scenario_controls": room.scenario_controls,
+            "month_preset": room.month_preset, "roster_settings": room.roster_settings,
+            "roster": roster_snapshot(room.roster),
+            "generation_snapshot": room.generation_snapshot,
+            "production_profile_snapshots": {key: model.profile for key, model in room.production.items()},
+            "public_spot": room.public_spot
+        }, ensure_ascii=False, allow_nan=False))
+        sources = {
+            "commands.jsonl": ({key: value for key, value in command.items()
+                                if key not in {"token_digest", "name"}} for command in room.commands),
+            "market_events.jsonl": iter(room.market.events),
+            "trades.jsonl": ({**asdict(trade), "delivery_day": trade.delivery_day.isoformat()}
+                             for trade in room.market.trades),
+            "decisions.jsonl": store.iter_decisions(room_id),
+            "expert_annotations.jsonl": iter(store.annotations(room_id)),
+            "subject_analysis.jsonl": iter(subject_analysis(room, store.summary(room_id)["by_seat"])),
+            "order_outcomes.jsonl": ({"order_id": order.id, "seat_id": order.agent_id,
+                                      "status": order.status,
+                                      "filled_mwh": round(order.quantity_mwh - order.remaining_mwh, 6),
+                                      "fill_ratio": round((order.quantity_mwh - order.remaining_mwh) /
+                                                          order.quantity_mwh, 6),
+                                      "trade_ids": trade_ids_by_order.get(order.id, [])}
+                                     for order in room.market.orders.values()),
+            "settlements.jsonl": ({"seat_id": seat_id, **asdict(row),
+                                   "delivery_day": row.delivery_day.isoformat()}
+                                  for seat_id, rows in room.settlements.items() for row in rows),
+        }
+        for name, rows in sources.items():
+            with archive.open(name, "w") as member:
+                for row in rows:
+                    member.write(encode(row))
+
+
+def save_match(match_id: str, match: GameSession) -> None:
+    DATA.mkdir(parents=True, exist_ok=True)
+    payload = {
+        "schema_version": 2 if match.legacy_external_bot else (4 if match.network_enabled or match.production else 3),
+        "rules": asdict(match.rules), "start_day": match.start_day.isoformat(),
+        "spot_rules": match.spot_rules,
+        "seed": match.seed, "human_role": match.human_role,
+        "scenario_controls": match.scenario_controls,
+        "production_profile": match.production.profile_id if match.production else None,
+        "production_profile_snapshot": match.production.profile if match.production else None,
+        "bot_profile_snapshots": {key: model.profile for key, model in match.bot_production.items()},
+        "telemetry_mode": match.telemetry_mode,
+        "network_enabled": match.network_enabled,
+        "generation_snapshot": match.generation_snapshot,
+        "commands": match.commands,
+    }
+    target = DATA / f"{match_id}.json"
+    pending = DATA / f"{match_id}.tmp"
+    pending.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
+    pending.replace(target)
+
+
+def load_match(match_id: str) -> GameSession:
+    if len(match_id) != 12 or not match_id.isalnum():
+        raise ValueError("invalid match id")
+    path = DATA / f"{match_id}.json"
+    if not path.exists():
+        raise ValueError("match not found")
+    payload = json.loads(path.read_text(encoding="utf-8"))
+    if payload.get("schema_version") not in (2, 3, 4):
+        raise ValueError("saved match uses an older clock version")
+    match = GameSession(MarketRules.from_dict(payload["rules"]),
+                        date.fromisoformat(payload["start_day"]),
+                        payload["seed"], payload["human_role"],
+                        legacy_external_bot=payload["schema_version"] == 2,
+                        scenario_controls=payload.get("scenario_controls"),
+                        production_profile=payload.get("production_profile"),
+                        telemetry_mode=payload.get("telemetry_mode", "delayed"),
+                        network_enabled=payload.get("network_enabled", False),
+                        production_profile_snapshot=payload.get("production_profile_snapshot"),
+                        bot_profile_snapshots=payload.get("bot_profile_snapshots"),
+                        generation_snapshot=payload.get("generation_snapshot"),
+                        spot_rules_snapshot=payload.get("spot_rules", {}))
+    for command in payload["commands"]:
+        kind = command["type"]
+        if kind == "submit":
+            match.submit_human(command["side"], date.fromisoformat(command["delivery_day"]),
+                               command["period"], command["price"], command["quantity_mwh"])
+        elif kind == "cancel":
+            match.cancel_human(command["order_id"])
+        elif kind == "ai_round":
+            match.ai_round()
+        elif kind == "advance":
+            match.advance()
+        elif kind == "tick":
+            match.advance_tick()
+        elif kind == "production_plan":
+            match.set_production_plan(date.fromisoformat(command["delivery_day"]), command["mode"],
+                                      command.get("recovery_mwh"))
+        elif kind == "production_curtail":
+            match.curtail_production(command["duration_points"], command["fraction"])
+        elif kind == "price_response":
+            match.set_price_response(command["threshold"], command["fraction"])
+        elif kind == "statement_confirm":
+            match.confirm_statement()
+        elif kind == "statement_query":
+            match.query_statement(command["category"], command["note"])
+        else:
+            raise ValueError("unknown saved command")
+    return match
+
+
+def save_room(room_id: str, room: TrainingRoom) -> None:
+    ROOM_DATA.mkdir(parents=True, exist_ok=True)
+    payload = {"schema_version": 2, "rules": asdict(room.rules),
+               "spot_rules": room.spot_rules,
+               "start_day": room.start_day.isoformat(), "seed": room.seed,
+               "host_digest": room.host_digest, "invite_digest": room.invite_digest,
+               "additional_host_digests": sorted(room.additional_host_digests),
+               "scenario_controls": room.scenario_controls,
+               "month_preset_snapshot": room.month_preset,
+               "roster_settings": room.roster_settings,
+               "profile_snapshots": {key: model.profile for key, model in room.production.items()},
+               "generation_snapshot": room.generation_snapshot,
+               "roster_snapshot": roster_snapshot(room.roster),
+               "commands": room.commands, "pending_decisions": room.pending_decisions}
+    target = ROOM_DATA / f"{room_id}.json"
+    pending = ROOM_DATA / f"{room_id}.tmp"
+    pending.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
+    pending.replace(target)
+    DecisionStore(ROOM_DATA / "decisions.sqlite3").append(room.pending_decisions)
+    room.pending_decisions.clear()
+
+
+def load_room(room_id: str) -> TrainingRoom:
+    if len(room_id) != 12 or not room_id.isalnum():
+        raise ValueError("invalid room id")
+    path = ROOM_DATA / f"{room_id}.json"
+    if not path.exists():
+        raise ValueError("room not found")
+    payload = json.loads(path.read_text(encoding="utf-8"))
+    if payload.get("schema_version") == 1 and not payload.get("commands"):
+        room = TrainingRoom(MarketRules.from_dict(payload["rules"]),
+                            date.fromisoformat(payload["start_day"]), payload["seed"],
+                            payload["host_digest"], payload["invite_digest"],
+                            payload.get("scenario_controls"),
+                            spot_rules_snapshot=payload.get("spot_rules", {}))
+        save_room(room_id, room)
+        return room
+    if payload.get("schema_version") != 2:
+        raise ValueError("unsupported room version")
+    room = TrainingRoom(MarketRules.from_dict(payload["rules"]),
+                        date.fromisoformat(payload["start_day"]), payload["seed"],
+                        payload["host_digest"], payload["invite_digest"],
+                        payload.get("scenario_controls"),
+                        payload.get("profile_snapshots"),
+                        payload.get("generation_snapshot"),
+                        payload.get("roster_snapshot"),
+                        payload.get("roster_settings"),
+                        payload.get("month_preset_snapshot"),
+                        payload.get("spot_rules", {}))
+    room.additional_host_digests = set(payload.get("additional_host_digests", []))
+    for command in payload["commands"]:
+        kind = command["type"]
+        if kind == "join":
+            room.join(None, command["seat_id"], command["name"],
+                      command["token_digest"], command["telemetry_mode"])
+        elif kind == "start":
+            room.start()
+        elif kind == "submit":
+            room.submit(command["seat_id"], command["side"],
+                        date.fromisoformat(command["delivery_day"]),
+                        command["period"], command["price"], command["quantity_mwh"])
+        elif kind == "submit_batch":
+            room.submit_batch(command["seat_id"], command["orders"])
+        elif kind == "auction_submit":
+            room.auction_submit(command["seat_id"], command["orders"])
+        elif kind == "auction_cancel":
+            room.auction_cancel(command["seat_id"], command["order_ids"])
+        elif kind == "auction_clear":
+            room.auction_clear(date.fromisoformat(command["delivery_day"]))
+        elif kind == "cancel_period":
+            room.cancel_period(command["seat_id"], command["order_ids"])
+        elif kind == "cancel":
+            room.cancel(command["seat_id"], command["order_id"])
+        elif kind == "ai_round":
+            room.ai_round()
+        elif kind == "tick":
+            room.advance_tick()
+        elif kind == "advance":
+            room.advance_day()
+        elif kind == "production_plan":
+            room.set_production_plan(command["seat_id"],
+                                     date.fromisoformat(command["delivery_day"]), command["mode"])
+        elif kind == "generation_plan":
+            room.set_generation_plan(command["seat_id"],
+                                     date.fromisoformat(command["delivery_day"]),
+                                     command["available_fraction"])
+        elif kind == "curtail":
+            room.curtail(command["seat_id"], command["duration_points"], command["fraction"])
+        else:
+            raise ValueError("unknown saved room command")
+    DecisionStore(ROOM_DATA / "decisions.sqlite3").append(payload.get("pending_decisions", []))
+    room.room_id = room_id
+    room.record_decisions = True
+    return room
+
+
+class ArenaHandler(BaseHTTPRequestHandler):
+    home_page = "index.html"
+
+    def _json(self, status: int, payload: dict) -> None:
+        data = json.dumps(payload, ensure_ascii=False, allow_nan=False).encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+    def _body(self) -> dict:
+        length = int(self.headers.get("Content-Length", "0"))
+        if length > 65536:
+            raise ValueError("request body too large")
+        data = json.loads(self.rfile.read(length) or b"{}")
+        if not isinstance(data, dict):
+            raise ValueError("request body must be an object")
+        return data
+
+    def _parts(self) -> list[str]:
+        return [part for part in urlparse(self.path).path.split("/") if part]
+
+    def _match(self, parts: list[str]) -> GameSession:
+        if len(parts) < 3 or parts[0:2] != ["api", "matches"]:
+            raise ValueError("invalid match path")
+        try:
+            return MATCHES[parts[2]]
+        except KeyError:
+            match = load_match(parts[2])
+            MATCHES[parts[2]] = match
+            return match
+
+    def _room(self, parts: list[str]) -> TrainingRoom:
+        if len(parts) < 3 or parts[0:2] != ["api", "rooms"]:
+            raise ValueError("invalid room path")
+        room_id = parts[2]
+        if room_id not in ROOMS:
+            ROOMS[room_id] = load_room(room_id)
+        room = ROOMS[room_id]
+        room.room_id = room_id
+        room.record_decisions = True
+        return room
+
+    def _access_token(self) -> str:
+        header = self.headers.get("Authorization", "")
+        if not header.startswith("Bearer ") or len(header) < 20:
+            raise PermissionError("room access token is required")
+        return header[7:]
+
+    @staticmethod
+    def _check_managed_room(room_id: str, token: str) -> None:
+        data = MANAGEMENT.read()
+        if data.get("room_id") != room_id:
+            return
+        for account in data["accounts"].values():
+            allowed = account.get("enabled", True) and (
+                account["role"] in {"admin", "super_admin"} or
+                (account["role"] == "member" and account.get("room_id") == room_id and account.get("seat_id")))
+            if allowed and compare_digest(MANAGEMENT.room_token(data, room_id, account["username"]), token):
+                return
+        raise PermissionError("账号无权进入当前培训房间")
+
+    def do_GET(self) -> None:
+        try:
+            parts = self._parts()
+            query = parse_qs(urlparse(self.path).query)
+            if parts == ["api", "manage", "bootstrap"]:
+                self._json(200, {"required": not bool(MANAGEMENT.read()["accounts"])})
+            elif parts == ["api", "manage", "overview"]:
+                with ROOM_LOCK:
+                    data = MANAGEMENT.read()
+                    account = MANAGEMENT.authenticate(data, self._access_token())
+                    room_id = data["room_id"]
+                    room = self._room(["api", "rooms", room_id]) if room_id else None
+                    room_info = None
+                    if room:
+                        room_info = {"id": room_id, "start_day": room.start_day.isoformat(),
+                                     "trading_day": room.trading_day.isoformat(), "started": room.started,
+                                     "finished": room.finished, "current_point": room.current_point,
+                                     "participants": sum(seat.is_human for seat in room.seats.values()),
+                                     "subjects": len(room.seats), "rules_version": room.rules.version}
+                    payload = {"account": MANAGEMENT.public_account(account), "room": room_info,
+                               "seat": None, "room_session": None}
+                    if account["role"] in {"admin", "super_admin"}:
+                        if room:
+                            room_token = MANAGEMENT.room_token(data, room_id, account["username"])
+                            digest = token_hash(room_token)
+                            if digest != room.host_digest and digest not in room.additional_host_digests:
+                                room.additional_host_digests.add(digest)
+                                save_room(room_id, room)
+                            payload["room_session"] = {"id": room_id, "token": room_token, "host": True}
+                        payload["members"] = [MANAGEMENT.public_account(item) for item in data["accounts"].values()
+                                              if item["role"] == "member"]
+                        if account["role"] == "super_admin":
+                            payload["administrators"] = [MANAGEMENT.public_account(item)
+                                for item in data["accounts"].values() if item["role"] in {"admin", "super_admin"}]
+                        payload["seats"] = [{"id": s.id, "name": s.name, "kind": s.kind,
+                                             "side": s.side, "available": s.claimable and not s.is_human}
+                                            for s in room.seats.values() if s.claimable] if room else []
+                    elif room and account["room_id"] == room_id:
+                        if account["seat_id"]:
+                            seat = room.seats[account["seat_id"]]
+                            payload["seat"] = {"id": seat.id, "name": seat.name}
+                            room_token = MANAGEMENT.room_token(data, room_id, account["username"])
+                            digest = token_hash(room_token)
+                            if seat.token_digest != digest:
+                                seat.token_digest = digest
+                                for command in room.commands:
+                                    if command.get("type") == "join" and command.get("seat_id") == seat.id:
+                                        command["token_digest"] = digest
+                                save_room(room_id, room)
+                            payload["room_session"] = {"id": room_id, "token": room_token, "host": False}
+                        elif account["mode"] == "self" and not room.started:
+                            payload["seats"] = [{"id": s.id, "name": s.name, "kind": s.kind,
+                                                 "side": s.side, "available": True} for s in room.seats.values()
+                                                if s.claimable and not s.is_human]
+                    self._json(200, payload)
+            elif parts in (["api", "manage", "rooms"], ["api", "manage", "decision-report"],
+                           ["api", "manage", "decision-export"], ["api", "manage", "decision-archive"]):
+                with ROOM_LOCK:
+                    data = MANAGEMENT.read()
+                    MANAGEMENT.authenticate(data, self._access_token(), admin=True)
+                    if parts[-1] == "rooms":
+                        rooms = []
+                        for path in sorted(ROOM_DATA.glob("*.json")) if ROOM_DATA.exists() else []:
+                            saved = json.loads(path.read_text(encoding="utf-8"))
+                            rooms.append({"id": path.stem, "start_day": saved.get("start_day"),
+                                          "rules_version": saved.get("rules", {}).get("version"),
+                                          "current": path.stem == data.get("room_id")})
+                        self._json(200, {"rooms": rooms})
+                        return
+                    room_id = query.get("room_id", [data.get("room_id")])[0]
+                    if not room_id:
+                        raise ValueError("尚无比赛记录")
+                    room = self._room(["api", "rooms", room_id])
+                    if parts[-1] == "decision-archive":
+                        with TemporaryFile() as archive:
+                            write_training_archive(room_id, room, archive)
+                            size = archive.tell()
+                            archive.seek(0)
+                            self.send_response(200)
+                            self.send_header("Content-Type", "application/zip")
+                            self.send_header("Content-Disposition", f'attachment; filename="training-{room_id}.zip"')
+                            self.send_header("Cache-Control", "no-store")
+                            self.send_header("Content-Length", str(size))
+                            self.end_headers()
+                            while chunk := archive.read(1024 * 1024):
+                                self.wfile.write(chunk)
+                    elif parts[-1] == "decision-export":
+                        self._json(200, training_export(room_id, room))
+                    else:
+                        store = decision_store()
+                        seat_id = query.get("seat_id", [None])[0]
+                        if seat_id and seat_id not in room.seats:
+                            raise ValueError("主体不存在")
+                        summary = store.summary(room_id)
+                        self._json(200, {"room_id": room_id, "summary": summary,
+                            "room": {"started": room.started, "finished": room.finished,
+                                     "trading_day": room.trading_day.isoformat(),
+                                     "rules_version": room.rules.version},
+                            "subjects": subject_analysis(room, summary["by_seat"]),
+                            "recent": store.decisions(room_id, seat_id, limit=30, newest_first=True)})
+            elif parts == ["api", "spot-rules"]:
+                requested = query.get("date", [date.today().isoformat()])[0]
+                self._json(200, load_spot_rules_for_date(date.fromisoformat(requested)))
+            elif parts == ["api", "meta"]:
+                today = date.today()
+                suggested = today if today.day <= 24 else (
+                    date(today.year + (today.month == 12), today.month % 12 + 1, 1)
+                )
+                self._json(200, {
+                    "default_start_day": suggested.isoformat(),
+                    "default_month_preset": month_preset(suggested),
+                    "monthly_presets": monthly_presets(),
+                    "default_rules": asdict(load_rules_for_date(suggested)),
+                    "default_spot_rules_version": load_spot_rules_for_date(suggested)["version"],
+                    "bots": [asdict(bot) for bot in BOTS],
+                    "production_profiles": {key: {"name": value["name"],
+                                                   "zone": value["zone"],
+                                                   "process": value["process"]}
+                                            for key, value in profiles().items()},
+                })
+            elif len(parts) >= 3 and parts[0:2] == ["api", "matches"]:
+                match = self._match(parts)
+                if len(parts) == 3:
+                    self._json(200, match.snapshot())
+                elif len(parts) == 4 and parts[3] == "export":
+                    self._json(200, match.export())
+                else:
+                    self._json(404, {"error": "not found"})
+            elif len(parts) >= 3 and parts[0:2] == ["api", "rooms"]:
+                with ROOM_LOCK:
+                    room = self._room(parts)
+                    token = self._access_token()
+                    self._check_managed_room(parts[2], token)
+                    if len(parts) == 3:
+                        delivery_day = query.get("delivery_day", [None])[0]
+                        self._json(200, room.snapshot(token, date.fromisoformat(delivery_day)
+                                                       if delivery_day else None))
+                    elif len(parts) == 4 and parts[3] == "export":
+                        self._json(200, room.export(token))
+                    elif len(parts) == 4 and parts[3] == "auction":
+                        from .auction import snapshot as auction_snapshot
+                        is_host, seat_id = room.authenticate(token)
+                        day = query.get("delivery_day", [None])[0]
+                        self._json(200, auction_snapshot(room, seat_id, is_host,
+                                   date.fromisoformat(day) if day else None))
+                    else:
+                        self._json(404, {"error": "not found"})
+            else:
+                self._static(parts)
+        except PermissionError as exc:
+            self._json(403, {"error": str(exc)})
+        except (ValueError, MarketError, KeyError, TypeError) as exc:
+            self._json(400, {"error": str(exc)})
+
+    def do_POST(self) -> None:
+        try:
+            parts = self._parts()
+            body = self._body()
+            if len(parts) == 3 and parts[:2] == ["api", "manage"]:
+                self._manage_post(parts[2], body)
+            elif parts == ["api", "monthly"]:
+                self._json(200, simulate_month(body["month"], body.get("controls")))
+            elif parts == ["api", "rooms"]:
+                start_day = date.fromisoformat(body["start_day"])
+                rules = load_rules_for_date(start_day)
+                seed = int(body.get("seed", 42))
+                invite_code = token_hex(4).upper()
+                host_token = token_urlsafe(32)
+                room = TrainingRoom(rules, start_day, seed,
+                                    token_hash(host_token), token_hash(invite_code),
+                                    body.get("scenario_controls"))
+                room_id = uuid4().hex[:12]
+                with ROOM_LOCK:
+                    ROOMS[room_id] = room
+                    save_room(room_id, room)
+                self._json(201, {"id": room_id, "host_token": host_token,
+                                 "invite_code": invite_code, **room.snapshot(host_token)})
+            elif len(parts) >= 3 and parts[0:2] == ["api", "rooms"]:
+                with ROOM_LOCK:
+                    room = self._room(parts)
+                    room_id = parts[2]
+                    if len(parts) != 4:
+                        self._json(404, {"error": "not found"})
+                        return
+                    action = parts[3]
+                    if action == "lobby":
+                        self._json(200, room.lobby(body["invite_code"]))
+                        return
+                    if action == "join":
+                        seat_token = token_urlsafe(32)
+                        room.join(body["invite_code"], body["seat_id"], body["name"],
+                                  token_hash(seat_token), body.get("telemetry_mode", "delayed"))
+                        room.trace(body["seat_id"], "human", "seat_assignment",
+                                   {"trading_day": room.trading_day.isoformat(), "point": room.current_point,
+                                    "market_event_index": len(room.market.events)},
+                                   {"action": "join", "seat_id": body["seat_id"]},
+                                   {"accepted": True})
+                        save_room(room_id, room)
+                        self._json(201, {"seat_token": seat_token, **room.snapshot(seat_token)})
+                        return
+                    token = self._access_token()
+                    is_host, seat_id = room.authenticate(token)
+                    self._check_managed_room(room_id, token)
+                    host_actions = {"start", "advance", "tick", "ai-round", "auction-clear"}
+                    seat_actions = {"orders", "orders-batch", "cancel", "cancel-period", "production-plan", "generation-plan", "curtail", "auction-submit", "auction-cancel"}
+                    if action not in host_actions | seat_actions:
+                        self._json(404, {"error": "not found"})
+                        return
+                    if action in host_actions and not is_host:
+                        raise PermissionError("only the organizer controls the room clock")
+                    if action in seat_actions and seat_id is None:
+                        raise PermissionError("an assigned participant seat is required")
+                    target_day = None
+                    target_period = None
+                    if seat_id and action == "cancel":
+                        order = room.market.orders.get(body.get("order_id"))
+                        if order:
+                            target_day, target_period = order.delivery_day, order.period
+                    elif seat_id and isinstance(body.get("delivery_day"), str):
+                        try:
+                            parsed = date.fromisoformat(body["delivery_day"])
+                            if room.trading_day <= parsed <= room.month_end:
+                                target_day = parsed
+                            if action == "orders" and isinstance(body.get("period"), int) and 0 <= body["period"] < room.rules.periods_per_day:
+                                target_period = body["period"]
+                        except ValueError:
+                            pass
+                    observation = (room.decision_observation(seat_id, target_day, target_period)
+                                   if seat_id else {"trading_day": room.trading_day.isoformat(),
+                                       "point": room.current_point, "market_event_index": len(room.market.events),
+                                       "rules_version": room.rules.version})
+                    intent = {"action": action, **{key: body[key] for key in (
+                        "side", "delivery_day", "period", "price", "quantity_mwh", "order_id",
+                        "mode", "available_fraction", "duration_points", "fraction", "orders", "order_ids") if key in body}}
+                    prior_events = len(room.market.events)
+                    result_order = None
+                    try:
+                        if action == "start":
+                            room.start()
+                        elif action == "advance":
+                            room.advance_day()
+                        elif action == "tick":
+                            room.advance_tick()
+                        elif action == "ai-round":
+                            room.ai_round()
+                        elif action == "orders":
+                            result_order = room.submit(seat_id, body["side"], date.fromisoformat(body["delivery_day"]),
+                                                       int(body["period"]), float(body["price"]),
+                                                       float(body["quantity_mwh"]))
+                        elif action == "orders-batch":
+                            room.submit_batch(seat_id, body["orders"])
+                        elif action == "auction-submit":
+                            room.auction_submit(seat_id, body["orders"])
+                        elif action == "auction-cancel":
+                            room.auction_cancel(seat_id, body["order_ids"])
+                        elif action == "auction-clear":
+                            room.auction_clear(date.fromisoformat(body["delivery_day"]))
+                        elif action == "cancel-period":
+                            room.cancel_period(seat_id, body["order_ids"])
+                        elif action == "cancel":
+                            room.cancel(seat_id, int(body["order_id"]))
+                        elif action == "production-plan":
+                            room.set_production_plan(seat_id, date.fromisoformat(body["delivery_day"]), body["mode"])
+                        elif action == "generation-plan":
+                            room.set_generation_plan(seat_id, date.fromisoformat(body["delivery_day"]),
+                                                     float(body["available_fraction"]))
+                        else:
+                            room.curtail(seat_id, int(body["duration_points"]), float(body["fraction"]))
+                    except (ValueError, MarketError, KeyError, TypeError, OverflowError) as error:
+                        room.trace(seat_id, "organizer" if is_host else "human", action,
+                                   observation, intent, {"accepted": False, "reason_code": str(error)})
+                        save_room(room_id, room)
+                        raise
+                    room.trace(seat_id, "organizer" if is_host else "human", action,
+                               observation, intent,
+                               {"accepted": True, "order_id": result_order["id"] if result_order else None,
+                                "market_event_index_after": len(room.market.events),
+                                "new_market_events": len(room.market.events) - prior_events})
+                    save_room(room_id, room)
+                    if action.startswith("auction-"):
+                        from .auction import snapshot as auction_snapshot
+                        self._json(200, {**room.snapshot(token),
+                                   "auction": auction_snapshot(room, seat_id, is_host)})
+                    else:
+                        self._json(200, room.snapshot(token))
+            elif parts == ["api", "matches"]:
+                start_day = date.fromisoformat(body["start_day"])
+                rules = load_rules_for_date(start_day)
+                overrides = body.get("rule_overrides", {})
+                if not isinstance(overrides, dict):
+                    raise ValueError("rule_overrides must be an object")
+                if overrides:
+                    if not set(overrides) <= set(asdict(rules)) - {"version"}:
+                        raise ValueError("unknown or protected rule override")
+                    values = asdict(rules)
+                    values.update(overrides)
+                    digest = sha256(json.dumps(overrides, sort_keys=True).encode()).hexdigest()[:8]
+                    values["version"] = rules.version + "+" + digest
+                    rules = MarketRules.from_dict(values)
+                seed = int(body.get("seed", 42))
+                role = body.get("human_role", "industrial_user")
+                controls = body.get("scenario_controls", {})
+                if not isinstance(controls, dict):
+                    raise ValueError("scenario_controls must be an object")
+                controls = preset_controls(start_day, controls)
+                profile = body.get("production_profile", "polysilicon" if role == "industrial_user" else None)
+                match = GameSession(rules, start_day, seed, role,
+                                    scenario_controls=controls,
+                                    production_profile=profile,
+                                    telemetry_mode=body.get("telemetry_mode", "delayed"),
+                                    network_enabled=True)
+                match_id = uuid4().hex[:12]
+                MATCHES[match_id] = match
+                save_match(match_id, match)
+                self._json(201, {"id": match_id, **match.snapshot()})
+            else:
+                match = self._match(parts)
+                if len(parts) == 4 and parts[3] == "orders":
+                    match.submit_human(
+                        body["side"], date.fromisoformat(body["delivery_day"]),
+                        int(body["period"]), float(body["price"]),
+                        float(body["quantity_mwh"]),
+                    )
+                    save_match(parts[2], match)
+                    self._json(200, match.snapshot())
+                elif len(parts) == 4 and parts[3] == "cancel":
+                    match.cancel_human(int(body["order_id"]))
+                    save_match(parts[2], match)
+                    self._json(200, match.snapshot())
+                elif len(parts) == 4 and parts[3] == "ai-round":
+                    placed = match.ai_round()
+                    save_match(parts[2], match)
+                    self._json(200, {"ai_orders_placed": placed, **match.snapshot()})
+                elif len(parts) == 4 and parts[3] == "advance":
+                    match.advance()
+                    save_match(parts[2], match)
+                    self._json(200, match.snapshot())
+                elif len(parts) == 4 and parts[3] == "tick":
+                    match.advance_tick()
+                    save_match(parts[2], match)
+                    self._json(200, match.snapshot())
+                elif len(parts) == 4 and parts[3] == "production-plan":
+                    match.set_production_plan(date.fromisoformat(body["delivery_day"]), body["mode"])
+                    save_match(parts[2], match)
+                    self._json(200, match.snapshot())
+                elif len(parts) == 4 and parts[3] == "production-curtail":
+                    match.curtail_production(int(body["duration_points"]), float(body["fraction"]))
+                    save_match(parts[2], match)
+                    self._json(200, match.snapshot())
+                elif len(parts) == 4 and parts[3] == "price-response":
+                    threshold = body.get("threshold")
+                    match.set_price_response(None if threshold is None else float(threshold),
+                                             float(body.get("fraction", 0)))
+                    save_match(parts[2], match)
+                    self._json(200, match.snapshot())
+                elif len(parts) == 4 and parts[3] == "statement-confirm":
+                    match.confirm_statement()
+                    save_match(parts[2], match)
+                    self._json(200, match.snapshot())
+                elif len(parts) == 4 and parts[3] == "statement-query":
+                    match.query_statement(body["category"], body["note"])
+                    save_match(parts[2], match)
+                    self._json(200, match.snapshot())
+                else:
+                    self._json(404, {"error": "not found"})
+        except PermissionError as exc:
+            self._json(403, {"error": str(exc)})
+        except (ValueError, MarketError, KeyError, TypeError, OverflowError) as exc:
+            self._json(400, {"error": str(exc)})
+
+    def _manage_post(self, action: str, body: dict) -> None:
+        with ROOM_LOCK:
+            data = MANAGEMENT.read()
+            if action == "bootstrap":
+                if data["accounts"]:
+                    raise PermissionError("管理员已创建")
+                account = MANAGEMENT.create_account(data, body.get("username"), body.get("password"),
+                                                    body.get("name", "超级管理员"), "super_admin")
+                token, _ = MANAGEMENT.login(data, account["username"], body["password"])
+                self._json(201, {"token": token, "account": MANAGEMENT.public_account(account)})
+                return
+            if action == "login":
+                token, account = MANAGEMENT.login(data, body.get("username"), body.get("password"))
+                self._json(200, {"token": token, "account": MANAGEMENT.public_account(account)})
+                return
+            token = self._access_token()
+            account = MANAGEMENT.authenticate(data, token)
+            if action == "logout":
+                data["sessions"].pop(sha256(token.encode()).hexdigest(), None)
+                MANAGEMENT.save(data)
+                self._json(200, {"ok": True})
+                return
+            if action in {"administrator", "account-password", "account-status"}:
+                if account["role"] != "super_admin":
+                    raise PermissionError("仅超级管理员可管理管理员账号")
+                if action == "administrator":
+                    created = MANAGEMENT.create_account(data, body.get("username"), body.get("password"),
+                                                        body.get("name"), "admin")
+                    self._json(201, {"administrator": MANAGEMENT.public_account(created)})
+                    return
+                target = data["accounts"].get(body.get("username"))
+                if target is None:
+                    raise ValueError("账号不存在")
+                if target["username"] == account["username"] and action == "account-status":
+                    raise ValueError("不能停用当前登录账号")
+                if action == "account-password":
+                    MANAGEMENT.reset_password(data, target, body.get("password"))
+                else:
+                    if not isinstance(body.get("enabled"), bool):
+                        raise ValueError("账号状态无效")
+                    if target["role"] == "super_admin" and not body["enabled"]:
+                        raise ValueError("不能停用超级管理员")
+                    target["enabled"] = body["enabled"]
+                    if not target["enabled"]:
+                        MANAGEMENT.revoke_sessions(data, target["username"])
+                    MANAGEMENT.save(data)
+                self._json(200, {"account": MANAGEMENT.public_account(target)})
+                return
+            if action == "member":
+                MANAGEMENT.authenticate(data, token, admin=True)
+                member = MANAGEMENT.create_account(data, body.get("username"), body.get("password"),
+                                                   body.get("name"), "member", body.get("mode", "assigned"))
+                if data["room_id"]:
+                    member["room_id"] = data["room_id"]
+                    MANAGEMENT.save(data)
+                self._json(201, {"member": MANAGEMENT.public_account(member)})
+                return
+            if action == "members-bulk":
+                MANAGEMENT.authenticate(data, token, admin=True)
+                created = MANAGEMENT.create_members_bulk(
+                    data, body.get("prefix"), body.get("start"), body.get("count"),
+                    body.get("name_prefix"), body.get("mode", "assigned"))
+                self._json(201, {"created": created, "count": len(created)})
+                return
+            if action == "annotate-decision":
+                MANAGEMENT.authenticate(data, token, admin=True)
+                room_id = body.get("room_id") or data.get("room_id")
+                if not isinstance(room_id, str):
+                    raise ValueError("请选择比赛")
+                self._room(["api", "rooms", room_id])
+                annotation_id = decision_store().annotate(
+                    room_id, body.get("decision_id"), body.get("label_key"),
+                    body.get("label_value"), account["username"],
+                    body.get("rationale", ""), body.get("confidence"),
+                    body.get("supersedes_id"))
+                self._json(201, {"id": annotation_id})
+                return
+            if action == "room":
+                MANAGEMENT.authenticate(data, token, admin=True)
+                if data["room_id"]:
+                    old = self._room(["api", "rooms", data["room_id"]])
+                    if not old.finished:
+                        raise ValueError("当前比赛尚未结束")
+                start_day = date.fromisoformat(body["start_day"])
+                seed = int(body.get("seed", 42))
+                room_id = uuid4().hex[:12]
+                host_token = MANAGEMENT.room_token(data, room_id, account["username"])
+                room = TrainingRoom(load_rules_for_date(start_day), start_day, seed,
+                                    token_hash(host_token), token_hash(token_urlsafe(24)))
+                ROOMS[room_id] = room
+                save_room(room_id, room)
+                data["room_id"] = room_id
+                for member in data["accounts"].values():
+                    if member["role"] == "member":
+                        member["room_id"] = room_id
+                        member["seat_id"] = None
+                MANAGEMENT.save(data)
+                self._json(201, {"room": {"id": room_id, "start_day": start_day.isoformat(),
+                                          "started": False}, "room_session":
+                                          {"id": room_id, "token": host_token, "host": True}})
+                return
+            if not data["room_id"]:
+                raise ValueError("请先创建培训房间")
+            room_id = data["room_id"]
+            room = self._room(["api", "rooms", room_id])
+            if action == "start":
+                MANAGEMENT.authenticate(data, token, admin=True)
+                observation = {"trading_day": room.trading_day.isoformat(),
+                               "point": room.current_point, "market_event_index": len(room.market.events),
+                               "rules_version": room.rules.version}
+                room.start()
+                room.trace(None, "organizer", "start", observation, {"action": "start"},
+                           {"accepted": True, "market_event_index_after": len(room.market.events)})
+                save_room(room_id, room)
+                self._json(200, {"started": True})
+                return
+            if action == "permission":
+                MANAGEMENT.authenticate(data, token, admin=True)
+                member = data["accounts"].get(body.get("username"))
+                if not member or member["role"] != "member":
+                    raise ValueError("成员不存在")
+                if member["seat_id"]:
+                    raise ValueError("已认领主体的权限不能修改")
+                if body.get("mode") not in {"self", "assigned"}:
+                    raise ValueError("未知主体选择权限")
+                member["mode"] = body["mode"]
+                MANAGEMENT.save(data)
+                self._json(200, {"member": MANAGEMENT.public_account(member)})
+                return
+            if action == "assign-bulk":
+                MANAGEMENT.authenticate(data, token, admin=True)
+                assignments = body.get("assignments")
+                if not isinstance(assignments, list) or not 1 <= len(assignments) <= 100:
+                    raise ValueError("每批须选择 1–100 个成员")
+                if room.started:
+                    raise ValueError("比赛已开始，不能分配主体")
+                prepared = []
+                seen_members, seen_seats = set(), set()
+                for item in assignments:
+                    if not isinstance(item, dict):
+                        raise ValueError("分配清单格式错误")
+                    username, seat_id = item.get("username"), item.get("seat_id")
+                    if not isinstance(username, str) or not isinstance(seat_id, str):
+                        raise ValueError("成员账号和主体编号不能为空")
+                    member = data["accounts"].get(username)
+                    seat = room.seats.get(seat_id)
+                    if username in seen_members or seat_id in seen_seats:
+                        raise ValueError("分配清单中有重复成员或主体")
+                    if not member or member["role"] != "member" or member["seat_id"]:
+                        raise ValueError(f"成员不可分配：{username}")
+                    if not seat or not seat.claimable or seat.is_human:
+                        raise ValueError(f"主体不可分配：{seat_id}")
+                    seen_members.add(username)
+                    seen_seats.add(seat_id)
+                    prepared.append((member, seat_id))
+                for member, seat_id in prepared:
+                    seat_token = MANAGEMENT.room_token(data, room_id, member["username"])
+                    room.join(None, seat_id, member["name"], token_hash(seat_token))
+                    room.trace(seat_id, "organizer", "seat_assignment",
+                               {"trading_day": room.trading_day.isoformat(), "point": room.current_point,
+                                "market_event_index": len(room.market.events)},
+                               {"action": "assign", "seat_id": seat_id}, {"accepted": True})
+                    member["seat_id"] = seat_id
+                    member["room_id"] = room_id
+                save_room(room_id, room)
+                MANAGEMENT.save(data)
+                self._json(200, {"count": len(prepared), "members": [
+                    MANAGEMENT.public_account(member) for member, _ in prepared]})
+                return
+            if action in {"assign", "claim"}:
+                if action == "assign":
+                    MANAGEMENT.authenticate(data, token, admin=True)
+                    member = data["accounts"].get(body.get("username"))
+                    if not member or member["role"] != "member":
+                        raise ValueError("成员不存在")
+                else:
+                    member = account
+                    if member["role"] != "member" or member["mode"] != "self":
+                        raise PermissionError("此账号没有自选主体权限")
+                if member["seat_id"]:
+                    raise ValueError("成员已有主体")
+                seat_id = body["seat_id"]
+                seat_token = MANAGEMENT.room_token(data, room_id, member["username"])
+                room.join(None, seat_id, member["name"], token_hash(seat_token))
+                room.trace(seat_id, "organizer" if action == "assign" else "human",
+                           "seat_assignment",
+                           {"trading_day": room.trading_day.isoformat(), "point": room.current_point,
+                            "market_event_index": len(room.market.events)},
+                           {"action": action, "seat_id": seat_id}, {"accepted": True})
+                save_room(room_id, room)
+                member["seat_id"] = seat_id
+                member["room_id"] = room_id
+                MANAGEMENT.save(data)
+                self._json(200, {"member": MANAGEMENT.public_account(member),
+                                 "seat": {"id": seat_id, "name": room.seats[seat_id].name},
+                                 "room_session": {"id": room_id, "token": seat_token, "host": False}})
+                return
+            self._json(404, {"error": "not found"})
+
+    def _static(self, parts: list[str]) -> None:
+        files = {
+            (): (self.home_page, "text/html; charset=utf-8"),
+            ("room",): ("room.html", "text/html; charset=utf-8"),
+            ("manage",): ("manage.html", "text/html; charset=utf-8"),
+            ("login",): ("login.html", "text/html; charset=utf-8"),
+            ("static", "login.css"): ("login.css", "text/css; charset=utf-8"),
+            ("static", "login.js"): ("login.js", "text/javascript; charset=utf-8"),
+            ("static", "login-resource-bg.png"): ("login-resource-bg.png", "image/png"),
+            ("static", "app.css"): ("app.css", "text/css; charset=utf-8"),
+            ("static", "enterprise.css"): ("enterprise.css", "text/css; charset=utf-8"),
+            ("static", "simulation.css"): ("simulation.css", "text/css; charset=utf-8"),
+            ("static", "app.js"): ("app.js", "text/javascript; charset=utf-8"),
+            ("static", "simulation.js"): ("simulation.js", "text/javascript; charset=utf-8"),
+            ("static", "simulation-v2.js"): ("simulation-v2.js", "text/javascript; charset=utf-8"),
+            ("static", "room.css"): ("room.css", "text/css; charset=utf-8"),
+            ("static", "room-business.css"): ("room-business.css", "text/css; charset=utf-8"),
+            ("static", "room.js"): ("room.js", "text/javascript; charset=utf-8"),
+            ("static", "room-pages.js"): ("room-pages.js", "text/javascript; charset=utf-8"),
+            ("static", "manage.css"): ("manage.css", "text/css; charset=utf-8"),
+            ("static", "common-shell.css"): ("common-shell.css", "text/css; charset=utf-8"),
+            ("static", "source-fidelity.css"): ("source-fidelity.css", "text/css; charset=utf-8"),
+            ("static", "reference-components.css"): ("reference-components.css", "text/css; charset=utf-8"),
+            ("static", "room-reference.css"): ("room-reference.css", "text/css; charset=utf-8"),
+            ("static", "manage-bulk.css"): ("manage-bulk.css", "text/css; charset=utf-8"),
+            ("static", "manage.js"): ("manage.js", "text/javascript; charset=utf-8"),
+        }
+        entry = files.get(tuple(parts))
+        if entry is None:
+            self._json(404, {"error": "not found"})
+            return
+        name, content_type = entry
+        data = (STATIC / name).read_bytes()
+        self.send_response(200)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--host", default="127.0.0.1")
+    parser.add_argument("--port", type=int, default=8765)
+    parser.add_argument("--home", choices=("solo", "room"), default="solo",
+                        help="landing page for this deployment")
+    args = parser.parse_args()
+    ArenaHandler.home_page = "room.html" if args.home == "room" else "index.html"
+    server = ThreadingHTTPServer((args.host, args.port), ArenaHandler)
+    print(f"Elec Trade Arena: http://{args.host}:{args.port}", flush=True)
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        server.server_close()
+
+
+if __name__ == "__main__":
+    main()

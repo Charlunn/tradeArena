@@ -1,0 +1,79 @@
+{
+  "version": "qinghai-spot-v6.0-2025-10-trial",
+  "title": "青海电力现货市场规则汇编（V6.0 结算试运行稿）",
+  "source": "C:/Users/Lenovo/Desktop/青海电力现货市场规则汇编（V6.0 结算试运行稿）.pdf",
+  "source_sha256": "3a1c56a66a3c3a70df54f01319c686eb18e6eb061616e58d6a8256ebdf4314ff",
+  "extracted_pages": "rules/qinghai-spot-v6.0-pages.jsonl",
+  "extraction_note": "All 189 PDF pages are indexed. Mathematical expressions may be degraded by text extraction; use the PDF for formula verification.",
+  "source_date": "2025-10",
+  "price_unit": "yuan_per_kwh",
+  "energy_unit": "MWh",
+  "settlement": {
+    "initial_mode": "volume_difference",
+    "future_mode": "price_difference",
+    "interval_minutes": 15,
+    "realtime_only": true,
+    "day_ahead_settles": false,
+    "generator_price": "realtime_node",
+    "user_price": "generation_weighted_realtime_uniform",
+    "storage_price": "realtime_node",
+    "daily_calculation_monthly_payment": true,
+    "meter_collect_offset_days": 2,
+    "meter_push_offset_days": 3,
+    "daily_calculation_offset_days": 4,
+    "daily_statement_offset_days": 5,
+    "monthly_meter_workday": 5,
+    "monthly_statement_workday": 7,
+    "monthly_final_workday": 10,
+    "source_pages": [87, 88, 100, 101, 102, 103, 104, 105, 106, 114, 115, 116]
+  },
+  "participation": {
+    "thermal": "quantity_and_price",
+    "ordinary_wind_and_solar": "quantity_and_price",
+    "special_renewable_with_forecast": "quantity_only_priority_price_taker_conditional",
+    "renewable_without_forecast": "price_taker_without_bid",
+    "storage": "monthly_choice_quantity_only_or_quantity_and_price",
+    "vpp": "monthly_choice_quantity_only_or_quantity_and_price_conditional",
+    "retailer_wholesale_grid_proxy": "price_taker_without_bid",
+    "hydro": "priority_dispatch_boundary_for_provincial_spot",
+    "interprovincial_purchase": "tie_line_boundary_not_provincial_bidder",
+    "source_pages": [36, 37, 38, 52]
+  },
+  "bidding": {
+    "renewable_forecast_due_previous_day": "07:00",
+    "bid_due_previous_day": "10:00",
+    "max_offer_segments": 5,
+    "minimum_power_step_mw": 1,
+    "minimum_price_step_yuan_per_mwh": 10,
+    "thermal_min_segment_share_of_adjustable_range": 0.1,
+    "renewable_min_segment_share_of_rated_power": 0.1,
+    "offers_monotone_nondecreasing": true,
+    "missing_bid_uses_registered_default": true,
+    "realtime_interval_minutes": 15,
+    "realtime_lookahead_minutes": 120,
+    "realtime_compute_lead_minutes": 15,
+    "tie_bid_priority": ["renewable", "new_market_entity", "thermal"],
+    "source_pages": [53, 54, 55, 60, 67, 72, 73]
+  },
+  "recovery": {
+    "generator_over": {"k": 0.05, "lambda": 1.0},
+    "generator_under": {"k": 0.10, "lambda": 0.9},
+    "user_over": {"k": 0.05, "lambda": 1.0},
+    "user_under": {"k": 0.05, "lambda": 1.0},
+    "invalid_contract_price_fallback": "same_type_same_day_interval_average_for_generator_or_user_monthly_interval_average",
+    "exemptions": ["renewable_sustainable_development_mechanism_energy", "paired_storage_energy", "independent_storage_energy", "paired_renewable_during_storage_discharge"],
+    "source_pages": [131, 132, 133, 134, 135, 136]
+  },
+  "external_parameters": {
+    "spot_bid_and_clearing_price_limits": "set_by_separate_authority_parameter_notice_not_numeric_in_v6",
+    "thermal_cost_curve": "unit_specific_regulatory_approved",
+    "expost_market_power_trigger_multipliers": "separate_government_parameter",
+    "generator_compensation_window_days": "separate_government_parameter",
+    "source_pages": [43, 85, 146, 147]
+  },
+  "implementation": {
+    "active": ["15_minute_settlement", "volume_difference", "generator_and_user_recovery_formulas", "daily_point_statement"],
+    "catalogued_pending_inputs": ["SCUC_SCED_nodal_LMP", "day_ahead_bidding_and_default_bids", "special_renewable_and_VPP_activation", "interprovincial_settlement", "monthly_meter_corrections", "recovery_distribution", "cost_compensation", "market_power_intervention", "circuit_breaker"],
+    "approximation": "Synthetic provincial price is used as the node price until nodal SCED and line data are available. Recovery is calculated per subject without cross-subject monthly redistribution."
+  }
+}

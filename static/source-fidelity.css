@@ -1,0 +1,94 @@
+/* The supplied fusion-trading pages define the shell and first viewport. */
+body:has(#fusion-room-panel){grid-template-columns:280px minmax(0,1fr);grid-template-rows:50px 36px 35px 40px auto;background:#fff;color:#4f5863;font-family:"Microsoft YaHei",Arial,sans-serif}
+body:has(#fusion-room-panel) .topbar{grid-column:1/-1;grid-row:1;background:#344154;gap:18px;padding:0 18px;box-shadow:none}
+body:has(#fusion-room-panel) .topbar .brand{min-width:0;margin:0;padding:0;font-size:17px;font-weight:600;letter-spacing:0}
+body:has(#fusion-room-panel) .topbar .badge{font-size:11px;background:#256a9f;border:1px solid #9bc8e7;border-radius:2px;padding:3px 7px}
+.platform-disclaimer{margin-left:auto;font-size:12px;color:#d9e4ee}
+body:has(#fusion-room-panel) .system-sidebar{position:sticky;grid-column:1;grid-row:2/6;top:50px;left:auto;bottom:auto;width:280px;height:calc(100vh - 50px);background:#001529;overflow:auto}
+body:has(#fusion-room-panel) .sidebar-switch{display:flex;align-items:center;justify-content:space-between;min-height:59px;padding:12px 10px;background:#001529;color:#6988a3}
+body:has(#fusion-room-panel) .sidebar-switch strong{color:#fff;background:#001020;padding:12px 33px;border-radius:24px}
+body:has(#fusion-room-panel) .sidebar-switch span{padding-right:17px}
+body:has(#fusion-room-panel) .sidebar-search{margin:12px 10px 19px;padding:11px 15px;background:#000e1e;border-radius:20px;color:#67839d}
+body:has(#fusion-room-panel) .system-sidebar .nav-item{min-height:40px;padding:11px 31px;color:#d5e1ed}
+body:has(#fusion-room-panel) .system-sidebar .nav-item.active{background:#168df0;color:#fff}
+body:has(#fusion-room-panel) .workspace-tabs{grid-column:2;grid-row:2;height:36px;margin-left:0;padding:0;background:#f8f9fb}
+body:has(#fusion-room-panel) .workspace-tab{padding:0 20px;border-right:1px solid #e2e7ee;color:#3a6b9e;font-size:12px}
+body:has(#fusion-room-panel) .workspace-tab.active{background:#fff;border-top:2px solid #2188e2;color:#177bc8}
+body:has(#fusion-room-panel) .breadcrumb{grid-column:2;grid-row:3;height:35px;margin-left:0;padding:0 19px;background:#fff;color:#8593a2;font-size:12px}
+.delivery-tabs{grid-column:2;grid-row:4;display:flex;align-items:stretch;gap:22px;overflow-x:auto;white-space:nowrap;background:#fff;border-bottom:1px solid #dce3ea;padding:0 20px;scrollbar-width:thin}
+.delivery-tabs button{border:0;border-bottom:3px solid transparent;background:transparent;padding:0 7px;color:#424a55;font-size:13px;white-space:nowrap}
+.delivery-tabs button.active{border-bottom-color:#2196f3;color:#1986dc}
+body:has(#fusion-room-panel) .shell{grid-column:2;grid-row:5;margin:0;max-width:none;padding:19px 20px 40px 0;background:#fff;min-width:0}
+#room-screen>.room-head,#room-screen>.stats{display:none}
+#fusion-room-panel{order:0;margin:0 0 24px;padding:20px;border:1px solid #dce4ec;box-shadow:0 2px 8px #18375212;border-radius:3px}
+.fusion-room-toolbar{border:0;padding:0;gap:14px;min-height:38px;flex-wrap:wrap}
+.fusion-room-toolbar label{display:flex;gap:11px;color:#5e6670;font-size:13px;white-space:nowrap}
+.fusion-room-toolbar strong{width:230px;min-width:0;height:36px;display:inline-flex;align-items:center;padding:0 14px;color:#586a7c;border:1px solid #d6dfe8;background:#fff}
+.fusion-room-toolbar button{height:36px;min-width:74px;padding:0 18px;background:#168df0;border:1px solid #168df0;color:#fff;font-size:13px}
+.fusion-room-toolbar .toolbar-meta{font-size:12px;color:#5c6470;white-space:nowrap}
+.fusion-room-subline{display:flex;align-items:center;justify-content:space-between;min-height:88px;color:#555e67;font-size:13px}
+.fusion-room-subline button{height:36px;padding:0 24px;border:1px solid #d7dfe8;background:#fff;color:#5d6773;border-radius:3px;font-size:13px}
+.room-detail-box{padding:12px 16px;margin:-14px 0 20px;background:#f8fafc;border:1px solid #e5ebf1;color:#596a7a;font-size:12px;line-height:1.8}
+.fusion-room-scroll{max-height:calc(100vh - 346px);min-height:420px;overflow:auto;border:0}
+.table-scroll-hint{display:none}
+.fusion-room-table{min-width:1090px;width:100%;table-layout:auto;font-size:12px;color:#646a73}
+.fusion-room-table th{height:57px;padding:5px 4px;background:#f8f8f8;color:#64676d;border:0;border-bottom:1px solid #dfe4e8;font-weight:400;line-height:1.6}
+.fusion-room-table td{height:47px;padding:3px 5px;border:0;border-bottom:1px solid #dae2ea;line-height:1.4}
+.fusion-room-table th:first-child,.fusion-room-table td:first-child{width:120px}
+.fusion-room-table th:last-child,.fusion-room-table td:last-child{position:sticky;right:0;width:85px;background:#fff;z-index:2;box-shadow:-2px 0 6px #cdd8e366}
+.fusion-room-table th:last-child{top:0;background:#f8f8f8;z-index:3}
+.fusion-room-table .period-tag{padding:6px 10px;background:#eaf5ff;border:1px solid #c9e4ff;color:#168bef;font-size:11px}
+.fusion-room-table .bid,.fusion-room-table .bid small{color:#168bff}
+.fusion-room-table .ask,.fusion-room-table .ask small{color:#ff5757}
+.fusion-room-table small{display:block;margin-top:2px;font-size:11px;color:#6c7782}
+.fusion-room-table .trade-actions button{width:27px;height:25px;margin:0 2px}
+#room-screen>.panel:not(#fusion-room-panel),#room-screen>.market-grid{order:2}
+body:has(#fusion-room-panel) .panel:not(#fusion-room-panel){border-radius:2px}
+body:has(#fusion-room-panel) .seat{border-radius:2px;background:#fff;border-color:#dce4ec}
+body:has(#fusion-room-panel) .seat span{color:#758392}
+body:has(#fusion-room-panel) .note{color:#748293}
+body:has(#fusion-room-panel) input,body:has(#fusion-room-panel) select{background:#fff;color:#465b6d;border:1px solid #d2dce5;border-radius:2px}
+body:has(#fusion-room-panel) .primary,body:has(#fusion-room-panel) .secondary{border-radius:2px;font-weight:400}
+body:has(#fusion-room-panel) .primary{background:#168df0;border-color:#168df0;color:#fff}
+body:has(#fusion-room-panel) .secondary{background:#fff;border-color:#d3dfe9;color:#4d6c88}
+body:has(#fusion-room-panel) .fusion-room-toolbar button{background:#168df0;border-color:#168df0;color:#fff}
+.fusion-room-modal-head{background:#fff;color:#303a45}
+.fusion-room-modal-head button{color:#8b98a4}
+.fusion-room-modal .quick-line .step-field input{background:#fff;color:#43536a}
+.fusion-room-modal .bulk-hours{display:grid;grid-template-columns:repeat(6,1fr);gap:7px;margin:15px 0 22px;max-height:175px;overflow:auto}
+.fusion-room-modal .bulk-hours label{display:flex;align-items:center;gap:4px;padding:5px;border:1px solid #e3e9ee;color:#536474;font-size:12px}
+.fusion-room-modal .bulk-hours input{width:auto;min-width:0;height:auto;accent-color:#168df0}
+#room-bulk-form>p{font-size:12px;color:#647483;line-height:1.6}
+body:has(.main) .topbar{background:#364252}
+body:has(.main) .sidebar{width:256px;background:#001529}
+body:has(.main) .sidebar p{margin:0;padding:20px 25px 19px;color:#a8bed0}
+body:has(.main) .sidebar a.active{background:#168df0}
+body:has(.main) .tabs,body:has(.main) .crumb,body:has(.main) .main{margin-left:256px}
+body:has(.main) .tabs{height:36px;padding:8px 20px;background:#f8f9fb}
+body:has(.main) .crumb{height:35px;padding:9px 20px}
+body:has(.main) .main{max-width:none;background:#fff;min-height:calc(100vh - 121px);padding:20px}
+body:has(.main) .summary-grid article{height:70px;padding:11px 16px;gap:2px}
+body:has(.main) .summary-grid strong{font-size:16px}
+body:has(.main) .panel{border-radius:2px;box-shadow:0 1px 5px #173d6809}
+@media(max-width:850px){
+  body:has(#fusion-room-panel){display:block}
+  body:has(#fusion-room-panel) .topbar{height:50px;gap:8px;padding:0 10px}
+  body:has(#fusion-room-panel) .topbar .brand{font-size:13px}
+  .platform-disclaimer{font-size:10px}
+  body:has(#fusion-room-panel) .system-sidebar{position:static;width:100%;height:auto;overflow:visible}
+  body:has(#fusion-room-panel) .system-sidebar .sidebar-switch,body:has(#fusion-room-panel) .system-sidebar .sidebar-search,body:has(#fusion-room-panel) .system-sidebar .sidebar-foot{display:none}
+  body:has(#fusion-room-panel) .system-sidebar nav{display:flex;flex-direction:row}
+  body:has(#fusion-room-panel) .system-sidebar .nav-item{width:auto;padding:10px 16px}
+  body:has(#fusion-room-panel) .workspace-tabs,body:has(#fusion-room-panel) .breadcrumb{display:none}
+  .delivery-tabs{height:40px;padding:0 10px;gap:10px}
+  body:has(#fusion-room-panel) .shell{padding:10px}
+  #fusion-room-panel{padding:12px}
+  .fusion-room-toolbar strong{width:160px}
+  .fusion-room-subline{min-height:64px}
+  .fusion-room-scroll{max-height:calc(100vh - 315px);min-height:300px}
+  .table-scroll-hint{display:block;margin:0 0 8px;color:#718195;font-size:11px}
+  body:has(.main) .sidebar{position:static;width:100%;height:auto;display:flex;padding:0}
+  body:has(.main) .tabs,body:has(.main) .crumb,body:has(.main) .main{margin-left:0}
+}
+
+#management-training-controls{display:flex;gap:10px;flex-wrap:wrap;margin-top:15px}

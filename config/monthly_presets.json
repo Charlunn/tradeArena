@@ -1,0 +1,18 @@
+{
+  "schema_version": 1,
+  "basis": "Training assumptions informed by Qinghai seasonal hydro, wind, solar and load patterns; not measured monthly forecasts.",
+  "months": {
+    "1": {"label": "寒冬枯水", "hydro_inflow": 0.72, "wind_resource": 1.17, "solar_resource": 0.68, "load_factor": 1.10, "import_capacity_factor": 1.70, "coal_cost_yuan_per_mwh": 205, "note": "枯水、采暖及工业连续负荷；跨省互济压力较高。"},
+    "2": {"label": "冬末枯水", "hydro_inflow": 0.73, "wind_resource": 1.13, "solar_resource": 0.78, "load_factor": 1.01, "import_capacity_factor": 1.60, "coal_cost_yuan_per_mwh": 200, "note": "水电仍偏紧；节假日及复工节奏造成工业负荷波动。"},
+    "3": {"label": "春季过渡", "hydro_inflow": 0.80, "wind_resource": 1.08, "solar_resource": 0.94, "load_factor": 0.98, "import_capacity_factor": 1.48, "coal_cost_yuan_per_mwh": 195, "note": "光照回升、春季风资源较好，工业负荷逐步恢复。"},
+    "4": {"label": "春季光伏增发", "hydro_inflow": 0.90, "wind_resource": 1.00, "solar_resource": 1.09, "load_factor": 0.97, "import_capacity_factor": 1.37, "coal_cost_yuan_per_mwh": 190, "note": "日间光伏出力提高，水电来水仍有不确定性。"},
+    "5": {"label": "入夏前", "hydro_inflow": 1.04, "wind_resource": 0.92, "solar_resource": 1.18, "load_factor": 1.00, "import_capacity_factor": 1.28, "coal_cost_yuan_per_mwh": 188, "note": "水电逐步转强、日照延长，午间消纳压力增加。"},
+    "6": {"label": "夏季光伏高峰", "hydro_inflow": 1.17, "wind_resource": 0.86, "solar_resource": 1.27, "load_factor": 1.05, "import_capacity_factor": 1.24, "coal_cost_yuan_per_mwh": 190, "note": "光伏高出力，迎峰度夏负荷开始增加。"},
+    "7": {"label": "汛期与迎峰度夏", "hydro_inflow": 1.34, "wind_resource": 0.82, "solar_resource": 1.31, "load_factor": 1.14, "import_capacity_factor": 1.27, "coal_cost_yuan_per_mwh": 195, "note": "黄河上游汛期开始；水光较强，负荷和外送需求也偏高。"},
+    "8": {"label": "汛期高峰", "hydro_inflow": 1.40, "wind_resource": 0.83, "solar_resource": 1.23, "load_factor": 1.12, "import_capacity_factor": 1.25, "coal_cost_yuan_per_mwh": 195, "note": "水电调节能力较强，晚峰负荷和外送通道仍影响价格。"},
+    "9": {"label": "汛末过渡", "hydro_inflow": 1.23, "wind_resource": 0.94, "solar_resource": 1.09, "load_factor": 1.05, "import_capacity_factor": 1.32, "coal_cost_yuan_per_mwh": 192, "note": "丰水逐步收尾，光照和用电需求回落。"},
+    "10": {"label": "秋季回落", "hydro_inflow": 1.06, "wind_resource": 1.04, "solar_resource": 0.94, "load_factor": 1.01, "import_capacity_factor": 1.42, "coal_cost_yuan_per_mwh": 195, "note": "汛期结束，水电回落，风电逐步恢复。"},
+    "11": {"label": "入冬保供", "hydro_inflow": 0.86, "wind_resource": 1.11, "solar_resource": 0.78, "load_factor": 1.06, "import_capacity_factor": 1.57, "coal_cost_yuan_per_mwh": 200, "note": "光伏日照缩短，冬季保供和省间互济需求上升。"},
+    "12": {"label": "寒冬枯水", "hydro_inflow": 0.74, "wind_resource": 1.18, "solar_resource": 0.67, "load_factor": 1.14, "import_capacity_factor": 1.73, "coal_cost_yuan_per_mwh": 208, "note": "枯水、短日照与冬季晚峰叠加。"}
+  }
+}

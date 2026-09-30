@@ -1,0 +1,251 @@
+"""Deterministic order book. Agents never change rules or market state directly."""
+
+from dataclasses import dataclass
+from datetime import date, timedelta
+from itertools import count
+from math import isfinite
+
+from .config import MarketRules
+
+
+class MarketError(ValueError):
+    pass
+
+
+@dataclass
+class Order:
+    id: int
+    agent_id: str
+    side: str
+    delivery_day: date
+    period: int
+    price: float
+    quantity_mwh: float
+    remaining_mwh: float
+    sequence: int
+    submitted_day: date
+    status: str = "open"
+    market_type: str = "continuous"
+
+
+@dataclass(frozen=True)
+class Trade:
+    id: int
+    buyer_id: str
+    seller_id: str
+    delivery_day: date
+    period: int
+    quantity_mwh: float
+    price: float
+    buy_order_id: int
+    sell_order_id: int
+
+
+class Market:
+    def __init__(self, rules: MarketRules, trading_day: date):
+        self.rules = rules
+        self.trading_day = trading_day
+        self.orders: dict[int, Order] = {}
+        self.trades: list[Trade] = []
+        self.events: list[dict] = []
+        self._ids = count(1)
+        self._trade_ids = count(1)
+        self._sequence = count(1)
+        self._actions: dict[tuple[str, int, int], int] = {}
+        self._directions: dict[tuple, str] = {}
+
+    def advance_to(self, day: date) -> None:
+        if day <= self.trading_day:
+            raise MarketError("trading day must advance")
+        if self.rules.order_lifetime == "trading_day":
+            self.expire_open_orders()
+        else:
+            self.expire_open_orders(delivery_on_or_before=day)
+        self.trading_day = day
+        self.events.append({"type": "advance", "trading_day": day.isoformat()})
+
+    def expire_open_orders(self, delivery_on_or_before: date | None = None) -> None:
+        for order in self.orders.values():
+            if order.status == "open" and (
+                delivery_on_or_before is None or order.delivery_day <= delivery_on_or_before
+            ):
+                order.status = "expired"
+                self.events.append({"type": "expire", "order_id": order.id})
+
+    @classmethod
+    def replay(cls, rules: MarketRules, initial_day: date, events: list[dict]) -> "Market":
+        """Replay commands and verify every generated event, including trades."""
+        market = cls(rules, initial_day)
+        for event in events:
+            kind = event["type"]
+            if kind == "submit":
+                market.submit(
+                    event["agent_id"], event["side"], date.fromisoformat(event["delivery_day"]),
+                    event["period"], event["price"], event["quantity_mwh"],
+                    _charge=event.get("charge_action", True),
+                    market_type=event.get("market_type", "continuous"),
+                )
+            elif kind == "auction_clear":
+                from .auction import clear_market
+                clear_market(market, date.fromisoformat(event["delivery_day"]))
+            elif kind == "cancel":
+                market.cancel(event["agent_id"], event["order_id"], _charge=event.get("charge_action", True))
+            elif kind == "advance":
+                market.advance_to(date.fromisoformat(event["trading_day"]))
+            elif kind not in {"trade", "expire", "auction_result"}:
+                raise MarketError(f"unknown event type: {kind}")
+        if market.events != events:
+            raise MarketError("replayed event log does not match")
+        return market
+
+    def actions_used(self, agent_id: str) -> int:
+        key = (agent_id, self.trading_day.year, self.trading_day.month)
+        return self._actions.get(key, 0)
+
+    @property
+    def is_trading_day(self) -> bool:
+        return not self.rules.trading_weekdays_only or self.trading_day.weekday() < 5
+
+    def _charge_action(self, agent_id: str, enabled: bool) -> None:
+        if not enabled:
+            return
+        key = (agent_id, self.trading_day.year, self.trading_day.month)
+        used = self._actions.get(key, 0)
+        if used >= self.rules.max_monthly_actions:
+            raise MarketError("monthly action limit reached")
+        self._actions[key] = used + 1
+
+    def submit(
+        self, agent_id: str, side: str, delivery_day: date, period: int,
+        price: float, quantity_mwh: float, *, _charge: bool = True,
+        market_type: str = "continuous",
+    ) -> Order:
+        if market_type not in {"continuous", "auction"}:
+            raise MarketError("unknown market type")
+        if market_type == "auction" and any(event["type"] == "auction_clear" and event["delivery_day"] == delivery_day.isoformat() for event in self.events):
+            raise MarketError("auction delivery day already cleared")
+        if not agent_id:
+            raise MarketError("agent_id is required")
+        if not self.is_trading_day:
+            raise MarketError("market is closed today")
+        if side not in {"buy", "sell"}:
+            raise MarketError("side must be buy or sell")
+        if not 0 <= period < self.rules.periods_per_day:
+            raise MarketError("invalid delivery period")
+        if not isfinite(price) or not self.rules.fusion_price_min <= price <= self.rules.fusion_price_max:
+            raise MarketError("price outside fusion limits")
+        if not isfinite(quantity_mwh) or quantity_mwh <= 0:
+            raise MarketError("quantity_mwh must be positive")
+        if quantity_mwh > self.rules.max_order_quantity_mwh:
+            raise MarketError("order quantity exceeds limit")
+        earliest = self.trading_day + timedelta(days=self.rules.earliest_delivery_offset_days)
+        if delivery_day < earliest:
+            raise MarketError("delivery day is too early")
+        if self.rules.delivery_until_month_end and (
+            delivery_day.year != self.trading_day.year or delivery_day.month != self.trading_day.month
+        ):
+            raise MarketError("delivery must remain in current month")
+        direction_key = None
+        if self.rules.direction_lock == "delivery_day_period":
+            direction_key = (agent_id, self.trading_day, delivery_day, period)
+        elif self.rules.direction_lock == "delivery_day":
+            direction_key = (agent_id, self.trading_day, delivery_day)
+        if direction_key is not None and self._directions.get(direction_key, side) != side:
+            raise MarketError("opposite direction already chosen for delivery day and period")
+        gross = sum(
+            (order.quantity_mwh - order.remaining_mwh)
+            + (order.remaining_mwh if order.status == "open" else 0)
+            for order in self.orders.values()
+            if order.agent_id == agent_id and order.delivery_day == delivery_day
+            and order.period == period
+        )
+        if gross + quantity_mwh > self.rules.max_hourly_gross_mwh + 1e-9:
+            raise MarketError("hourly gross quantity exceeds limit")
+        self._charge_action(agent_id, self.rules.count_submit and _charge)
+        if direction_key is not None:
+            self._directions[direction_key] = side
+        order = Order(
+            next(self._ids), agent_id, side, delivery_day, period,
+            price, quantity_mwh, quantity_mwh, next(self._sequence), self.trading_day,
+        )
+        self.orders[order.id] = order
+        order.market_type = market_type
+        self.events.append({
+            "type": "submit", "order_id": order.id, "agent_id": agent_id,
+            "side": side, "delivery_day": delivery_day.isoformat(), "period": period,
+            "price": price, "quantity_mwh": quantity_mwh,
+        })
+        if not _charge:
+            self.events[-1]["charge_action"] = False
+        if market_type == "auction":
+            self.events[-1]["market_type"] = "auction"
+        else:
+            self._match(order)
+        return order
+
+    def cancel(self, agent_id: str, order_id: int, *, _charge: bool = True) -> None:
+        if not self.is_trading_day:
+            raise MarketError("market is closed today")
+        order = self.orders.get(order_id)
+        if order is None or order.agent_id != agent_id or order.status != "open":
+            raise MarketError("order is not cancellable by this agent")
+        self._charge_action(agent_id, self.rules.count_cancel and _charge)
+        order.status = "cancelled"
+        self.events.append({"type": "cancel", "order_id": order_id, "agent_id": agent_id})
+        if not _charge:
+            self.events[-1]["charge_action"] = False
+
+    def _match(self, incoming: Order) -> None:
+        if incoming.market_type != "continuous":
+            return
+        opposite = "sell" if incoming.side == "buy" else "buy"
+        while incoming.remaining_mwh > 1e-9:
+            candidates = [
+                order for order in self.orders.values()
+                if order.id != incoming.id and order.status == "open"
+                and order.market_type == "continuous"
+                and order.agent_id != incoming.agent_id and order.side == opposite
+                and order.delivery_day == incoming.delivery_day and order.period == incoming.period
+                and (incoming.price >= order.price if incoming.side == "buy" else order.price >= incoming.price)
+            ]
+            if not candidates:
+                break
+            if self.rules.matching_priority == "time_price":
+                resting = min(candidates, key=lambda order: order.sequence)
+            elif incoming.side == "buy":
+                resting = min(candidates, key=lambda order: (order.price, order.sequence))
+            else:
+                resting = min(candidates, key=lambda order: (-order.price, order.sequence))
+            quantity = min(incoming.remaining_mwh, resting.remaining_mwh)
+            buyer = incoming if incoming.side == "buy" else resting
+            seller = incoming if incoming.side == "sell" else resting
+            if self.rules.execution_price == "resting":
+                trade_price = resting.price
+            elif self.rules.execution_price == "incoming":
+                trade_price = incoming.price
+            else:
+                trade_price = (buyer.price + seller.price) / 2
+            trade = Trade(
+                next(self._trade_ids), buyer.agent_id, seller.agent_id,
+                incoming.delivery_day, incoming.period, quantity,
+                round(trade_price, 6), buyer.id, seller.id,
+            )
+            self.trades.append(trade)
+            self.events.append({
+                "type": "trade", "trade_id": trade.id, "buyer_id": trade.buyer_id,
+                "seller_id": trade.seller_id, "delivery_day": trade.delivery_day.isoformat(),
+                "period": trade.period, "quantity_mwh": quantity, "price": trade.price,
+            })
+            for order in (incoming, resting):
+                order.remaining_mwh = round(order.remaining_mwh - quantity, 9)
+                if order.remaining_mwh <= 1e-9:
+                    order.remaining_mwh = 0.0
+                    order.status = "filled"
+
+    def position_mwh(self, agent_id: str, delivery_day: date, period: int) -> float:
+        return sum(
+            trade.quantity_mwh * (1 if trade.buyer_id == agent_id else -1)
+            for trade in self.trades
+            if trade.delivery_day == delivery_day and trade.period == period
+            and agent_id in (trade.buyer_id, trade.seller_id)
+        )
