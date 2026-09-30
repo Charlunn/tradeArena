@@ -1,0 +1,2 @@
+# Optional research/training engine only; the existing web app remains stdlib-only.
+scipy>=1.11,<2
