@@ -8,7 +8,9 @@
   let assignPreview = [];
   let decisionReport;
   let selectedDecisionId;
-  const message = text => { $('message').textContent = text; };
+  const message = (text, error=false) => { $('message').textContent = text; $('message').classList.toggle('error',error); };
+  let trainingBusy=false;
+  const clockButtons=['start-room','manage-ai','manage-tick','manage-day','manage-auction-clear'];
   const memberFeedback = (text, kind='') => { const node=$('member-feedback'); node.textContent=text; node.className=`form-feedback ${kind}`; };
   async function api(path, body) {
     const response = await fetch(path,{method:body===undefined?'GET':'POST',headers:{'Content-Type':'application/json',Authorization:`Bearer ${token}`},...(body===undefined?{}:{body:JSON.stringify(body)})});
@@ -92,22 +94,33 @@
     if(!$('self-panel').hidden) $('self-seat').innerHTML=seatOptions();
   }
   async function load() {
+    if(!overview)message('正在加载比赛状态…');
     try {
       overview=await api('/api/manage/overview');
       $('who').textContent=overview.account.name;
       if(['admin','super_admin'].includes(overview.account.role))renderAdmin();else renderMember();
-    } catch(error) { if(error.message.includes('登录'))location.replace('/login');else message(error.message); }
+      if($('message').textContent==='正在加载比赛状态…')message('');
+    } catch(error) { if(error.message.includes('登录'))location.replace('/login');else message(error.message,true); }
   }
   $('logout').onclick=async()=>{try{await api('/api/manage/logout',{});}catch{}sessionStorage.removeItem('arena-management-token');sessionStorage.removeItem('arena-training-session');localStorage.removeItem('elec-trade-arena-room-v1');location.replace('/login');};
   $('create-room').onsubmit=async e=>{e.preventDefault();try{const result=await api('/api/manage/room',{start_day:$('start-day').value,seed:Number($('seed').value)});message('培训房间已创建，请分配主体后开赛。');await load();}catch(error){message(error.message);}};
-  $('start-room').onclick=async()=>{try{await api('/api/manage/start',{});message('比赛已开始，成员可进入交易房间。');await load();}catch(error){message(error.message);}};
+  $('start-room').onclick=()=>runTrainingAction(()=>api('/api/manage/start',{}),'正在开赛…','比赛已开始，成员可进入交易房间。');
   async function roomAction(action,body){
     const session=overview?.room_session;if(!session)throw new Error('请先创建培训房间');
     const response=await fetch(`/api/rooms/${session.id}/${action}`,{method:body===undefined?'GET':'POST',headers:{'Content-Type':'application/json',Authorization:`Bearer ${session.token}`},...(body===undefined?{}:{body:JSON.stringify(body)})});
     const payload=await response.json();if(!response.ok)throw new Error(payload.error||'训练操作失败');return payload;
   }
-  for(const [id,action] of [['manage-ai','ai-round'],['manage-tick','tick'],['manage-day','advance']])$(id).onclick=async()=>{const button=$(id);button.disabled=true;try{await roomAction(action,{});message('比赛状态已更新');await load();}catch(error){message(error.message);}finally{button.disabled=false;}};
-  $('manage-auction-clear').onclick=async()=>{const button=$('manage-auction-clear');button.disabled=true;try{const delivery_day=$('manage-auction-day').value;if(!delivery_day)throw new Error('请选择集中竞价交割日');const result=await roomAction('auction-clear',{delivery_day});const rows=result.auction.results.filter(r=>r.delivery_day===delivery_day);message(`${delivery_day} 集中竞价已出清：${rows.length} 个时段，成交 ${rows.reduce((sum,r)=>sum+r.quantity_mwh,0).toFixed(3)} MWh`);await load();}catch(error){message(error.message);}finally{button.disabled=false;}};
+  async function runTrainingAction(operation,pending,success){
+    if(trainingBusy)return;
+    trainingBusy=true;clockButtons.forEach(id=>$(id).disabled=true);
+    message(pending+' 正在计算和保存比赛，请等待结果。');
+    const slow=setTimeout(()=>message(pending+' 计算尚未完成，请保留本页，勿重复提交。'),5000);
+    try{const result=await operation();clearTimeout(slow);await load();message(typeof success==='function'?success(result):success);}
+    catch(error){message(error.message+'；操作结果未确认，请先刷新核对比赛状态。',true);}
+    finally{clearTimeout(slow);trainingBusy=false;clockButtons.forEach(id=>$(id).disabled=false);}
+  }
+  for(const [id,action] of [['manage-ai','ai-round'],['manage-tick','tick'],['manage-day','advance']])$(id).onclick=()=>runTrainingAction(()=>roomAction(action,{}),action==='advance'?'正在推进到下一天…':'正在更新比赛…','比赛状态已更新');
+  $('manage-auction-clear').onclick=()=>runTrainingAction(()=>{const delivery_day=$('manage-auction-day').value;if(!delivery_day)throw new Error('请选择集中竞价交割日');return roomAction('auction-clear',{delivery_day});},'正在集中竞价出清…',result=>{const day=$('manage-auction-day').value,rows=result.auction.results.filter(r=>r.delivery_day===day);return `${day} 集中竞价已出清：${rows.length} 个时段，成交 ${rows.reduce((sum,r)=>sum+r.quantity_mwh,0).toFixed(3)} MWh`;});
   $('manage-room-export').onclick=async()=>{try{const payload=await roomAction('export');const url=URL.createObjectURL(new Blob([JSON.stringify(payload,null,2)],{type:'application/json'}));const link=document.createElement('a');link.href=url;link.download=`elec-room-${overview.room.id}.json`;link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}catch(error){message(error.message);}};
   $('enter-room').onclick=()=>enterRoom(overview.room_session);
   $('member-enter').onclick=()=>enterRoom(overview.room_session);

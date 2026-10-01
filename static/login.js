@@ -25,7 +25,9 @@
   $('login-form').addEventListener('submit', async event => {
     event.preventDefault();
     const button = event.submitter || $('login-form').querySelector('button');
+    if(button.disabled)return;
     button.disabled = true;
+    message('正在验证账号…');
     try {
       const path = $('login-form').dataset.bootstrap === 'true' ? '/api/manage/bootstrap' : '/api/manage/login';
       const payload = await send(path, {username:$('login-account').value.trim(),password:$('login-password').value});

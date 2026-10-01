@@ -1,5 +1,6 @@
 """Deterministic order book. Agents never change rules or market state directly."""
 
+from collections import defaultdict
 from dataclasses import dataclass
 from datetime import date, timedelta
 from itertools import count
@@ -53,6 +54,13 @@ class Market:
         self._sequence = count(1)
         self._actions: dict[tuple[str, int, int], int] = {}
         self._directions: dict[tuple, str] = {}
+        self._orders_by_slot = defaultdict(list)
+        self._positions = defaultdict(float)
+        self._indexed_trades = 0
+
+    def orders_for(self, delivery_day: date, period: int):
+        """References to historical orders for one slot, in submission order."""
+        return self._orders_by_slot.get((delivery_day, period), ())
 
     def advance_to(self, day: date) -> None:
         if day <= self.trading_day:
@@ -155,7 +163,7 @@ class Market:
         gross = sum(
             (order.quantity_mwh - order.remaining_mwh)
             + (order.remaining_mwh if order.status == "open" else 0)
-            for order in self.orders.values()
+            for order in self.orders_for(delivery_day, period)
             if order.agent_id == agent_id and order.delivery_day == delivery_day
             and order.period == period
         )
@@ -169,6 +177,7 @@ class Market:
             price, quantity_mwh, quantity_mwh, next(self._sequence), self.trading_day,
         )
         self.orders[order.id] = order
+        self._orders_by_slot[(delivery_day, period)].append(order)
         order.market_type = market_type
         self.events.append({
             "type": "submit", "order_id": order.id, "agent_id": agent_id,
@@ -203,7 +212,7 @@ class Market:
         opposite = "sell" if incoming.side == "buy" else "buy"
         while incoming.remaining_mwh > 1e-9:
             candidates = [
-                order for order in self.orders.values()
+                order for order in self.orders_for(incoming.delivery_day, incoming.period)
                 if order.id != incoming.id and order.status == "open"
                 and order.market_type == "continuous"
                 and order.agent_id != incoming.agent_id and order.side == opposite
@@ -245,9 +254,13 @@ class Market:
                     order.status = "filled"
 
     def position_mwh(self, agent_id: str, delivery_day: date, period: int) -> float:
-        return sum(
-            trade.quantity_mwh * (1 if trade.buyer_id == agent_id else -1)
-            for trade in self.trades
-            if trade.delivery_day == delivery_day and trade.period == period
-            and agent_id in (trade.buyer_id, trade.seller_id)
-        )
+        # Both continuous and auction matching append to the same trade ledger.
+        # Index that append-only ledger lazily so both paths remain identical.
+        if self._indexed_trades > len(self.trades):
+            self._positions.clear()
+            self._indexed_trades = 0
+        for trade in self.trades[self._indexed_trades:]:
+            self._positions[(trade.buyer_id, trade.delivery_day, trade.period)] += trade.quantity_mwh
+            self._positions[(trade.seller_id, trade.delivery_day, trade.period)] -= trade.quantity_mwh
+        self._indexed_trades = len(self.trades)
+        return self._positions[(agent_id, delivery_day, period)]

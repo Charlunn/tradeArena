@@ -3,3 +3,5 @@
 .assignment-controls{display:flex;align-items:center;gap:5px}.assignment-controls input{min-width:130px;width:150px}.assignment-controls .assign-select{min-width:200px;width:220px}
 .room-details{color:#788799;font-size:12px;margin-bottom:12px}
 .form-feedback{margin-top:9px!important;color:#6b7b8d!important}.form-feedback.error{color:#c53f3f!important}.form-feedback.success{color:#18734b!important}
+
+#message{color:#17693b}#message.error{color:#b42318}

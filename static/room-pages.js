@@ -97,7 +97,7 @@
       const byPeriod=Array.from({length:24},()=>({ab:0,as:0,cb:0,cs:0,q:0}));
       for(const c of data.contracts||[]) if(matches(c.delivery_day,name()))byPeriod[c.period].q+=c.quantity_mwh;
       for(const t of ownTrades)if(matches(t.delivery_day,name())){const p=byPeriod[t.period],buy=t.buyer_id===room.own?.seat_id;p[`${t.market_type==='auction'?'a':'c'}${buy?'b':'s'}`]+=t.quantity_mwh;}
-      rows=room.own?byPeriod.map((p,i)=>[hour(i),`${filter.start||room.start_day} ~ ${filter.end||room.month_end}`,number(p.ab-p.as),number(p.ab),number(p.as),number(p.cb),number(p.cs),number(p.q)]):[];
+      rows=room.own?byPeriod.map((p,i)=>[hour(i),`${filter.start||room.start_day} ~ ${filter.end||room.month_end}`,number(p.ab-p.as,6),number(p.ab,6),number(p.as,6),number(p.cb,6),number(p.cs,6),number(p.q,6)]):[];
       content=table(cols,rows);
     } else if (current === 'trades') {
       cols = ['成交编号','交易名称','交割日期','时段类型','买方主体','卖方主体','成交电量（MWh）','成交价格（元/MWh）','成交金额（元）'];
@@ -110,9 +110,9 @@
       rows = [...grouped.values()].map(g=>[g.day,hour(g.period),name(),number(g.q),g.q?number(g.v/g.q):'—',number(g.v,2)]);
       const points=Number(filter.points)||24, days=[...new Set([...grouped.values()].map(g=>g.day))];
       cols=['序号','运行日期','交易单元名称',...Array.from({length:points},(_,i)=>`${i+1}点`)];
-      rows=days.map((day,i)=>[i+1,day,name(),...Array.from({length:points},(_,p)=>{const g=grouped.get(`${day}|${Math.floor(p*24/points)}`);return current==='weighted'?(g?.q?number(g.v/g.q):'—'):number(g?g.q*24/points:0);})]);
+      rows=days.map((day,i)=>[i+1,day,name(),...Array.from({length:points},(_,p)=>{const g=grouped.get(`${day}|${Math.floor(p*24/points)}`);return current==='weighted'?(g?.q?number(g.v/g.q,6):'—'):number(g?g.q*24/points:0,6);})]);
       content = `<div class="query-tabs">${button('page-contracts','电 量')}${button('page-weighted','加权均价')}<label>电力点数 <select id="curve-points"><option value="24" ${points===24?'selected':''}>24点</option><option value="96" ${points===96?'selected':''}>96点</option></select></label></div>${table(cols,rows)}`;
-      hint = '包含训练初始合同和已成交合同，按交割日及时段汇总；均价按合同金额 / 净合同电量计算，净量为零时不显示均价。';
+      hint = '包含训练初始合同和已成交合同，按交割日及时段汇总；均价按合同金额 / 净合同电量计算，净量为零时不显示均价。合同电量与加权均价显示6位小数。';
     } else if (current === 'settlement') {
       cols = ['序号','结算单名称','主体类型','结算单详情','发布时间','确认时间','状态','争议内容','争议回复'];
       const settlements=(data.settlements || []).filter(s=>matches(s.delivery_day,name()));
@@ -162,7 +162,7 @@
     if(target.dataset.statement){
       const s=(state.room.query_data?.settlements||[]).filter(s=>matches(s.delivery_day,name()))[Number(target.dataset.statement)]; if(!s)return;
       const savedHeaders=headers,savedRows=shown;
-      showFusionModal(`${s.delivery_day} 结算单明细`, `<div class="statement-detail"><p class="query-note">电费合计 ${number(s.total_yuan,2)} 元　回收费用 ${number(s.recovery_charge_yuan,2)} 元</p>${table(['时点','表计电量（MWh）','现货价（元/MWh）','净合同电量（MWh）','现货电费（元）','合同结算项（元）','合计（元）'],(s.point_rows||[]).map(r=>[point(r.point),number(r.meter_mwh),number(r.spot_price_yuan_per_kwh*1000),number(r.net_contract_mwh),number(r.spot_energy_yuan,2),number(r.contract_adjustment_yuan,2),number(r.total_yuan,2)]))}<div class="modal-actions">${button('statement-export','导出明细')}<button data-modal-close>关闭</button></div></div>`,true);
+      showFusionModal(`${s.delivery_day} 结算单明细`, `<div class="statement-detail"><p class="query-note">电费合计 ${number(s.total_yuan,2)} 元　回收费用 ${number(s.recovery_charge_yuan,2)} 元</p><p class="query-note">逐点金额显示4位小数；汇总金额按未舍入逐点值累计后四舍五入到分。逐点合计已包含回收费，请勿重复加总。导出保留引擎逐点值，电量最多6位、金额最多4位小数。</p>${table(['时点','表计电量（MWh）','现货价（元/MWh）','净合同电量（MWh）','现货电费（元）','合同结算项（元）','回收费（元）','合计（元，含回收费）'],(s.point_rows||[]).map(r=>[point(r.point),number(r.meter_mwh,6),number(r.spot_price_yuan_per_kwh*1000,3),number(r.net_contract_mwh,6),number(r.spot_energy_yuan,4),number(r.contract_adjustment_yuan,4),number(r.recovery_charge_yuan||0,4),number(r.total_yuan,4)]))}<div class="modal-actions">${button('statement-export','导出明细')}<button data-modal-close>关闭</button></div></div>`,true);
       $('statement-export').onclick=()=>{const cols=['时点','表计电量MWh','现货价元每MWh','净合同电量MWh','现货电费元','合同结算项元','回收费用元','合计元'];const rows=(s.point_rows||[]).map(r=>[point(r.point),r.meter_mwh,r.spot_price_yuan_per_kwh*1000,r.net_contract_mwh,r.spot_energy_yuan,r.contract_adjustment_yuan,r.recovery_charge_yuan||0,r.total_yuan]);downloadFile(`结算明细-${s.delivery_day}.csv`,'\ufeff'+[cols,...rows].map(r=>r.join(',')).join('\r\n'),'text/csv;charset=utf-8');};
       headers=savedHeaders;shown=savedRows;
     }

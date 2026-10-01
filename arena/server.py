@@ -39,6 +39,7 @@ MATCHES: dict[str, GameSession] = {}
 ROOM_DATA = ROOT / "data" / "rooms"
 ROOMS: dict[str, TrainingRoom] = {}
 ROOM_LOCK = RLock()
+MANAGEMENT_LOCK = RLock()
 MANAGEMENT = Management(ROOT / "data" / "management.json")
 
 
@@ -430,7 +431,7 @@ class ArenaHandler(BaseHTTPRequestHandler):
             if parts == ["api", "manage", "bootstrap"]:
                 self._json(200, {"required": not bool(MANAGEMENT.read()["accounts"])})
             elif parts == ["api", "manage", "overview"]:
-                with ROOM_LOCK:
+                with ROOM_LOCK, MANAGEMENT_LOCK:
                     data = MANAGEMENT.read()
                     account = MANAGEMENT.authenticate(data, self._access_token())
                     room_id = data["room_id"]
@@ -440,6 +441,8 @@ class ArenaHandler(BaseHTTPRequestHandler):
                         room_info = {"id": room_id, "start_day": room.start_day.isoformat(),
                                      "trading_day": room.trading_day.isoformat(), "started": room.started,
                                      "finished": room.finished, "current_point": room.current_point,
+                                     "month_end": room.month_end.isoformat(),
+                                     "earliest_delivery": room.earliest_delivery.isoformat() if room.earliest_delivery else None,
                                      "participants": sum(seat.is_human for seat in room.seats.values()),
                                      "subjects": len(room.seats), "rules_version": room.rules.version}
                     payload = {"account": MANAGEMENT.public_account(account), "room": room_info,
@@ -480,7 +483,7 @@ class ArenaHandler(BaseHTTPRequestHandler):
                     self._json(200, payload)
             elif parts in (["api", "manage", "rooms"], ["api", "manage", "decision-report"],
                            ["api", "manage", "decision-export"], ["api", "manage", "decision-archive"]):
-                with ROOM_LOCK:
+                with ROOM_LOCK, MANAGEMENT_LOCK:
                     data = MANAGEMENT.read()
                     MANAGEMENT.authenticate(data, self._access_token(), admin=True)
                     if parts[-1] == "rooms":
@@ -798,27 +801,16 @@ class ArenaHandler(BaseHTTPRequestHandler):
             self._json(400, {"error": str(exc)})
 
     def _manage_post(self, action: str, body: dict) -> None:
-        with ROOM_LOCK:
+        # Account entry must stay available while a room computes its next day.
+        # All read/modify/write account transactions use their own short lock.
+        if action in {"bootstrap", "login", "logout"}:
+            with MANAGEMENT_LOCK:
+                self._account_post(action, body)
+            return
+        with ROOM_LOCK, MANAGEMENT_LOCK:
             data = MANAGEMENT.read()
-            if action == "bootstrap":
-                if data["accounts"]:
-                    raise PermissionError("管理员已创建")
-                account = MANAGEMENT.create_account(data, body.get("username"), body.get("password"),
-                                                    body.get("name", "超级管理员"), "super_admin")
-                token, _ = MANAGEMENT.login(data, account["username"], body["password"])
-                self._json(201, {"token": token, "account": MANAGEMENT.public_account(account)})
-                return
-            if action == "login":
-                token, account = MANAGEMENT.login(data, body.get("username"), body.get("password"))
-                self._json(200, {"token": token, "account": MANAGEMENT.public_account(account)})
-                return
             token = self._access_token()
             account = MANAGEMENT.authenticate(data, token)
-            if action == "logout":
-                data["sessions"].pop(sha256(token.encode()).hexdigest(), None)
-                MANAGEMENT.save(data)
-                self._json(200, {"ok": True})
-                return
             if action in {"administrator", "account-password", "account-status"}:
                 if account["role"] != "super_admin":
                     raise PermissionError("仅超级管理员可管理管理员账号")
@@ -996,6 +988,28 @@ class ArenaHandler(BaseHTTPRequestHandler):
                                  "room_session": {"id": room_id, "token": seat_token, "host": False}})
                 return
             self._json(404, {"error": "not found"})
+
+    def _account_post(self, action: str, body: dict) -> None:
+        data = MANAGEMENT.read()
+        if action == "bootstrap":
+            if data["accounts"]:
+                raise PermissionError("管理员已创建")
+            account = MANAGEMENT.create_account(data, body.get("username"), body.get("password"),
+                                                body.get("name", "超级管理员"), "super_admin")
+            token, _ = MANAGEMENT.login(data, account["username"], body["password"])
+            self._json(201, {"token": token, "account": MANAGEMENT.public_account(account)})
+            return
+        if action == "login":
+            token, account = MANAGEMENT.login(data, body.get("username"), body.get("password"))
+            self._json(200, {"token": token, "account": MANAGEMENT.public_account(account)})
+            return
+        token = self._access_token()
+        account = MANAGEMENT.authenticate(data, token)
+        if action == "logout":
+            data["sessions"].pop(sha256(token.encode()).hexdigest(), None)
+            MANAGEMENT.save(data)
+            self._json(200, {"ok": True})
+            return
 
     def _static(self, parts: list[str]) -> None:
         files = {
