@@ -16,7 +16,7 @@ async function api(path, body, token=state.session?.token) {
     headers:{'Content-Type':'application/json',...(token ? {Authorization:`Bearer ${token}`} : {})},
     ...(body === undefined ? {} : {body:JSON.stringify(body)})});
   const payload = await response.json();
-  if (!response.ok) throw new Error(payload.error || `请求失败 (${response.status})`);
+  if (!response.ok || payload.code==='room_restoring') throw new Error(payload.error || `请求失败 (${response.status})`);
   return payload;
 }
 
@@ -394,6 +394,7 @@ async function restoreRoomSession() {
     const response=await fetch('/api/manage/overview',{headers:{Authorization:`Bearer ${managementToken}`}});
     if (response.status===401 || response.status===403) { location.replace('/login'); return; }
     const overview=await response.json();
+    if(overview.code==='room_restoring'){location.replace('/manage?room=restoring');return;}
     if (!response.ok) throw new Error(overview.error || `请求失败 (${response.status})`);
     $('account-name').textContent=overview.account.name;
     $('account-manage').textContent=['admin','super_admin'].includes(overview.account.role)?'管理后台':'账号与席位';

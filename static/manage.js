@@ -4,6 +4,8 @@
   const token = sessionStorage.getItem('arena-management-token');
   if (!token) { location.replace('/login'); return; }
   let overview;
+  let restoreTimer;
+  let loadInFlight=false;
   let createPreview = [];
   let assignPreview = [];
   let decisionReport;
@@ -15,7 +17,7 @@
   async function api(path, body) {
     const response = await fetch(path,{method:body===undefined?'GET':'POST',headers:{'Content-Type':'application/json',Authorization:`Bearer ${token}`},...(body===undefined?{}:{body:JSON.stringify(body)})});
     const payload = await response.json();
-    if(!response.ok) throw new Error(payload.error || '请求失败');
+    if(!response.ok || payload.code==='room_restoring') {const error=new Error(payload.error || '请求失败');error.code=payload.code;error.restoring=payload.restoring;throw error;}
     return payload;
   }
   function enterRoom(session) {
@@ -99,21 +101,44 @@
     if(!$('self-panel').hidden) $('self-seat').innerHTML=seatOptions($('seat-search').value.trim(),'', $('self-direction').value);
   }
   async function load() {
+    if(loadInFlight)return;
+    loadInFlight=true;
+    clearTimeout(restoreTimer);
     if(!overview)message('正在加载比赛状态…');
     try {
       overview=await api('/api/manage/overview');
+      $('restore-panel').hidden=true;
+      $('nav-room').removeAttribute('aria-disabled');
       $('who').textContent=overview.account.name;
       if(['admin','super_admin'].includes(overview.account.role))renderAdmin();else renderMember();
       if($('message').textContent==='正在加载比赛状态…')message('');
-    } catch(error) { if(error.message.includes('登录'))location.replace('/login');else message(error.message,true); }
+    } catch(error) {
+      if(['room_restoring','room_restore_busy'].includes(error.code)) {
+        overview=undefined;
+        $('admin-panel').hidden=true;$('member-panel').hidden=true;
+        $('restore-panel').hidden=false;$('nav-room').setAttribute('aria-disabled','true');
+        $('restore-title').textContent='正在恢复培训房间';$('restore-help').hidden=false;$('restore-progress').hidden=false;
+        const status=error.restoring||{stage:'queued',commands_total:null,commands_completed:0}, total=status.commands_total, completed=status.commands_completed;
+        $('restore-progress-text').textContent=total===null?(status.stage==='queued'?'等待恢复…':'正在准备恢复…'):`已恢复 ${completed} / ${total} 条历史操作`;
+        if(total>0){$('restore-progress').max=total;$('restore-progress').value=completed;}else $('restore-progress').removeAttribute('value');
+        message('');restoreTimer=setTimeout(load,2000);
+      } else if(error.code==='room_restore_failed') {
+        overview=undefined;$('admin-panel').hidden=true;$('member-panel').hidden=true;
+        $('restore-panel').hidden=false;$('nav-room').setAttribute('aria-disabled','true');
+        $('restore-title').textContent='房间恢复失败';$('restore-help').hidden=true;$('restore-progress').hidden=true;
+        $('restore-progress-text').textContent='恢复未完成，未执行交易操作。请联系组织者检查服务记录。';message(error.message,true);
+      } else if(error.message.includes('登录'))location.replace('/login');else message(error.message,true);
+    } finally {loadInFlight=false;}
   }
+  $('restore-check').onclick=load;
+  window.addEventListener('pagehide',()=>clearTimeout(restoreTimer));
   $('logout').onclick=async()=>{try{await api('/api/manage/logout',{});}catch{}sessionStorage.removeItem('arena-management-token');sessionStorage.removeItem('arena-training-session');localStorage.removeItem('elec-trade-arena-room-v1');location.replace('/login');};
   $('create-room').onsubmit=async e=>{e.preventDefault();try{const result=await api('/api/manage/room',{start_day:$('start-day').value,seed:Number($('seed').value)});message('培训房间已创建，请分配主体后开赛。');await load();}catch(error){message(error.message);}};
   $('start-room').onclick=()=>runTrainingAction(()=>api('/api/manage/start',{}),'正在开赛…','比赛已开始，成员可进入交易房间。');
   async function roomAction(action,body){
     const session=overview?.room_session;if(!session)throw new Error('请先创建培训房间');
     const response=await fetch(`/api/rooms/${session.id}/${action}`,{method:body===undefined?'GET':'POST',headers:{'Content-Type':'application/json',Authorization:`Bearer ${session.token}`},...(body===undefined?{}:{body:JSON.stringify(body)})});
-    const payload=await response.json();if(!response.ok)throw new Error(payload.error||'训练操作失败');return payload;
+    const payload=await response.json();if(!response.ok || payload.code==='room_restoring'){const error=new Error(payload.error||'训练操作失败');error.code=payload.code;throw error;}return payload;
   }
   async function runTrainingAction(operation,pending,success){
     if(trainingBusy)return;
@@ -121,7 +146,7 @@
     message(pending+' 正在计算和保存比赛，请等待结果。');
     const slow=setTimeout(()=>message(pending+' 计算尚未完成，请保留本页，勿重复提交。'),5000);
     try{const result=await operation();clearTimeout(slow);await load();message(typeof success==='function'?success(result):success);}
-    catch(error){message(error.message+'；操作结果未确认，请先刷新核对比赛状态。',true);}
+    catch(error){if(['room_restoring','room_restore_failed','room_restore_busy'].includes(error.code)){message(error.message,true);await load();}else message(error.message+'；操作结果未确认，请先刷新核对比赛状态。',true);}
     finally{clearTimeout(slow);trainingBusy=false;clockButtons.forEach(id=>$(id).disabled=false);}
   }
   for(const [id,action] of [['manage-ai','ai-round'],['manage-tick','tick'],['manage-day','advance']])$(id).onclick=()=>runTrainingAction(()=>roomAction(action,{}),action==='advance'?'正在推进到下一天…':'正在更新比赛…','比赛状态已更新');

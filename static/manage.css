@@ -5,3 +5,4 @@
 .form-feedback{margin-top:9px!important;color:#6b7b8d!important}.form-feedback.error{color:#c53f3f!important}.form-feedback.success{color:#18734b!important}
 
 #message{color:#17693b}#message.error{color:#b42318}
+#restore-progress { width: 100%; max-width: 36rem; }

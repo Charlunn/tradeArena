@@ -3,6 +3,11 @@ from datetime import date
 from urllib.request import Request, urlopen
 import json
 import unittest
+import time
+from threading import Event
+from unittest.mock import patch
+from concurrent.futures import ThreadPoolExecutor
+from queue import Full
 
 from arena.core import MarketError, Trade
 from arena.room import token_hash
@@ -14,6 +19,84 @@ class AcceptanceRegressions(unittest.TestCase):
     setUp = integrity.IntegrityTests.setUp
     tearDown = integrity.IntegrityTests.tearDown
     call = integrity.IntegrityTests.call
+    def test_cold_restore_returns_progress_without_blocking_or_mutating(self):
+        from arena import server as api
+        _, account = self.call('/api/manage/bootstrap', {
+            'username': 'cold-host', 'password': 'synthetic-pass', 'name': 'Host'})
+        host = account['token']
+        _, created = self.call('/api/manage/room', {'start_day': '2026-10-28', 'seed': 13}, host)
+        room_id = created['room']['id']
+        _, before = self.call('/api/manage/overview', token=host)
+        room_token = before['room_session']['token']
+        release, entered = Event(), Event()
+        original = api.load_room
+        def paused_load(*args, **kwargs):
+            entered.set()
+            self.assertTrue(release.wait(10))
+            return original(*args, **kwargs)
+        api.ROOMS.clear()
+        with patch.object(api, 'load_room', side_effect=paused_load) as loader:
+            try:
+                started = time.monotonic()
+                status, pending = self.call('/api/manage/overview', token=host)
+                self.assertEqual(status, 202)
+                self.assertEqual(pending['code'], 'room_restoring')
+                self.assertLess(time.monotonic() - started, 2)
+                self.assertTrue(entered.wait(2))
+                with ThreadPoolExecutor(max_workers=4) as pool:
+                    responses = list(pool.map(lambda _: self.call('/api/manage/overview', token=host)[0], range(8)))
+                self.assertEqual(responses, [202] * 8)
+                self.assertEqual(loader.call_count, 1)
+                self.assertEqual(self.call('/api/manage/login', {
+                    'username': 'cold-host', 'password': 'synthetic-pass'})[0], 200)
+                self.assertEqual(self.call('/api/manage/start', {}, host)[0], 503)
+                self.assertEqual(self.call(f'/api/rooms/{room_id}/advance', {}, room_token)[0], 503)
+                self.assertEqual(self.call(f'/api/rooms/{room_id}', token='invalid-long-room-token-123')[0], 403)
+            finally:
+                release.set()
+            for _ in range(200):
+                status, restored = self.call('/api/manage/overview', token=host)
+                if status == 200:
+                    break
+                time.sleep(.05)
+            self.assertEqual(status, 200)
+            self.assertFalse(restored['room']['started'])
+            self.assertEqual(loader.call_count, 1)
+
+    def test_restore_failure_is_bounded_and_does_not_expose_diagnostics(self):
+        from arena import server as api
+        _, account = self.call('/api/manage/bootstrap', {
+            'username': 'failed-host', 'password': 'synthetic-pass', 'name': 'Host'})
+        host = account['token']
+        self.call('/api/manage/room', {'start_day': '2026-10-28', 'seed': 13}, host)
+        api.ROOMS.clear()
+        with patch.object(api, 'load_room', side_effect=ValueError('private diagnostic')) as loader:
+            self.assertEqual(self.call('/api/manage/overview', token=host)[0], 202)
+            for _ in range(50):
+                status, result = self.call('/api/manage/overview', token=host)
+                if status == 503:
+                    break
+                time.sleep(.01)
+            self.assertEqual(status, 503)
+            self.assertEqual(result['code'], 'room_restore_failed')
+            self.assertNotIn('private diagnostic', json.dumps(result))
+            self.assertEqual(self.call('/api/manage/overview', token=host)[0], 503)
+            self.assertEqual(loader.call_count, 1)
+
+    def test_full_restore_queue_returns_busy_without_admitting_a_job(self):
+        from arena import server as api
+        _, account = self.call('/api/manage/bootstrap', {
+            'username': 'queued-host', 'password': 'synthetic-pass', 'name': 'Host'})
+        host = account['token']
+        _, created = self.call('/api/manage/room', {'start_day': '2026-10-28', 'seed': 13}, host)
+        room_id = created['room']['id']
+        api.ROOMS.clear()
+        with patch.object(api.RESTORE_QUEUE, 'put_nowait', side_effect=Full):
+            status, result = self.call('/api/manage/overview', token=host)
+            self.assertEqual(status, 503)
+            self.assertEqual(result['code'], 'room_restore_busy')
+            self.assertNotIn(room_id, api.ROOMS)
+            self.assertNotIn((str(api.ROOM_DATA.resolve()), room_id), api.RESTORATIONS)
     def test_login_and_logout_do_not_wait_for_room_calculation(self):
         _, account = self.call('/api/manage/bootstrap', {
             'username': 'local-host', 'password': 'synthetic-pass', 'name': 'Host'})
