@@ -28,8 +28,10 @@ def runtime_manifest():
 
 
 class WorldTrainingSession:
-    def __init__(self, seed=42, delivery_day=date(2026, 10, 3)):
+    def __init__(self, seed=42, delivery_day=date(2026, 10, 3), factory_task_units=1680.):
+        self.factory_task_units = number(factory_task_units, "factory task", 1, 2016)
         self.world = World(seed, delivery_day)
+        self.world.state = replace(self.world.state, production_remaining=self.factory_task_units)
         self.delivery_day = delivery_day
         original = load_rules(Path(__file__).resolve().parent.parent / "config/qinghai-draft-v0.3.json")
         # Explicit synthetic rules, not a silent amendment of current rooms.
@@ -118,6 +120,7 @@ class WorldTrainingSession:
     def export(self):
         commands = json.loads(json.dumps(self.commands))
         result = {"version": WORLD_VERSION, "seed": self.world.seed,
+                  "factory_task_units": self.factory_task_units,
                   "runtime": runtime_manifest(), "rules": asdict(self.rules),
                   "delivery_day": self.delivery_day.isoformat(), "commands": commands,
                   "forecast": self.initial_forecast, "rows": self.world.rows,
@@ -131,7 +134,7 @@ class WorldTrainingSession:
             raise ValueError("unsupported world replay version")
         if record.get("runtime") != runtime_manifest():
             raise ValueError("replay source/runtime differs; use the recorded environment")
-        session = cls(record["seed"], date.fromisoformat(record["delivery_day"]))
+        session = cls(record["seed"], date.fromisoformat(record["delivery_day"]), record["factory_task_units"])
         for command in record["commands"]:
             kind = command["type"]
             if kind == "order":

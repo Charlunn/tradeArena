@@ -285,5 +285,66 @@ class WorldWebTests(unittest.TestCase):
         self.assertIn("reservoir_m3", hydro["own"]["resources"])
         self.assertNotIn("stored_mwh", hydro["own"]["resources"])
 
+    def test_signed_plan_exposure_keeps_open_quotes_out_of_hedge(self):
+        rid, _ = self.create(scripted=True)
+        self.mutate(rid, "claim", None, {"actor": "factory"}, self.alice)
+        self.mutate(rid, "claim", None, {"actor": "battery"}, self.bob)
+        self.mutate(rid, "start", None, {}, self.admin)
+        self.mutate(rid, "plan", None, {"factory_mw": 30}, self.alice)
+        _, snap = self.mutate(rid, "orders", None, {"side": "buy", "hour": 0,
+                              "quantity_mwh": 40, "price_yuan_per_mwh": 284}, self.alice)
+        self.assertEqual(snap["own"]["hourly"][0]["uncovered_mwh"], -10)
+        _, snap = self.mutate(rid, "orders", None, {"side": "buy", "hour": 0,
+                              "quantity_mwh": 5, "price_yuan_per_mwh": 80}, self.alice)
+        hour = snap["own"]["hourly"][0]
+        self.assertEqual((hour["contract_mwh"], hour["open_quantity_mwh"], hour["uncovered_mwh"]), (40, 5, -10))
+        _, battery = self.mutate(rid, "plan", None, {"battery_mw": -2}, self.bob)
+        self.assertEqual(battery["own"]["hourly"][0]["uncovered_mwh"], -2)
+        self.assertFalse(snap["own"]["ledger"])
+        self.assertNotIn("result", snap)
+
+    def test_low_demand_task_replays_and_makes_full_hedge_more_expensive(self):
+        rid, _ = self.create(scripted=True, scenario="light_load")
+        self.mutate(rid, "claim", None, {"actor": "factory"}, self.alice)
+        _, snap = self.mutate(rid, "start", None, {}, self.admin)
+        self.assertEqual(snap["room"]["steps"], 0)
+        self.assertEqual(snap["own"]["hourly"], [])  # admin has no claimed asset
+        for h in range(24):
+            status, member = self.mutate(rid, "orders", None, {"side": "buy", "hour": h,
+                                        "quantity_mwh": 20, "price_yuan_per_mwh": 284}, self.alice)
+            self.assertEqual(status, 200)
+        self.assertEqual(member["own"]["hourly"][0]["forecast_mwh"], 20)
+        self.assertEqual(member["own"]["hourly"][0]["uncovered_mwh"], 0)
+        self.mutate(rid, "advance", None, {"steps": 96}, self.admin)
+        _, member = self.call("GET", ["api", "world", "rooms", rid], account=self.alice)
+        totals = member["own"]["totals"]
+        self.assertEqual(member["result"]["own"]["produced"], 480)
+        self.assertEqual(member["result"]["own"]["remaining"], 0)
+        self.assertGreater(totals["contract_effect_yuan"], 0)
+        self.assertAlmostEqual(totals["physical_cash_yuan"] + totals["contract_effect_yuan"], totals["cash_yuan"], places=6)
+        self.assertEqual(member["result"]["counterfactual"]["normal_produced"], 480)
+        _stores.clear()
+        _, restored = self.call("GET", ["api", "world", "rooms", rid], account=self.alice)
+        self.assertEqual(restored["own"], member["own"])
+
+    def test_contract_cash_effect_is_symmetric_without_phantom_physics(self):
+        rid, _ = self.create()
+        self.mutate(rid, "claim", None, {"actor": "factory"}, self.alice)
+        self.mutate(rid, "claim", None, {"actor": "hydro"}, self.bob)
+        self.mutate(rid, "start", None, {}, self.admin)
+        self.mutate(rid, "orders", None, {"side": "sell", "hour": 0,
+                   "quantity_mwh": 1, "price_yuan_per_mwh": 180}, self.bob)
+        self.mutate(rid, "orders", None, {"side": "buy", "hour": 0,
+                   "quantity_mwh": 1, "price_yuan_per_mwh": 200}, self.alice)
+        self.mutate(rid, "advance", None, {"steps": 1}, self.admin)
+        totals = []
+        for account in (self.alice, self.bob):
+            _, view = self.call("GET", ["api", "world", "rooms", rid], account=account)
+            t = view["own"]["totals"]
+            self.assertAlmostEqual(t["physical_cash_yuan"] + t["contract_effect_yuan"], t["cash_yuan"], places=6)
+            totals.append(t)
+        self.assertLess(totals[0]["contract_effect_yuan"], 0)
+        self.assertAlmostEqual(totals[0]["contract_effect_yuan"], -totals[1]["contract_effect_yuan"], places=6)
+
 
 if __name__ == "__main__": unittest.main()

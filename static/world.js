@@ -7,7 +7,7 @@
   const fmt = (value, digits = 3) => Number.isFinite(Number(value)) ? Number(value).toLocaleString('zh-CN', {minimumFractionDigits:digits, maximumFractionDigits:digits}) : '—';
   const period = hour => `${String(hour).padStart(2,'0')}:00–${String(hour+1).padStart(2,'0')}:00`;
   const interval = step => `${String(Math.floor(step/4)).padStart(2,'0')}:${String(step%4*15).padStart(2,'0')}`;
-  const names = {normal:'正常供需', cloudy:'午间阴云', outage:'午间火电故障', congested:'线路收紧', tight:'供电紧张：故障与线路收紧'};
+  const names = {normal:'正常供需', cloudy:'午间阴云', outage:'午间火电故障', congested:'线路收紧', tight:'供电紧张：故障与线路收紧', light_load:'低负荷：480单位生产任务'};
   const nodes = {west:'西部', central:'中部', east:'东部'};
   const orderStatus = {open:'未成交/部分成交',filled:'全部成交',cancelled:'已撤销',expired:'已到期'};
   let data, busy = false, reading = false, selectedHour = 0, timer;
@@ -71,6 +71,7 @@
     $('world-clock').hidden = !room;
     if (!room) { if (teacher) $('world-teacher').open = true; if (data.unavailable_rooms?.length) message('部分房间无法恢复，原记录已保留：'+data.unavailable_rooms.join('、'),'error'); return; }
     const phase = room.completed ? '已结束' : room.closed ? '物理交割中' : room.started ? '合约交易中' : '等待开赛';
+    if (teacher && room.completed) $('world-teacher').open = true;
     $('world-status').innerHTML = `<strong>${safe(phase)}</strong>　房间 ${safe(room.id)}　交割日 ${safe(room.delivery_day)}　进度 ${room.steps}/96　${safe(names[room.scenario] || room.scenario)}<br>${own ? `我的主体：${safe(own.name)}。` : '先选择一个可用主体；组织者也可选择工厂独立体验。'} ${room.scripted_opponent ? '火电对手为明确脚本；报价已公开。' : '脚本对手关闭，由参与者自行报价。'}`;
     $('world-start').disabled = busy || room.started || !data.actors?.some(a => a.claimed);
     $('world-tick').disabled = busy || !room.started || room.completed;
@@ -92,7 +93,7 @@
       const factory = own.actor === 'factory';
       $('world-plan-label').textContent = factory ? '下一时点生产功率（MW，0–84）' : '电池计划（MW；正数充电，负数放电，−10–10）';
       $('world-plan-value').min = factory ? 0 : -10; $('world-plan-value').max = factory ? 84 : 10;
-      if (document.activeElement !== $('world-plan-value')) $('world-plan-value').value = own.plan?.[factory ? 'factory_mw' : 'battery_mw'] ?? (factory ? 70 : 0);
+      if (document.activeElement !== $('world-plan-value')) $('world-plan-value').value = own.plan?.[factory ? 'factory_mw' : 'battery_mw'] ?? (factory ? own.hourly?.[0]?.forecast_mwh : 0);
     }
     $('world-production').textContent = own?.production ? `工厂已产出 ${fmt(own.production.produced)} 教学单位，剩余任务 ${fmt(own.production.remaining)}。1 MWh实际用电对应1单位；欠供会减少产出，结束时未交任务按800元/单位计罚损。` : '';
     $('world-contract-help').textContent = !own ? '请选择主体后查看本人预测、合约和可申报量。' : room.closed ? '合约已锁定，未成交报价已到期。现在查看实际交割与费用。' : !room.started ? '等待组织者开赛。默认无初始合同，开赛后按自己的风险目标申报。' : '合约交易窗口开放。价格80–284元/MWh；累计成交与在途委托共占用基准预测1.5倍上限。窄屏可左右滑动，弹窗可查看本小时量价。卖方合同量为负，买方为正。';
@@ -106,7 +107,7 @@
       const asks = book.filter(o => o.hour === hour && o.side === 'sell' && o.status === 'open').sort((a,b) => a.price_yuan_per_mwh-b.price_yuan_per_mwh);
       const bids = book.filter(o => o.hour === hour && o.side === 'buy' && o.status === 'open').sort((a,b) => b.price_yuan_per_mwh-a.price_yuan_per_mwh);
       const quote = o => o ? `${fmt(o.price_yuan_per_mwh,2)} / ${fmt(o.remaining_mwh)}<br><small>${safe(o.actor_name || o.actor)} · ${o.source === 'script' || o.source === 'scripted' ? '脚本' : '参与者'}</small>` : '—';
-      return `<tr><td>${period(hour)}</td><td>${own ? fmt(info.forecast_mwh) : '—'}</td><td>${fmt(supplyForecast)}</td><td>${own ? fmt(info.contract_mwh) : '—'}</td><td>${own ? fmt(info.available_mwh) : '—'}</td><td class="world-sell">${quote(asks[0])}</td><td class="world-buy">${quote(bids[0])}</td><td><button type="button" data-world-trade="${hour}" class="outline" ${busy || !own || !room.started || room.closed || Number(info.available_mwh) < .001 ? 'disabled' : ''}>申报</button></td></tr>`;
+      return `<tr><td>${period(hour)}</td><td>${own ? fmt(info.forecast_mwh) : '—'}</td><td>${fmt(supplyForecast)}</td><td>${own ? fmt(info.planned_meter_mwh) : '—'}</td><td>${own ? fmt(info.contract_mwh) : '—'}</td><td>${own ? fmt(info.uncovered_mwh) : '—'}</td><td>${own ? fmt(info.available_mwh) : '—'}</td><td class="world-sell">${quote(asks[0])}</td><td class="world-buy">${quote(bids[0])}</td><td><button type="button" data-world-trade="${hour}" class="outline" ${busy || !own || !room.started || room.closed || Number(info.available_mwh) < .001 ? 'disabled' : ''}>申报</button></td></tr>`;
     }).join('');
     $('world-usage').textContent = own ? `已用 ${own.actions_used} 次；剩余 ${own.actions_remaining} 次。挂单、撤销沿用撮合器额度；拒绝不扣次数。` : '未选择主体，无本人委托。';
     $('world-orders').innerHTML = own?.orders?.length ? own.orders.map(o => `<tr><td>${safe(o.id)}</td><td>${period(o.hour)}</td><td>${o.side === 'buy' ? '买入' : '卖出'}</td><td>${fmt(o.price_yuan_per_mwh)}</td><td>${fmt(o.quantity_mwh)}</td><td>${fmt(o.remaining_mwh)}</td><td>${safe(orderStatus[o.status] || o.status)}</td><td>${o.status === 'open' && !room.closed ? `<button class="outline" type="button" data-world-cancel="${safe(o.id)}" ${busy ? 'disabled' : ''}>撤销</button>` : '—'}</td></tr>`).join('') : '<tr><td colspan="8">尚无本人委托。</td></tr>';
@@ -116,6 +117,7 @@
     $('world-history').innerHTML = history.length ? history.slice(-8).map(h => `<tr><td>${interval(h.step)}</td><td>${fmt(h.generation_mw?.thermal)}</td><td>${fmt(h.generation_mw?.hydro)}</td><td>${fmt(Number(h.generation_mw?.solar || 0)+Number(h.generation_mw?.wind || 0))}</td><td>${fmt(h.generation_mw?.external)}</td><td>${fmt(h.prices_yuan_per_mwh?.east,2)}</td><td>${fmt(Object.values(h.unserved_mw || {}).reduce((a,b) => a+Number(b),0)*.25)}</td></tr>`).join('') : '<tr><td colspan="7">还未开始物理交割；预报与报价不是已实现结果。</td></tr>';
     const totals = own?.totals;
     $('world-total').textContent = totals ? `已结算净付款 ${fmt(totals.cash_yuan,2)} 元；合同付款 ${fmt(totals.contract_cash_yuan,2)} 元，现货差额项 ${fmt(totals.spot_cash_yuan,2)} 元；实际电量 ${fmt(totals.meter_mwh,6)} MWh。` : '选择自己的主体后查看个人结算。';
+    $('world-cash-explanation').textContent = totals && ledgerReady(own) ? `同一已实现计量和节点价格：物理计价 ${fmt(totals.physical_cash_yuan,2)} 元 + 合同现金差额 ${fmt(totals.contract_effect_yuan,2)} 元 = 净付款 ${fmt(totals.cash_yuan,2)} 元。合同差额为${Number(totals.contract_effect_yuan) < 0 ? '负：付款减少／收款增加' : Number(totals.contract_effect_yuan) > 0 ? '正：付款增加／收款减少' : '零'}。此拆分只解释已交割点，不是未来收益预测；合同不能补足缺电或免除欠交罚损。` : '尚无已实现付款可拆分。';
     const ledger = own?.ledger || [];
     $('world-download').disabled = busy || !ledger.length;
     $('world-ledger').innerHTML = ledger.length ? ledger.map(row => `<tr><td>${interval(row.step)}</td><td>${fmt(row.meter_mwh,6)}</td><td>${fmt(row.contract_mwh,6)}</td><td>${fmt(row.price_yuan_per_mwh,6)}</td><td>${fmt(row.reference_price_yuan_per_mwh,6)}</td><td>${fmt(row.contract_cash_yuan,6)}</td><td>${fmt(row.spot_cash_yuan,6)}</td><td>${fmt(row.cash_yuan,6)}</td></tr>`).join('') : '<tr><td colspan="8">尚无已交割的个人账单。</td></tr>';
@@ -125,9 +127,21 @@
       let text = `<p>96点交割完成。公共清算余额 ${fmt(result.public_balance_yuan,6)} 元（应接近0）。${own ? `本人累计净付款 ${fmt(outcome.cash_yuan ?? totals?.cash_yuan,2)} 元。` : '选择主体的成员可查看本人结果。'}</p>`;
       if (own?.actor === 'factory') text += `<p>完成任务 ${fmt(outcome.produced ?? own.production?.produced)} 单位；未交 ${fmt(outcome.remaining ?? own.production?.remaining)} 单位；欠交罚损 ${fmt(outcome.undelivered_penalty_yuan,2)} 元；本任务贡献结果 ${fmt(outcome.contribution_yuan,2)} 元。贡献 = 产出×650 − 电费 − 欠交×800，不能作不同主体的统一排名。</p>`;
       if (comparison?.available === false) text += '<p>正常情景对照暂未生成；本人实际交割结果已保存，当前不作差额结论。</p>';
-      if (comparison?.available === true) text += `<p>相同计划与合同的正常情景净付款 ${fmt(comparison.normal_cash_yuan,2)} 元；本情景 ${fmt(comparison.actual_cash_yuan,2)} 元；本情景−正常 ${fmt(comparison.difference_cash_yuan,2)} 元。${own?.actor === 'factory' ? `正常产出 ${fmt(comparison.normal_produced)}，本情景产出 ${fmt(comparison.actual_produced)}。` : ''}</p>`;
+      if (comparison?.available === true) text += `<p>相同任务、计划与合同的正常情景净付款 ${fmt(comparison.normal_cash_yuan,2)} 元；本情景 ${fmt(comparison.actual_cash_yuan,2)} 元；本情景−正常 ${fmt(comparison.difference_cash_yuan,2)} 元。负差表示付款减少或收款增加，不等于物理任务完成得更好。${own?.actor === 'factory' ? `正常产出 ${fmt(comparison.normal_produced)}，本情景产出 ${fmt(comparison.actual_produced)}；正常贡献结果 ${fmt(comparison.normal_contribution_yuan,2)} 元，本情景 ${fmt(comparison.actual_contribution_yuan,2)} 元（均已计欠交罚损）。` : ''}</p>`;
       $('world-result-text').innerHTML = text;
     }
+  }
+  function ledgerReady(own) { return !!own?.ledger?.length; }
+  function riskPreview() {
+    const q = Number($('world-order-qty').value), p = Number($('world-order-price').value), raw = $('world-assumed-reference').value;
+    if (!raw || !Number.isFinite(q) || q <= 0 || !Number.isFinite(p)) { $('world-risk-preview').textContent = '可自行输入假设东部参考价，试算本单现金差额；不是系统预测，也不会提交该假设。'; return; }
+    const reference = Number(raw);
+    if (!Number.isFinite(reference) || reference < 0 || reference > 10000) { $('world-risk-preview').textContent = '假设参考价须在0–10000元/MWh内。'; return; }
+    const signed = $('world-order-side').value === 'buy' ? q : -q;
+    const effect = signed * (p-reference);
+    const info = data.own.hourly.find(h => h.hour === selectedHour);
+    const residual = Number(info.planned_meter_mwh) - Number(info.contract_mwh) - signed;
+    $('world-risk-preview').textContent = `若本单全量以申报价成交、参考价为 ${fmt(reference,2)}：本小时合同现金差额 ${fmt(effect,2)} 元（${effect < 0 ? '付款减少／收款增加' : effect > 0 ? '付款增加／收款减少' : '无差额'}）；成交后计划未覆盖量 ${fmt(residual)} MWh。这是自行假设的试算；实际可能部分成交、中点价成交或未成交，物理计量另行结算。`;
   }
   $('world-create-form').onsubmit = e => { e.preventDefault(); if (!$('world-create-form').reportValidity()) return; roomId = null; act('create',{delivery_day:$('world-date').value,seed:Number($('world-seed').value),scenario:$('world-scenario').value,scripted_opponent:$('world-scripted').checked}); };
   $('world-actor').onchange = actorPreview;
@@ -141,11 +155,13 @@
     selectedHour = Number(button.dataset.worldTrade);
     const own = data.own, info = own.hourly.find(h => h.hour === selectedHour), available = Math.floor(Number(info.available_mwh)*1000)/1000;
     $('world-order-title').textContent = `${data.room.delivery_day} ${period(selectedHour)} 申报`;
-    $('world-order-context').textContent = `本人预测 ${fmt(info.forecast_mwh)} MWh，净合同 ${fmt(info.contract_mwh)} MWh，未覆盖预测量 ${fmt(Math.max(0,info.forecast_mwh-Math.abs(info.contract_mwh)))} MWh，还可申报 ${fmt(available)} MWh。`;
+    $('world-order-context').textContent = `基准预测 ${fmt(info.forecast_mwh)} MWh，当前设定点持续执行的计划／供给假设 ${fmt(info.planned_meter_mwh)} MWh（非未来实际电量），已成交净合同 ${fmt(info.contract_mwh)} MWh，计划未覆盖量 ${fmt(info.uncovered_mwh)} MWh；在途未成交 ${fmt(info.open_quantity_mwh)} MWh，还可申报 ${fmt(available)} MWh。正量为用电／买入，负量为供电／卖出。申报上限不等于需求或保供。`;
     $('world-order-side').innerHTML = (own.side === 'both' ? ['buy','sell'] : [own.side]).map(side => `<option value="${side}">${side === 'buy' ? '买入' : '卖出'}</option>`).join('');
     $('world-order-qty').max = Math.min(100,available); $('world-order-qty').value = ''; $('world-order-price').value = '284';
+    riskPreview();
     $('world-order-dialog').showModal(); $('world-order-qty').focus();
   };
+  ['world-order-qty','world-order-price','world-order-side','world-assumed-reference'].forEach(id => $(id).addEventListener('input',riskPreview));
   $('world-order-close').onclick = () => $('world-order-dialog').close();
   $('world-order-form').onsubmit = async e => {
     e.preventDefault(); if (busy || !$('world-order-form').reportValidity()) return;

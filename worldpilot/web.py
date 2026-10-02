@@ -13,7 +13,7 @@ from .world_training import WorldTrainingSession
 from .world import ASSET_NODES
 
 ACTORS = ("factory", "thermal", "hydro", "solar", "wind", "battery", "residents", "external")
-SCENARIOS = {"normal", "cloudy", "outage", "congested", "tight"}
+SCENARIOS = {"normal", "cloudy", "outage", "congested", "tight", "light_load"}
 _stores, _stores_lock = {}, RLock()
 
 
@@ -82,7 +82,7 @@ def _actor(account, entry):
 
 def _forecast(s, actor, hour):
     points = s.initial_forecast["points"][hour * 4:hour * 4 + 4]
-    if actor == "factory": return 70.
+    if actor == "factory": return s.factory_task_units / 24
     if actor == "battery": return 10.
     if actor == "hydro": return 30.
     if actor == "thermal": return 100.
@@ -134,12 +134,22 @@ def _snapshot(entry, account):
             reserved = sum(o.remaining_mwh for o in s.market.orders.values()
                            if o.agent_id == actor and o.period == h and o.status == "open")
             q = net
+            # Signed planned/forecast meter, not realized future supply. Open
+            # quotes reserve capacity but are not accepted financial hedges.
+            planned = (entry["plans"].get("factory", {}).get("factory_mw", s.factory_task_units / 24)
+                       if actor == "factory" else entry["plans"].get("battery", {}).get("battery_mw", 0.)
+                       if actor == "battery" else -_forecast(s, actor, h))
             hourly.append({"hour": h, "forecast_mwh": _forecast(s, actor, h), "contract_mwh": q,
+                           "planned_meter_mwh": planned, "uncovered_mwh": planned - q,
+                           "open_quantity_mwh": reserved,
                            "available_mwh": math.floor(max(0., _forecast(s, actor, h) * 1.5 - abs(net) - reserved) * 1000) / 1000})
     totals = {"cash_yuan": sum(x["cash_yuan"] for x in ledger), "contract_mwh": sum(x["contract_mwh"] for x in ledger),
               "meter_mwh": sum(x["meter_mwh"] for x in ledger),
               "contract_cash_yuan": sum(x["contract_cash_yuan"] for x in ledger),
               "spot_cash_yuan": sum(x["spot_cash_yuan"] for x in ledger)}
+    physical_cash = sum(x["meter_mwh"] * x["price_yuan_per_mwh"] for x in ledger)
+    totals.update(physical_cash_yuan=physical_cash,
+                  contract_effect_yuan=sum(x["contract_cash_yuan"] - x["contract_mwh"] * x["reference_price_yuan_per_mwh"] for x in ledger))
     own = {"actor": actor, "name": _actor_name(actor, room) if actor else None, "side": _side(actor),
            "plan": entry["plans"].get(actor, {}), "actions_used": s.market.actions_used(actor) if actor else 0,
            "actions_remaining": max(0, s.rules.max_monthly_actions - s.market.actions_used(actor)) if actor else 0,
@@ -157,7 +167,7 @@ def _snapshot(entry, account):
     actors = [{"id": a, "name": _actor_name(a, room),
                "side": _side(a), "node": ASSET_NODES[a],
                "claimable": a in claimable, "claimed": a in claimed, "scripted": a == "thermal" and room["scripted_opponent"],
-               "description": _actor_description(a)} for a in ACTORS]
+               "description": _actor_description(a, s.factory_task_units)} for a in ACTORS]
     out = {"account": _public_account(account),
            "room": {**room, "completed": room["steps"] == 96}, "actors": actors, "public_world": public,
            "forecast": s.initial_forecast, "book": book, "own": own, "history": history,
@@ -188,8 +198,8 @@ def _actor_name(actor, room):
             "battery": "储能", "residents": "居民负荷", "external": "外部电源"}.get(actor, "合成资产")
 
 
-def _actor_description(actor):
-    return {"factory": "1680单位单日任务，1 MWh/单位；基准70 MW，可计划0–84 MW。欠交罚损800元/单位。",
+def _actor_description(actor, factory_task_units=1680.):
+    return {"factory": f"{factory_task_units:g}单位单日任务，1 MWh/单位；基准{factory_task_units / 24:g} MW，可计划0–84 MW。欠交罚损800元/单位。",
             "thermal": "东部合成火电，最大100 MW，可能故障；固定成本调度，不是战略现货报价。",
             "hydro": "中部合成水电，最大30 MW；发电消耗水库库存，入流与固定水头影响可供电量。",
             "solar": "西部100 MW合成光伏，发电随日照和云量变化，夜间无光伏发电。",
@@ -227,9 +237,11 @@ def handle_request(method, parts, query, body, account, directory):
                 scenario, scripted = body.get("scenario", "normal"), body.get("scripted_opponent", True)
                 if type(seed) is not int or not 0 <= seed < 2**32 or not isinstance(scenario, str) or scenario not in SCENARIOS or type(scripted) is not bool: raise ApiError(400, "invalid room options")
                 rid = token_hex(6); created_order = store.next_order
+                task = 480. if scenario == "light_load" else 1680.
                 e = {"room": {"id": rid, "created_order": created_order, "delivery_day": day.isoformat(), "seed": seed, "scenario": scenario,
                     "revision": 0, "started": False, "closed": False, "steps": 0, "scripted_opponent": scripted},
-                    "session": WorldTrainingSession(seed, day), "claims": {}, "plans": {}, "counterfactual": None}
+                    "session": WorldTrainingSession(seed, day, task), "claims": {},
+                    "plans": {"factory": {"factory_mw": task / 24}}, "counterfactual": None}
                 store.save(rid, e); store.rooms[rid] = e; store.next_order += 1
                 return 201, _snapshot(e, account)
             if len(parts) not in (4, 5) or parts[:2] != ["api", "world"] or parts[2] != "rooms": raise ApiError(404, "not found")
@@ -297,7 +309,7 @@ def handle_request(method, parts, query, body, account, directory):
                 n = remaining if n == 96 else n
                 for _ in range(n):
                     i = s.world.state.step; h = i // 4
-                    controls = {"factory_mw": c["plans"].get("factory", {}).get("factory_mw", 70.), "battery_mw": c["plans"].get("battery", {}).get("battery_mw", 0.)}
+                    controls = {"factory_mw": c["plans"].get("factory", {}).get("factory_mw", s.factory_task_units / 24), "battery_mw": c["plans"].get("battery", {}).get("battery_mw", 0.)}
                     if room["scenario"] == "cloudy" and 10 <= h < 16: controls["solar_multiplier"] = .25
                     if room["scenario"] == "outage" and 10 <= h < 16: controls["thermal_available"] = False
                     if room["scenario"] == "congested": controls["line_capacity_multiplier"] = .3
@@ -321,7 +333,7 @@ def handle_request(method, parts, query, body, account, directory):
 def _counterfactual(entry, actor):
     """Replay the same accepted contracts and physical plans without teacher shocks."""
     original = entry["session"].export()
-    cf = WorldTrainingSession(original["seed"], date.fromisoformat(original["delivery_day"]))
+    cf = WorldTrainingSession(original["seed"], date.fromisoformat(original["delivery_day"]), original["factory_task_units"])
     try:
         for command in original["commands"]:
             if command["type"] == "order":
@@ -343,7 +355,9 @@ def _counterfactual(entry, actor):
                   "interpretation": "Same accepted actions under normal exogenous conditions; difference is a replay comparison, not a guaranteed price increase."}
         if actor == "factory":
             result.update(normal_produced=report["state"]["produced"],
-                          actual_produced=entry["session"].world.state.produced)
+                          actual_produced=entry["session"].world.state.produced,
+                          normal_contribution_yuan=report["factory_result_yuan"],
+                          actual_contribution_yuan=entry["session"].report()["factory_result_yuan"])
         return result
     except Exception:
         return {"scenario": "normal", "available": False, "reason": "counterfactual replay failed"}
