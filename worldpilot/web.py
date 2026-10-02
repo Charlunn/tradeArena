@@ -125,7 +125,7 @@ def _snapshot(entry, account):
         a = x["accounts"].get(actor) if actor else None
         if a: ledger.append({"step": s.world.rows[i]["step"], "meter_mwh": a["meter_mwh"], "contract_mwh": a["contract_mwh"],
                              "contract_cash_yuan": a["contract_cash_yuan"], "spot_cash_yuan": a["spot_cash_yuan"],
-                             "cash_yuan": a["cash_yuan"], "price_yuan_per_mwh": s.world.rows[i]["prices_yuan_per_mwh"][ASSET_NODES[actor]]})
+                             "cash_yuan": a["cash_yuan"], "reference_price_yuan_per_mwh": x["reference_price_yuan_per_mwh"], "price_yuan_per_mwh": s.world.rows[i]["prices_yuan_per_mwh"][ASSET_NODES[actor]]})
     hourly = []
     if actor:
         for h in range(24):

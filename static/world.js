@@ -118,7 +118,7 @@
     $('world-total').textContent = totals ? `已结算净付款 ${fmt(totals.cash_yuan,2)} 元；合同付款 ${fmt(totals.contract_cash_yuan,2)} 元，现货差额项 ${fmt(totals.spot_cash_yuan,2)} 元；实际电量 ${fmt(totals.meter_mwh,6)} MWh。` : '选择自己的主体后查看个人结算。';
     const ledger = own?.ledger || [];
     $('world-download').disabled = busy || !ledger.length;
-    $('world-ledger').innerHTML = ledger.length ? ledger.map(row => `<tr><td>${interval(row.step)}</td><td>${fmt(row.meter_mwh,6)}</td><td>${fmt(row.contract_mwh,6)}</td><td>${fmt(row.price_yuan_per_mwh,2)}</td><td>${fmt(row.contract_cash_yuan,4)}</td><td>${fmt(row.spot_cash_yuan,4)}</td><td>${fmt(row.cash_yuan,4)}</td></tr>`).join('') : '<tr><td colspan="7">尚无已交割的个人账单。</td></tr>';
+    $('world-ledger').innerHTML = ledger.length ? ledger.map(row => `<tr><td>${interval(row.step)}</td><td>${fmt(row.meter_mwh,6)}</td><td>${fmt(row.contract_mwh,6)}</td><td>${fmt(row.price_yuan_per_mwh,6)}</td><td>${fmt(row.reference_price_yuan_per_mwh,6)}</td><td>${fmt(row.contract_cash_yuan,6)}</td><td>${fmt(row.spot_cash_yuan,6)}</td><td>${fmt(row.cash_yuan,6)}</td></tr>`).join('') : '<tr><td colspan="8">尚无已交割的个人账单。</td></tr>';
     $('world-result').hidden = !room.completed;
     if (room.completed) {
       const result = data.result || {}, outcome = result.own || {}, comparison = result.counterfactual;
@@ -156,8 +156,8 @@
   $('world-refresh').onclick = async () => { try { await load(); message('已刷新。'); } catch (e) { message(e.message,'error'); } };
   $('world-logout').onclick = async () => { try { await api('/api/manage/logout',{}); } finally { sessionStorage.removeItem('arena-management-token'); location.href = '/login'; } };
   $('world-download').onclick = () => {
-    const rows = data.own?.ledger || [], keys = ['step','meter_mwh','contract_mwh','price_yuan_per_mwh','contract_cash_yuan','spot_cash_yuan','cash_yuan'];
-    const csv = '\uFEFF' + ['区间,实际电量MWh,合同电量MWh,节点价元每MWh,合同付款元,现货差额项元,净付款元', ...rows.map(r => [interval(r.step),...keys.slice(1).map(k => Number(r[k]).toFixed(k.includes('mwh') ? 6 : 4))].join(','))].join('\r\n');
+    const rows = data.own?.ledger || [], keys = ['step','meter_mwh','contract_mwh','price_yuan_per_mwh','reference_price_yuan_per_mwh','contract_cash_yuan','spot_cash_yuan','cash_yuan'];
+    const csv = '\uFEFF' + ['区间,实际电量MWh,合同电量MWh,节点价元每MWh,东部参考价元每MWh,合同付款元,现货差额项元,净付款元', ...rows.map(r => [interval(r.step),...keys.slice(1).map(k => Number(r[k]).toFixed(9))].join(','))].join('\r\n');
     const url = URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'})), a = document.createElement('a'); a.href = url; a.download = `world-${data.room.id}-${data.own.actor}.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(url),1000);
   };
   $('world-date').value = new Date(Date.now()+2*86400000).toISOString().slice(0,10);

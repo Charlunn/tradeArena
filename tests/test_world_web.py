@@ -104,6 +104,9 @@ class WorldWebTests(unittest.TestCase):
         self.assertAlmostEqual(snap["result"]["public_balance_yuan"], 0, places=6)
         _, member_view = self.call("GET", ["api", "world", "rooms", rid], account=self.alice)
         self.assertEqual(len(member_view["own"]["ledger"]), 96)
+        for row in member_view["own"]["ledger"]:
+            expected = row["meter_mwh"] * row["price_yuan_per_mwh"] - row["contract_mwh"] * row["reference_price_yuan_per_mwh"]
+            self.assertAlmostEqual(row["spot_cash_yuan"], expected, places=6)
         self.assertTrue(member_view["result"]["counterfactual"]["available"])
         self.assertNotIn("account_payments_yuan", member_view["result"])
         totals = member_view["own"]["totals"]
