@@ -7,6 +7,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Thread
 import unittest
+import time
 from zipfile import ZipFile
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
@@ -43,8 +44,13 @@ class ManagementWorkflowTest(unittest.TestCase):
                     headers["Authorization"] = f"Bearer {token}"
                 request = Request(base + path, data=json.dumps(body).encode() if body is not None else None,
                                   headers=headers)
-                with urlopen(request) as response:
-                    return json.load(response)
+                for _ in range(200):
+                    with urlopen(request) as response:
+                        payload = json.load(response)
+                        if response.status != 202 or body is not None:
+                            return payload
+                    time.sleep(.05)
+                raise AssertionError("room restoration did not finish")
 
             try:
                 root = call("/api/manage/bootstrap", {"username": "founder", "password": "initial-pass-123"})["token"]
@@ -120,8 +126,13 @@ class ManagementWorkflowTest(unittest.TestCase):
                     headers["Authorization"] = f"Bearer {token}"
                 request = Request(base + path, data=json.dumps(body).encode() if body is not None else None,
                                   headers=headers)
-                with urlopen(request) as response:
-                    return json.load(response)
+                for _ in range(200):
+                    with urlopen(request) as response:
+                        payload = json.load(response)
+                        if response.status != 202 or body is not None:
+                            return payload
+                    time.sleep(.05)
+                raise AssertionError("room restoration did not finish")
 
             try:
                 admin = call("/api/manage/bootstrap", {"username": "trainer", "password": "admin-pass-123"})["token"]
@@ -177,8 +188,13 @@ class ManagementWorkflowTest(unittest.TestCase):
                     headers["Authorization"] = f"Bearer {token}"
                 request = Request(base + path, data=json.dumps(body).encode() if body is not None else None,
                                   headers=headers)
-                with urlopen(request) as response:
-                    return json.load(response)
+                for _ in range(200):
+                    with urlopen(request) as response:
+                        payload = json.load(response)
+                        if response.status != 202 or body is not None:
+                            return payload
+                    time.sleep(.05)
+                raise AssertionError("room restoration did not finish")
 
             try:
                 self.assertTrue(call("/api/manage/bootstrap")["required"])

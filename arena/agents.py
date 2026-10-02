@@ -16,7 +16,7 @@ class VisibleOrder:
 
 def visible_book(market, agent_id, day, period) -> tuple[VisibleOrder, ...]:
     return tuple(VisibleOrder(o.id, o.side, o.price, o.remaining_mwh, o.agent_id == agent_id)
-                 for o in market.orders.values() if o.status == "open" and o.market_type == "continuous"
+                 for o in market.orders_for(day, period) if o.status == "open" and o.market_type == "continuous"
                  and o.delivery_day == day and o.period == period)
 
 

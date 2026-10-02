@@ -7,7 +7,7 @@ from datetime import date, timedelta
 from hashlib import sha256
 from hmac import compare_digest
 from itertools import count
-from math import isfinite, sin, pi
+from math import floor, isfinite, sin, pi
 from random import Random
 import json
 import zlib
@@ -138,7 +138,8 @@ class TrainingRoom:
     def decision_observation(self, seat_id: str, day: date | None = None,
                              period: int | None = None) -> dict:
         """Server-side information available before an action, without future outcomes."""
-        book = [self._order(order) for order in self.market.orders.values()
+        book = [self._order(order) for order in (self.market.orders_for(day, period)
+                if day is not None and period is not None else self.market.orders.values())
                 if order.status == "open" and order.market_type == "continuous"
                 and (day is None or order.delivery_day == day)
                 and (period is None or order.period == period)]
@@ -305,10 +306,14 @@ class TrainingRoom:
     def _validate_position(self, seat_id: str, side: str, day: date,
                            period: int, quantity_mwh: float) -> None:
         seat = self.seats[seat_id]
+        if type(period) is not int or not 0 <= period < self.rules.periods_per_day:
+            raise MarketError("invalid delivery period")
         if seat.kind == "retail_customer":
             raise MarketError("retail customer trades through its retailer")
+        if side not in {"buy", "sell"} or (seat.side != "both" and side != seat.side):
+            raise MarketError("trade direction is not permitted for this seat")
         position = self._position(seat_id, day, period)
-        open_quantity = sum(order.remaining_mwh for order in self.market.orders.values()
+        open_quantity = sum(order.remaining_mwh for order in self.market.orders_for(day, period)
                             if order.agent_id == seat_id and order.status == "open"
                             and order.delivery_day == day and order.period == period
                             and order.side == side)
@@ -844,27 +849,27 @@ class TrainingRoom:
                                    for period in range(self.rules.periods_per_day)] if target else []),
                 "forecast_mwh": ([self._forecast(seat_id, target, period)
                                   for period in range(self.rules.periods_per_day)] if target else []),
-                "available_buy_mwh": ([round(max(0.0,
+                "available_buy_mwh": ([floor(max(0.0,
                     self._forecast(seat_id, target, period) *
                     self.rules.max_user_contract_to_forecast_ratio -
                     self._position(seat_id, target, period) -
-                    sum(order.remaining_mwh for order in self.market.orders.values()
+                    sum(order.remaining_mwh for order in self.market.orders_for(target, period)
                         if order.agent_id == seat_id and order.status == "open"
                         and order.delivery_day == target and order.period == period
-                        and order.side == "buy")), 3)
+                        and order.side == "buy")) * 1000 + 1e-9) / 1000
                     if seat.side in {"buy", "both"} else 0.0
                     for period in range(self.rules.periods_per_day)] if target else []),
-                "available_sell_mwh": ([round(max(0.0,
+                "available_sell_mwh": ([floor(max(0.0,
                     self._position(seat_id, target, period) -
                     (-self._forecast(seat_id, target, period) *
                      self.rules.max_user_contract_to_forecast_ratio
                      if seat.side == "sell" else
                      self._baseline(seat_id, target, period) -
                      self._forecast(seat_id, target, period) * .25) -
-                    sum(order.remaining_mwh for order in self.market.orders.values()
+                    sum(order.remaining_mwh for order in self.market.orders_for(target, period)
                         if order.agent_id == seat_id and order.status == "open"
                         and order.delivery_day == target and order.period == period
-                        and order.side == "sell")), 3)
+                        and order.side == "sell")) * 1000 + 1e-9) / 1000
                     if seat.side in {"sell", "both"} else 0.0
                     for period in range(self.rules.periods_per_day)] if target else []),
                 "production": model.summary(target) if model and target else None,

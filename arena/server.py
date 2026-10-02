@@ -10,7 +10,8 @@ import json
 from math import isfinite
 from pathlib import Path
 from secrets import token_hex, token_urlsafe
-from threading import RLock
+from threading import RLock, Thread
+from queue import Full, Queue
 from tempfile import TemporaryFile
 from urllib.parse import parse_qs, urlparse
 from uuid import uuid4
@@ -39,7 +40,83 @@ MATCHES: dict[str, GameSession] = {}
 ROOM_DATA = ROOT / "data" / "rooms"
 ROOMS: dict[str, TrainingRoom] = {}
 ROOM_LOCK = RLock()
+MANAGEMENT_LOCK = RLock()
+RESTORE_LOCK = RLock()
+RESTORE_QUEUE = Queue(maxsize=32)
+RESTORE_THREAD: Thread | None = None
+RESTORATIONS: dict[tuple[str, str], dict] = {}
 MANAGEMENT = Management(ROOT / "data" / "management.json")
+
+
+class RoomRestoring(Exception):
+    def __init__(self, status: dict):
+        self.status = status
+
+
+class RoomRestoreFailed(Exception):
+    pass
+
+
+class RoomRestoreBusy(Exception):
+    pass
+
+
+def request_room_restore(room_id: str) -> dict:
+    """Publish only a fully replayed room; requests never wait on replay."""
+    directory, management, rooms = ROOM_DATA, MANAGEMENT, ROOMS
+    key = (str(directory.resolve()), room_id)
+    with RESTORE_LOCK:
+        prior = RESTORATIONS.get(key)
+        if prior and prior["rooms"] is rooms and prior["status"]["stage"] != "ready":
+            if prior["status"]["stage"] == "failed":
+                raise RoomRestoreFailed()
+            return dict(prior["status"])
+        entry = {"rooms": rooms, "status": {"room_id": room_id, "stage": "queued",
+                 "commands_completed": 0, "commands_total": None}}
+        RESTORATIONS[key] = entry
+
+    def progress(completed, total):
+        with RESTORE_LOCK:
+            entry["status"].update(stage="replaying", commands_completed=completed,
+                                   commands_total=total)
+
+    def restore():
+        try:
+            with RESTORE_LOCK:
+                entry["status"]["stage"] = "preparing"
+            room = load_room(room_id, directory=directory, management=management,
+                             progress=progress)
+            with ROOM_LOCK, RESTORE_LOCK:
+                rooms[room_id] = room
+                entry["status"]["stage"] = "ready"
+                if RESTORATIONS.get(key) is entry:
+                    del RESTORATIONS[key]
+        except Exception as error:
+            with RESTORE_LOCK:
+                entry["status"]["stage"] = "failed"
+            # Keep diagnostics on the server; do not expose file paths or tokens.
+            print(f"Room restore failed ({room_id}): {type(error).__name__}", flush=True)
+
+    global RESTORE_THREAD
+    with RESTORE_LOCK:
+        try:
+            RESTORE_QUEUE.put_nowait(restore)
+        except Full:
+            if RESTORATIONS.get(key) is entry:
+                del RESTORATIONS[key]
+            raise RoomRestoreBusy()
+        if RESTORE_THREAD is None:
+            def worker():
+                while True:
+                    operation = RESTORE_QUEUE.get()
+                    try:
+                        operation()
+                    finally:
+                        RESTORE_QUEUE.task_done()
+            RESTORE_THREAD = Thread(target=worker, daemon=True, name="room-restore")
+            RESTORE_THREAD.start()
+    with RESTORE_LOCK:
+        return dict(entry["status"])
 
 
 def strict_int(value: object) -> int:
@@ -256,8 +333,9 @@ def load_match(match_id: str) -> GameSession:
     return match
 
 
-def save_room(room_id: str, room: TrainingRoom) -> None:
-    ROOM_DATA.mkdir(parents=True, exist_ok=True)
+def save_room(room_id: str, room: TrainingRoom, *, directory: Path | None = None) -> None:
+    directory = ROOM_DATA if directory is None else directory
+    directory.mkdir(parents=True, exist_ok=True)
     payload = {"schema_version": 2, "engine_version": ENGINE_VERSION,
                "engine_fingerprint": ENGINE_FINGERPRINT, "rules": asdict(room.rules),
                "spot_rules": room.spot_rules,
@@ -272,18 +350,21 @@ def save_room(room_id: str, room: TrainingRoom) -> None:
                "generation_snapshot": room.generation_snapshot,
                "roster_snapshot": roster_snapshot(room.roster),
                "commands": room.commands, "pending_decisions": room.pending_decisions}
-    target = ROOM_DATA / f"{room_id}.json"
-    pending = ROOM_DATA / f"{room_id}.tmp"
+    target = directory / f"{room_id}.json"
+    pending = directory / f"{room_id}.tmp"
     pending.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
     pending.replace(target)
-    DecisionStore(ROOM_DATA / "decisions.sqlite3").append(room.pending_decisions)
+    DecisionStore(directory / "decisions.sqlite3").append(room.pending_decisions)
     room.pending_decisions.clear()
 
 
-def load_room(room_id: str) -> TrainingRoom:
+def load_room(room_id: str, *, directory: Path | None = None,
+              management: Management | None = None, progress=None) -> TrainingRoom:
+    directory = ROOM_DATA if directory is None else directory
+    management = MANAGEMENT if management is None else management
     if len(room_id) != 12 or not room_id.isalnum():
         raise ValueError("invalid room id")
-    path = ROOM_DATA / f"{room_id}.json"
+    path = directory / f"{room_id}.json"
     if not path.exists():
         raise ValueError("room not found")
     payload = json.loads(path.read_text(encoding="utf-8"))
@@ -293,7 +374,7 @@ def load_room(room_id: str) -> TrainingRoom:
                             payload["host_digest"], payload["invite_digest"],
                             payload.get("scenario_controls"),
                             spot_rules_snapshot=payload.get("spot_rules", {}))
-        save_room(room_id, room)
+        save_room(room_id, room, directory=directory)
         return room
     require_compatible(payload)
     if payload.get("schema_version") != 2:
@@ -309,9 +390,12 @@ def load_room(room_id: str) -> TrainingRoom:
                         payload.get("month_preset_snapshot"),
                         payload.get("spot_rules", {}))
     # Unmarked legacy rooms fail closed when account management is configured.
-    room.managed = payload.get("managed", bool(MANAGEMENT.read()["accounts"]))
+    room.managed = payload.get("managed", bool(management.read()["accounts"]))
     room.additional_host_digests = set(payload.get("additional_host_digests", []))
-    for command in payload["commands"]:
+    commands = payload["commands"]
+    if progress:
+        progress(0, len(commands))
+    for index, command in enumerate(commands, 1):
         kind = command["type"]
         if kind == "join":
             room.assign_seat(command["seat_id"], command["name"],
@@ -351,7 +435,9 @@ def load_room(room_id: str) -> TrainingRoom:
             room.curtail(command["seat_id"], command["duration_points"], command["fraction"])
         else:
             raise ValueError("unknown saved room command")
-    DecisionStore(ROOM_DATA / "decisions.sqlite3").append(payload.get("pending_decisions", []))
+        if progress:
+            progress(index, len(commands))
+    DecisionStore(directory / "decisions.sqlite3").append(payload.get("pending_decisions", []))
     room.room_id = room_id
     room.record_decisions = True
     return room
@@ -360,11 +446,13 @@ def load_room(room_id: str) -> TrainingRoom:
 class ArenaHandler(BaseHTTPRequestHandler):
     home_page = "index.html"
 
-    def _json(self, status: int, payload: dict) -> None:
+    def _json(self, status: int, payload: dict, *, retry_after: int | None = None) -> None:
         data = json.dumps(payload, ensure_ascii=False, allow_nan=False).encode("utf-8")
         self.send_response(status)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Cache-Control", "no-store")
+        if retry_after is not None:
+            self.send_header("Retry-After", str(retry_after))
         self.send_header("Content-Length", str(len(data)))
         self.end_headers()
         self.wfile.write(data)
@@ -392,12 +480,35 @@ class ArenaHandler(BaseHTTPRequestHandler):
             MATCHES[parts[2]] = match
             return match
 
-    def _room(self, parts: list[str]) -> TrainingRoom:
+    def _room(self, parts: list[str], body: dict | None = None) -> TrainingRoom:
         if len(parts) < 3 or parts[0:2] != ["api", "rooms"]:
             raise ValueError("invalid room path")
         room_id = parts[2]
         if room_id not in ROOMS:
-            ROOMS[room_id] = load_room(room_id)
+            if len(room_id) != 12 or not room_id.isalnum():
+                raise ValueError("invalid room id")
+            path = ROOM_DATA / f"{room_id}.json"
+            if not path.exists():
+                raise ValueError("room not found")
+            # Management callers already authenticate before requesting a room.
+            # Direct room callers must authenticate against persisted metadata
+            # before they may start or inspect an expensive restoration.
+            if self._parts()[:2] == ["api", "rooms"]:
+                saved = json.loads(path.read_text(encoding="utf-8"))
+                managed = saved.get("managed", bool(MANAGEMENT.read()["accounts"]))
+                if managed:
+                    self._check_managed_room(room_id, self._access_token())
+                elif len(parts) == 4 and parts[3] in {"join", "lobby"}:
+                    invite = (body or {}).get("invite_code")
+                    if not isinstance(invite, str) or not invite or not compare_digest(token_hash(invite), saved["invite_digest"]):
+                        raise PermissionError("invalid room invite")
+                else:
+                    digest = token_hash(self._access_token())
+                    allowed = [saved["host_digest"], *saved.get("additional_host_digests", [])]
+                    allowed += [c["token_digest"] for c in saved.get("commands", []) if c["type"] == "join"]
+                    if not any(compare_digest(digest, value) for value in allowed):
+                        raise PermissionError("invalid room access token")
+            raise RoomRestoring(request_room_restore(room_id))
         room = ROOMS[room_id]
         room.room_id = room_id
         room.record_decisions = True
@@ -430,7 +541,7 @@ class ArenaHandler(BaseHTTPRequestHandler):
             if parts == ["api", "manage", "bootstrap"]:
                 self._json(200, {"required": not bool(MANAGEMENT.read()["accounts"])})
             elif parts == ["api", "manage", "overview"]:
-                with ROOM_LOCK:
+                with ROOM_LOCK, MANAGEMENT_LOCK:
                     data = MANAGEMENT.read()
                     account = MANAGEMENT.authenticate(data, self._access_token())
                     room_id = data["room_id"]
@@ -440,6 +551,8 @@ class ArenaHandler(BaseHTTPRequestHandler):
                         room_info = {"id": room_id, "start_day": room.start_day.isoformat(),
                                      "trading_day": room.trading_day.isoformat(), "started": room.started,
                                      "finished": room.finished, "current_point": room.current_point,
+                                     "month_end": room.month_end.isoformat(),
+                                     "earliest_delivery": room.earliest_delivery.isoformat() if room.earliest_delivery else None,
                                      "participants": sum(seat.is_human for seat in room.seats.values()),
                                      "subjects": len(room.seats), "rules_version": room.rules.version}
                     payload = {"account": MANAGEMENT.public_account(account), "room": room_info,
@@ -480,7 +593,7 @@ class ArenaHandler(BaseHTTPRequestHandler):
                     self._json(200, payload)
             elif parts in (["api", "manage", "rooms"], ["api", "manage", "decision-report"],
                            ["api", "manage", "decision-export"], ["api", "manage", "decision-archive"]):
-                with ROOM_LOCK:
+                with ROOM_LOCK, MANAGEMENT_LOCK:
                     data = MANAGEMENT.read()
                     MANAGEMENT.authenticate(data, self._access_token(), admin=True)
                     if parts[-1] == "rooms":
@@ -572,6 +685,15 @@ class ArenaHandler(BaseHTTPRequestHandler):
                         self._json(404, {"error": "not found"})
             else:
                 self._static(parts)
+        except RoomRestoreBusy:
+            self._json(503, {"code": "room_restore_busy",
+                            "error": "当前恢复队列繁忙，请稍后重新检查。未执行交易操作。"}, retry_after=2)
+        except RoomRestoring as exc:
+            self._json(202, {"code": "room_restoring", "restoring": exc.status,
+                            "error": "正在恢复培训房间，请稍候。"}, retry_after=2)
+        except RoomRestoreFailed:
+            self._json(503, {"code": "room_restore_failed",
+                            "error": "培训房间恢复失败，请联系组织者检查服务记录。"})
         except PermissionError as exc:
             self._json(403, {"error": str(exc)})
         except (ValueError, MarketError, KeyError, TypeError) as exc:
@@ -602,7 +724,7 @@ class ArenaHandler(BaseHTTPRequestHandler):
                                  "invite_code": invite_code, **room.snapshot(host_token)})
             elif len(parts) >= 3 and parts[0:2] == ["api", "rooms"]:
                 with ROOM_LOCK:
-                    room = self._room(parts)
+                    room = self._room(parts, body)
                     room_id = parts[2]
                     if len(parts) != 4:
                         self._json(404, {"error": "not found"})
@@ -792,33 +914,31 @@ class ArenaHandler(BaseHTTPRequestHandler):
                     self._json(200, match.snapshot())
                 else:
                     self._json(404, {"error": "not found"})
+        except RoomRestoreBusy:
+            self._json(503, {"code": "room_restore_busy",
+                            "error": "当前恢复队列繁忙，本次操作未执行。请稍后重新检查。"}, retry_after=2)
+        except RoomRestoring as exc:
+            self._json(503, {"code": "room_restoring", "restoring": exc.status,
+                            "error": "培训房间正在恢复，本次操作未执行。请等待恢复完成后再操作。"}, retry_after=2)
+        except RoomRestoreFailed:
+            self._json(503, {"code": "room_restore_failed",
+                            "error": "培训房间恢复失败，本次操作未执行。请联系组织者检查服务记录。"})
         except PermissionError as exc:
             self._json(403, {"error": str(exc)})
         except (ValueError, MarketError, KeyError, TypeError, OverflowError) as exc:
             self._json(400, {"error": str(exc)})
 
     def _manage_post(self, action: str, body: dict) -> None:
-        with ROOM_LOCK:
+        # Account entry must stay available while a room computes its next day.
+        # All read/modify/write account transactions use their own short lock.
+        if action in {"bootstrap", "login", "logout"}:
+            with MANAGEMENT_LOCK:
+                self._account_post(action, body)
+            return
+        with ROOM_LOCK, MANAGEMENT_LOCK:
             data = MANAGEMENT.read()
-            if action == "bootstrap":
-                if data["accounts"]:
-                    raise PermissionError("管理员已创建")
-                account = MANAGEMENT.create_account(data, body.get("username"), body.get("password"),
-                                                    body.get("name", "超级管理员"), "super_admin")
-                token, _ = MANAGEMENT.login(data, account["username"], body["password"])
-                self._json(201, {"token": token, "account": MANAGEMENT.public_account(account)})
-                return
-            if action == "login":
-                token, account = MANAGEMENT.login(data, body.get("username"), body.get("password"))
-                self._json(200, {"token": token, "account": MANAGEMENT.public_account(account)})
-                return
             token = self._access_token()
             account = MANAGEMENT.authenticate(data, token)
-            if action == "logout":
-                data["sessions"].pop(sha256(token.encode()).hexdigest(), None)
-                MANAGEMENT.save(data)
-                self._json(200, {"ok": True})
-                return
             if action in {"administrator", "account-password", "account-status"}:
                 if account["role"] != "super_admin":
                     raise PermissionError("仅超级管理员可管理管理员账号")
@@ -996,6 +1116,28 @@ class ArenaHandler(BaseHTTPRequestHandler):
                                  "room_session": {"id": room_id, "token": seat_token, "host": False}})
                 return
             self._json(404, {"error": "not found"})
+
+    def _account_post(self, action: str, body: dict) -> None:
+        data = MANAGEMENT.read()
+        if action == "bootstrap":
+            if data["accounts"]:
+                raise PermissionError("管理员已创建")
+            account = MANAGEMENT.create_account(data, body.get("username"), body.get("password"),
+                                                body.get("name", "超级管理员"), "super_admin")
+            token, _ = MANAGEMENT.login(data, account["username"], body["password"])
+            self._json(201, {"token": token, "account": MANAGEMENT.public_account(account)})
+            return
+        if action == "login":
+            token, account = MANAGEMENT.login(data, body.get("username"), body.get("password"))
+            self._json(200, {"token": token, "account": MANAGEMENT.public_account(account)})
+            return
+        token = self._access_token()
+        account = MANAGEMENT.authenticate(data, token)
+        if action == "logout":
+            data["sessions"].pop(sha256(token.encode()).hexdigest(), None)
+            MANAGEMENT.save(data)
+            self._json(200, {"ok": True})
+            return
 
     def _static(self, parts: list[str]) -> None:
         files = {
