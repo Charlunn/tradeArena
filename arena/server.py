@@ -538,6 +538,9 @@ class ArenaHandler(BaseHTTPRequestHandler):
         try:
             parts = self._parts()
             query = parse_qs(urlparse(self.path).query)
+            if parts[:2] == ["api", "world"]:
+                self._world_request("GET", parts, query, None)
+                return
             if parts == ["api", "manage", "bootstrap"]:
                 self._json(200, {"required": not bool(MANAGEMENT.read()["accounts"])})
             elif parts == ["api", "manage", "overview"]:
@@ -702,6 +705,9 @@ class ArenaHandler(BaseHTTPRequestHandler):
     def do_POST(self) -> None:
         try:
             parts = self._parts()
+            if parts[:2] == ["api", "world"]:
+                self._world_request("POST", parts, {}, self._body())
+                return
             body = self._body()
             if len(parts) == 3 and parts[:2] == ["api", "manage"]:
                 self._manage_post(parts[2], body)
@@ -1139,12 +1145,37 @@ class ArenaHandler(BaseHTTPRequestHandler):
             self._json(200, {"ok": True})
             return
 
+    def _world_request(self, method: str, parts: list[str], query: dict, body: dict | None) -> None:
+        # Authentication stays separate from physical calculations. World rooms
+        # have their own store and do not change standard room membership.
+        with MANAGEMENT_LOCK:
+            data = MANAGEMENT.read()
+            account = MANAGEMENT.public_account(
+                MANAGEMENT.authenticate(data, self._access_token()))
+        try:
+            from worldpilot.web import handle_request
+            status, payload = handle_request(method, parts, query, body, account,
+                                             MANAGEMENT.path.parent / "world")
+        except ModuleNotFoundError:
+            self._json(503, {"error": "虚拟青海需要现有可选物理求解依赖，请联系组织者配置。",
+                             "code": "world_unavailable"})
+            return
+        except (RuntimeError, OSError) as exc:
+            print(f"world request failed: {type(exc).__name__}", flush=True)
+            self._json(503, {"error": "本次物理计算或保存未完成，请刷新核对状态。请勿重复提交。",
+                             "code": "world_unavailable"})
+            return
+        self._json(status, payload)
+
     def _static(self, parts: list[str]) -> None:
         files = {
             (): (self.home_page, "text/html; charset=utf-8"),
             ("room",): ("room.html", "text/html; charset=utf-8"),
             ("manage",): ("manage.html", "text/html; charset=utf-8"),
             ("login",): ("login.html", "text/html; charset=utf-8"),
+            ("world",): ("world.html", "text/html; charset=utf-8"),
+            ("static", "world.css"): ("world.css", "text/css; charset=utf-8"),
+            ("static", "world.js"): ("world.js", "text/javascript; charset=utf-8"),
             ("static", "login.css"): ("login.css", "text/css; charset=utf-8"),
             ("static", "login.js"): ("login.js", "text/javascript; charset=utf-8"),
             ("static", "login-resource-bg.png"): ("login-resource-bg.png", "image/png"),

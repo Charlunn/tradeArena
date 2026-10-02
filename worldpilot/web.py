@@ -1,0 +1,349 @@
+"""Authenticated HTTP adapter for isolated synthetic-world pilot rooms."""
+from copy import deepcopy
+from dataclasses import asdict
+from datetime import date
+import json
+import math
+from pathlib import Path
+from secrets import token_hex
+from threading import RLock
+
+from arena.core import MarketError
+from .world_training import WorldTrainingSession
+from .world import ASSET_NODES
+
+ACTORS = ("factory", "thermal", "hydro", "solar", "wind", "battery", "residents", "external")
+SCENARIOS = {"normal", "cloudy", "outage", "congested", "tight"}
+_stores, _stores_lock = {}, RLock()
+
+
+class ApiError(Exception):
+    def __init__(self, status, message): self.status, self.message = status, message
+
+
+class Store:
+    def __init__(self, directory):
+        self.directory, self.lock, self.rooms = Path(directory), RLock(), {}
+        self.directory.mkdir(parents=True, exist_ok=True)
+        raw_rooms = []
+        self.unavailable = {}
+        for path in self.directory.glob("*.json"):
+            try:
+                raw = json.loads(path.read_text(encoding="utf-8"))
+                if raw["room"]["id"] != path.stem:
+                    raise ValueError("room identity differs from its archive")
+                order = raw["room"]["created_order"]
+                if type(order) is not int or order < 1:
+                    raise ValueError("invalid room creation order")
+                raw_rooms.append((order, raw))
+            except (OSError, ValueError, KeyError, TypeError) as exc:
+                self.unavailable[path.stem] = type(exc).__name__
+        self.next_order = max((key for key, _ in raw_rooms), default=0) + 1
+        for _, raw in sorted(raw_rooms, key=lambda pair: pair[0]):
+            try:
+                self.rooms[raw["room"]["id"]] = {"room": raw["room"], "session": WorldTrainingSession.replay(raw["record"]),
+                                                    "claims": raw["claims"], "plans": raw["plans"],
+                                                    "counterfactual": raw.get("counterfactual")}
+            except (OSError, ValueError, KeyError, TypeError, RuntimeError) as exc:
+                # Preserve the archive and reject this room. Never migrate or
+                # silently recompute it, and do not block unrelated rooms.
+                self.unavailable[raw["room"]["id"]] = type(exc).__name__
+
+    def save(self, rid, entry):
+        raw = {"room": entry["room"], "claims": entry["claims"], "plans": entry["plans"],
+               "counterfactual": entry.get("counterfactual"), "record": entry["session"].export()}
+        path = self.directory / f"{rid}.json"; tmp = path.with_suffix(".tmp")
+        tmp.write_text(json.dumps(raw, ensure_ascii=False, allow_nan=False), encoding="utf-8")
+        tmp.replace(path)
+
+
+def _store(directory):
+    key = str(Path(directory).resolve())
+    with _stores_lock:
+        if key not in _stores: _stores[key] = Store(directory)
+        return _stores[key]
+
+
+def _fields(body, allowed):
+    if not isinstance(body, dict) or set(body) - allowed: raise ApiError(400, "invalid or unknown fields")
+
+
+def _admin(account):
+    if account.get("role") not in {"admin", "super_admin"}: raise ApiError(403, "administrator access required")
+
+
+def _public_account(account):
+    return {k: account.get(k) for k in ("username", "name", "role", "mode", "seat_id", "room_id", "enabled")}
+
+
+def _actor(account, entry):
+    return entry["claims"].get(account.get("username"))
+
+
+def _forecast(s, actor, hour):
+    points = s.initial_forecast["points"][hour * 4:hour * 4 + 4]
+    if actor == "factory": return 70.
+    if actor == "battery": return 10.
+    if actor == "hydro": return 30.
+    if actor == "thermal": return 100.
+    if actor == "solar": return sum(p["solar_mw"] for p in points) / 4
+    if actor == "wind": return sum(p["wind_mw"] for p in points) / 4
+    return 0.
+
+
+def _snapshot(entry, account):
+    room, s = entry["room"], entry["session"]
+    actor, admin = _actor(account, entry), account.get("role") in {"admin", "super_admin"}
+    if account.get("role") == "member" and actor is None and room["started"]:
+        raise ApiError(403, "not a participant in this room")
+    claimed = {v: k for k, v in entry["claims"].items()}
+    public = s.world.observe()
+    if actor != "factory": public.pop("private_factory", None)
+    if room["scenario"] in {"outage", "tight"} and room["steps"] >= 41:
+        notices = public.setdefault("public_notices", [])
+        event = {"id": "teacher-thermal-outage", "kind": "thermal_outage", "effective_step": 40,
+                 "published_step": 41, "expected_return_step": 64, "source": "teacher_scenario"}
+        if not any(n.get("id") == event["id"] for n in notices): notices.append(event)
+    book = []
+    for o in s.market.orders.values():
+        if o.status == "open":
+            book.append({"id": o.id, "actor": o.agent_id, "actor_name": _actor_name(o.agent_id, room),
+                         "source": "participant" if o.agent_id in claimed else "script", "side": o.side, "hour": o.period,
+                         "price_yuan_per_mwh": o.price * 1000, "quantity_mwh": o.quantity_mwh,
+                         "remaining_mwh": o.remaining_mwh, "status": o.status})
+    orders = [{"id": o.id, "actor": o.agent_id, "side": o.side, "hour": o.period,
+               "price_yuan_per_mwh": o.price * 1000, "quantity_mwh": o.quantity_mwh,
+               "remaining_mwh": o.remaining_mwh, "status": o.status}
+              for o in s.market.orders.values() if actor is not None and o.agent_id == actor]
+    trades = [{"id": t.id, "hour": t.period, "side": "buy" if t.buyer_id == actor else "sell",
+               "quantity_mwh": t.quantity_mwh, "price_yuan_per_mwh": t.price * 1000,
+               "counterparty": _actor_name(t.seller_id if t.buyer_id == actor else t.buyer_id, room),
+               "delivery_day": t.delivery_day.isoformat()}
+              for t in s.market.trades if actor is not None and actor in (t.buyer_id, t.seller_id)]
+    ledger = []
+    for i, x in enumerate(s.ledger):
+        a = x["accounts"].get(actor) if actor else None
+        if a: ledger.append({"step": s.world.rows[i]["step"], "meter_mwh": a["meter_mwh"], "contract_mwh": a["contract_mwh"],
+                             "contract_cash_yuan": a["contract_cash_yuan"], "spot_cash_yuan": a["spot_cash_yuan"],
+                             "cash_yuan": a["cash_yuan"], "price_yuan_per_mwh": s.world.rows[i]["prices_yuan_per_mwh"][ASSET_NODES[actor]]})
+    hourly = []
+    if actor:
+        for h in range(24):
+            net = sum(t.quantity_mwh * (1 if t.buyer_id == actor else -1) for t in s.market.trades
+                      if t.period == h and actor in (t.buyer_id, t.seller_id))
+            reserved = sum(o.remaining_mwh for o in s.market.orders.values()
+                           if o.agent_id == actor and o.period == h and o.status == "open")
+            q = net
+            hourly.append({"hour": h, "forecast_mwh": _forecast(s, actor, h), "contract_mwh": q,
+                           "available_mwh": math.floor(max(0., _forecast(s, actor, h) * 1.5 - abs(net) - reserved) * 1000) / 1000})
+    totals = {"cash_yuan": sum(x["cash_yuan"] for x in ledger), "contract_mwh": sum(x["contract_mwh"] for x in ledger),
+              "meter_mwh": sum(x["meter_mwh"] for x in ledger),
+              "contract_cash_yuan": sum(x["contract_cash_yuan"] for x in ledger),
+              "spot_cash_yuan": sum(x["spot_cash_yuan"] for x in ledger)}
+    own = {"actor": actor, "name": _actor_name(actor, room) if actor else None, "side": _side(actor),
+           "plan": entry["plans"].get(actor, {}), "actions_used": s.market.actions_used(actor) if actor else 0,
+           "actions_remaining": max(0, s.rules.max_monthly_actions - s.market.actions_used(actor)) if actor else 0,
+           "orders": orders, "trades": trades, "hourly": hourly, "ledger": ledger, "totals": totals}
+    if actor == "factory": own["production"] = {"produced": s.world.state.produced, "remaining": s.world.state.production_remaining}
+    if actor == "battery":
+        own["resources"] = {"stored_mwh": s.world.state.battery_mwh,
+                            "capacity_mwh": s.world.battery_limit_mwh,
+                            "efficiency": s.world.battery_efficiency}
+    if actor == "hydro":
+        own["resources"] = {"reservoir_m3": s.world.state.reservoir_m3,
+                            "capacity_m3": s.world.reservoir_limit_m3}
+    history = [{k: r[k] for k in ("step", "available_mw", "generation_mw", "prices_yuan_per_mwh", "flows_mw", "unserved_mw")} for r in s.world.rows]
+    claimable = [a for a in ACTORS if a not in {"residents", "external"} and not (a == "thermal" and room["scripted_opponent"])]
+    actors = [{"id": a, "name": _actor_name(a, room),
+               "side": _side(a), "node": ASSET_NODES[a],
+               "claimable": a in claimable, "claimed": a in claimed, "scripted": a == "thermal" and room["scripted_opponent"],
+               "description": _actor_description(a)} for a in ACTORS]
+    out = {"account": _public_account(account),
+           "room": {**room, "completed": room["steps"] == 96}, "actors": actors, "public_world": public,
+           "forecast": s.initial_forecast, "book": book, "own": own, "history": history,
+           "disclaimer": "Synthetic teaching CfD; not V6 settlement. Cost dispatch is not strategic bidding."}
+    if room["steps"] == 96:
+        own_result = {"cash_yuan": totals["cash_yuan"], "meter_mwh": totals["meter_mwh"]}
+        if actor == "factory":
+            produced = s.world.state.produced
+            remaining = s.world.state.production_remaining
+            penalty = remaining * 800
+            own_result.update(produced=produced, remaining=remaining, undelivered_penalty_yuan=penalty,
+                              contribution_yuan=produced * 650 - totals["cash_yuan"] - penalty)
+        out["result"] = {"own": own_result,
+                         "public_balance_yuan": s.report()["cash_balance_yuan"],
+                         "counterfactual": (entry.get("counterfactual") or {}).get(actor) if actor else None}
+    return out
+
+
+def _side(actor):
+    if actor in {"factory", "residents"}: return "buy"
+    if actor in {"solar", "wind", "hydro", "thermal", "external"}: return "sell"
+    return "both" if actor == "battery" else None
+
+
+def _actor_name(actor, room):
+    if actor == "thermal" and room["scripted_opponent"]: return "脚本火电"
+    return {"factory": "工厂", "thermal": "火电", "hydro": "水电", "solar": "光伏", "wind": "风电",
+            "battery": "储能", "residents": "居民负荷", "external": "外部电源"}.get(actor, "合成资产")
+
+
+def _actor_description(actor):
+    return {"factory": "1680单位单日任务，1 MWh/单位；基准70 MW，可计划0–84 MW。欠交罚损800元/单位。",
+            "thermal": "东部合成火电，最大100 MW，可能故障；固定成本调度，不是战略现货报价。",
+            "hydro": "中部合成水电，最大30 MW；发电消耗水库库存，入流与固定水头影响可供电量。",
+            "solar": "西部100 MW合成光伏，发电随日照和云量变化，夜间无光伏发电。",
+            "wind": "西部35 MW合成风电，实际可用功率随风力系数变化。",
+            "battery": "中部40 MWh储能，初始20 MWh，充放功率±10 MW；双向效率各90%。",
+            "residents": "中部合成居民背景负荷，不开放认领，计量与工厂分开。",
+            "external": "东部有限外部供电，最大50 MW，不开放认领。"}[actor]
+
+
+def handle_request(method, parts, query, body, account, directory):
+    """Dispatch one authenticated request and return (HTTP status, JSON payload)."""
+    try:
+        if not isinstance(account, dict): raise ApiError(401, "authentication required")
+        store = _store(directory)
+        with store.lock:
+            if method == "GET" and parts == ["api", "world"]:
+                rid = (query or {}).get("room_id")
+                if isinstance(rid, list): rid = rid[0] if rid else None
+                if rid:
+                    e = store.rooms.get(rid)
+                    if not e:
+                        if rid in store.unavailable: raise ApiError(503, "该房间记录无法在当前代码下恢复；原记录已保留，请使用原版本查看。")
+                        raise ApiError(404, "room not found")
+                    return 200, _snapshot(e, account)
+                rid = next(reversed(store.rooms), None)
+                if rid is None:
+                    return 200, {"account": _public_account(account), "room": None, "unavailable_rooms": sorted(store.unavailable) if account.get("role") in {"admin", "super_admin"} else []}
+                return 200, {**_snapshot(store.rooms[rid], account), "unavailable_rooms": sorted(store.unavailable) if account.get("role") in {"admin", "super_admin"} else []}
+            if method == "POST" and parts == ["api", "world", "rooms"]:
+                _admin(account); _fields(body, {"delivery_day", "seed", "scenario", "scripted_opponent"})
+                if any(e["room"]["steps"] < 96 for e in store.rooms.values()): raise ApiError(409, "finish the current world room first")
+                day_value = body.get("delivery_day", "2026-10-03")
+                if not isinstance(day_value, str): raise ApiError(400, "invalid delivery day")
+                day = date.fromisoformat(day_value); seed = body.get("seed", 42)
+                scenario, scripted = body.get("scenario", "normal"), body.get("scripted_opponent", True)
+                if type(seed) is not int or not 0 <= seed < 2**32 or not isinstance(scenario, str) or scenario not in SCENARIOS or type(scripted) is not bool: raise ApiError(400, "invalid room options")
+                rid = token_hex(6); created_order = store.next_order
+                e = {"room": {"id": rid, "created_order": created_order, "delivery_day": day.isoformat(), "seed": seed, "scenario": scenario,
+                    "revision": 0, "started": False, "closed": False, "steps": 0, "scripted_opponent": scripted},
+                    "session": WorldTrainingSession(seed, day), "claims": {}, "plans": {}, "counterfactual": None}
+                store.save(rid, e); store.rooms[rid] = e; store.next_order += 1
+                return 201, _snapshot(e, account)
+            if len(parts) not in (4, 5) or parts[:2] != ["api", "world"] or parts[2] != "rooms": raise ApiError(404, "not found")
+            rid, action = parts[3], parts[4] if len(parts) == 5 else None
+            e = store.rooms.get(rid)
+            if not e:
+                if rid in store.unavailable: raise ApiError(503, "该房间记录无法在当前代码下恢复；原记录已保留，请使用原版本查看。")
+                raise ApiError(404, "room not found")
+            if method == "GET" and action is None: return 200, _snapshot(e, account)
+            if method != "POST" or action not in {"claim", "start", "orders", "cancel", "plan", "advance"}: raise ApiError(404, "not found")
+            if e["room"]["steps"] == 96: raise ApiError(409, "room is complete")
+            allowed = {"claim": {"revision", "actor"}, "start": {"revision"},
+                       "orders": {"revision", "side", "hour", "quantity_mwh", "price_yuan_per_mwh"},
+                       "cancel": {"revision", "order_id"}, "plan": {"revision", "factory_mw", "battery_mw"},
+                       "advance": {"revision", "steps"}}
+            if action not in allowed: raise ApiError(404, "not found")
+            _fields(body, allowed[action])
+            if type(body.get("revision")) is not int or body["revision"] != e["room"]["revision"]: raise ApiError(409, "stale revision")
+            actor, admin = _actor(account, e), account.get("role") in {"admin", "super_admin"}
+            c = deepcopy(e); room, s = c["room"], c["session"]
+            if action == "claim":
+                if account.get("role") not in {"member", "admin", "super_admin"}: raise ApiError(403, "participant access required")
+                if room["started"] or account["username"] in c["claims"]: raise ApiError(409, "claim unavailable")
+                a = body.get("actor"); available = [x for x in ACTORS if x not in {"residents", "external"} and not (x == "thermal" and room["scripted_opponent"])]
+                if a not in available or a in c["claims"].values(): raise ApiError(409, "actor unavailable")
+                c["claims"][account["username"]] = a
+            elif action == "start":
+                _admin(account)
+                if room["started"]: raise ApiError(409, "already started")
+                if not c["claims"]: raise ApiError(409, "claim a participant before starting")
+                room["started"] = True
+                if room["scripted_opponent"]:
+                    for h in range(24): s.order("thermal", "sell", h, .284, 70.)
+            elif action == "orders":
+                if not room["started"] or s.closed: raise ApiError(409, "trading is closed")
+                if actor is None: raise ApiError(403, "participant required")
+                h, q, p, side = body.get("hour"), body.get("quantity_mwh"), body.get("price_yuan_per_mwh"), body.get("side")
+                if type(h) is not int or not 0 <= h < 24 or type(q) not in (int, float) or not math.isfinite(q) or q <= 0 or type(p) not in (int, float) or not math.isfinite(p): raise ApiError(400, "invalid order")
+                if not isinstance(side, str) or (actor in {"factory", "residents"} and side != "buy") or (actor in {"solar", "wind", "hydro", "thermal", "external"} and side != "sell") or side not in {"buy", "sell"}: raise ApiError(403, "order side is not allowed for this actor")
+                net = sum(t.quantity_mwh * (1 if t.buyer_id == actor else -1) for t in s.market.trades
+                          if t.period == h and actor in (t.buyer_id, t.seller_id))
+                reserved = sum(o.remaining_mwh for o in s.market.orders.values()
+                               if o.agent_id == actor and o.period == h and o.status == "open")
+                if abs(net) + reserved + q > _forecast(s, actor, h) * 1.5 + 1e-9:
+                    raise ApiError(400, "quantity exceeds remaining actor forecast bound")
+                s.order(actor, side, h, p / 1000., q)
+            elif action == "cancel":
+                if s.closed: raise ApiError(409, "contract window is closed")
+                if actor is None: raise ApiError(403, "participant required")
+                s.cancel(actor, body.get("order_id"))
+            elif action == "plan":
+                if not room["started"] or actor not in {"factory", "battery"}: raise ApiError(403, "factory or battery participant required")
+                keys = {"factory": {"factory_mw"}, "battery": {"battery_mw"}}[actor]
+                if set(body) - {"revision"} - keys: raise ApiError(400, "plan may only set own control")
+                plan = c["plans"].setdefault(actor, {})
+                for k in keys & set(body):
+                    v = body[k]; lo, hi = (0, 84) if k == "factory_mw" else (-10, 10)
+                    if type(v) not in (int, float) or not math.isfinite(v) or not lo <= v <= hi: raise ApiError(400, "invalid plan")
+                    plan[k] = v
+            elif action == "advance":
+                _admin(account)
+                n = body.get("steps")
+                remaining = 96 - room["steps"]
+                if not room["started"] or type(n) is not int or n not in {1, 4, 96} or (n != 96 and n > remaining): raise ApiError(400, "invalid advance size")
+                n = remaining if n == 96 else n
+                for _ in range(n):
+                    i = s.world.state.step; h = i // 4
+                    controls = {"factory_mw": c["plans"].get("factory", {}).get("factory_mw", 70.), "battery_mw": c["plans"].get("battery", {}).get("battery_mw", 0.)}
+                    if room["scenario"] == "cloudy" and 10 <= h < 16: controls["solar_multiplier"] = .25
+                    if room["scenario"] == "outage" and 10 <= h < 16: controls["thermal_available"] = False
+                    if room["scenario"] == "congested": controls["line_capacity_multiplier"] = .3
+                    if room["scenario"] == "tight":
+                        controls["line_capacity_multiplier"] = .3
+                        if 10 <= h < 16: controls["thermal_available"] = False
+                    s.advance(**controls); room["steps"] += 1
+                room["closed"] = s.closed
+                if room["steps"] == 96:
+                    c["counterfactual"] = {a: _counterfactual(c, a) for a in set(c["claims"].values())}
+            room["revision"] += 1
+            store.save(rid, c)
+            store.rooms[rid] = c
+            return 200, _snapshot(c, account)
+    except ApiError as err: return err.status, {"error": err.message}
+    except (ValueError, MarketError) as err: return 400, {"error": str(err)}
+    except (RuntimeError, OSError) as err: return 503, {"error": type(err).__name__}
+    except Exception as err: return 500, {"error": type(err).__name__}
+
+
+def _counterfactual(entry, actor):
+    """Replay the same accepted contracts and physical plans without teacher shocks."""
+    original = entry["session"].export()
+    cf = WorldTrainingSession(original["seed"], date.fromisoformat(original["delivery_day"]))
+    try:
+        for command in original["commands"]:
+            if command["type"] == "order":
+                cf.order(command["actor"], command["side"], command["hour"], command["price"], command["quantity"])
+            elif command["type"] == "cancel":
+                cf.cancel(command["actor"], command["order_id"])
+            elif command["type"] == "advance":
+                controls = dict(command["controls"])
+                controls.pop("solar_multiplier", None); controls.pop("thermal_available", None)
+                controls.pop("line_capacity_multiplier", None)
+                cf.advance(**controls)
+        report = cf.report()
+        normal_cash = round(report["account_payments_yuan"].get(actor, 0.), 6)
+        actual_cash = round(entry["session"].report()["account_payments_yuan"].get(actor, 0.), 6)
+        result = {"scenario": "normal", "available": True,
+                  "normal_cash_yuan": normal_cash,
+                  "actual_cash_yuan": actual_cash,
+                  "difference_cash_yuan": round(actual_cash - normal_cash, 6),
+                  "interpretation": "Same accepted actions under normal exogenous conditions; difference is a replay comparison, not a guaranteed price increase."}
+        if actor == "factory":
+            result.update(normal_produced=report["state"]["produced"],
+                          actual_produced=entry["session"].world.state.produced)
+        return result
+    except Exception:
+        return {"scenario": "normal", "available": False, "reason": "counterfactual replay failed"}

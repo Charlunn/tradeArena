@@ -1,7 +1,7 @@
 """Runnable first world/market loop using the existing Market matching engine.
 
 Run python -m worldpilot --output world-run.json
-This is an opt-in offline pilot; existing web rooms are deliberately unchanged.
+The CLI and opt-in world web mode share this engine; standard rooms are unchanged.
 """
 
 import argparse
@@ -77,6 +77,11 @@ class WorldTrainingSession:
         candidate = World(self.world.seed, self.world.start_day, self.world.state)
         row = candidate.advance(**controls)
         ledger = settle_interval(row, self.market.trades, self.delivery_day)
+        if not self.closed:
+            # Delivery closes the contract window. Expiry is part of this
+            # recorded advance, so replay reproduces it without charging an
+            # extra opportunity or pretending an unfilled quote is a contract.
+            self.market.expire_open_orders()
         self.world.state = candidate.state
         self.world.rows.append(row)
         self.world.events.extend(candidate.events)
@@ -108,7 +113,7 @@ class WorldTrainingSession:
                 "limits": ["Synthetic parameters; not real Qinghai topology or V6 settlement",
                            "No strategic spot bids, startup/ramp costs, voltage, losses or N-1 security",
                            "Forecast is uncalibrated; faults occur only on interval boundaries",
-                           "CLI pilot only; no web room wiring or multi-role tournament ranking"]}
+                           "Single delivery day; no multi-role tournament ranking"]}
 
     def export(self):
         commands = json.loads(json.dumps(self.commands))

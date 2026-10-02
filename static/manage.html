@@ -2,7 +2,7 @@
 <title>管理 · 融合交易模拟训练</title><link rel="stylesheet" href="/static/manage.css"><link rel="stylesheet" href="/static/manage-bulk.css"><link rel="stylesheet" href="/static/common-shell.css"><link rel="stylesheet" href="/static/source-fidelity.css"><script src="/static/manage.js" defer></script></head>
 <body><header class="topbar"><div class="brand"><strong>融合交易模拟训练系统</strong><span class="badge">模拟训练</span></div><div class="header-right"><span id="who"></span><button id="logout" type="button">退出登录</button></div></header>
 <aside class="sidebar"><p>交易菜单</p><a id="nav-room" href="/room">融合交易</a><div class="sidebar-foot">仿真 · 非真实交易平台</div></aside>
-<div class="tabs"><span>管理</span></div><div class="crumb">当前位置：管理 / 比赛与成员</div>
+<div class="tabs"><span>管理</span><a id="world-entry" href="/world">虚拟青海单日训练</a></div><div class="crumb">当前位置：管理 / 比赛与成员</div>
 <main class="main"><div class="page-heading"><div><h1>管理</h1><p>创建培训房间、开赛并管理成员的交易主体。</p></div><span id="role-label"></span></div>
 <div id="message" role="status" aria-live="polite"></div>
 <section id="restore-panel" class="panel" hidden role="status" aria-live="polite"><h2 id="restore-title">正在恢复培训房间</h2><p id="restore-help">正在恢复已保存的比赛状态，整月数据可能需要数分钟。完成后将自动显示；恢复期间无法交易，您也可以退出登录。</p><p id="restore-progress-text">准备恢复…</p><progress id="restore-progress" max="1"></progress><p><button id="restore-check" type="button" class="outline">重新检查状态</button></p></section>
