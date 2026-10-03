@@ -70,7 +70,7 @@
     $('world-empty').hidden = !!room;
     $('world-content').hidden = !room;
     $('world-create-form').hidden = !!room && !room.completed;
-    $('world-clock').hidden = !room;
+    $('world-clock').hidden = !teacher || !room;
     if (!room) { if (teacher) $('world-teacher').open = true; if (data.unavailable_rooms?.length) message('部分房间无法恢复，原记录已保留：'+data.unavailable_rooms.join('、'),'error'); return; }
     const phase = room.completed ? '已结束' : room.closed ? '物理交割中' : room.started ? '合约交易中' : '等待开赛';
     if (teacher && room.completed) $('world-teacher').open = true;
@@ -78,11 +78,15 @@
     const clockLine=clock?`<br><strong>${phaseText(clock.phase)} · ${clock.mode==='manual'?'手动单步，无自动计时':`${clock.running?'仿真运行中':'已暂停'} · 阶段剩余 ${secondsText(clock.phase==='trading'?clock.phase_remaining_seconds:clock.remaining_seconds)}`}</strong>　交易步 ${clock.trade_step??0}/20　仿真时间 ${safe(clock.simulated_trading_time||'—')}${clock.error?`　错误：${safe(clock.error)}`:''}`:'';
     $('world-status').innerHTML = `<strong>${safe(phase)}</strong>　房间 ${safe(room.id)}　交割日 ${safe(room.delivery_day)}　进度 ${room.steps}/96　${safe(names[room.scenario] || room.scenario)}${clockLine}<br>${own ? `我的主体：${safe(own.name)}。` : '先选择一个可用主体；组织者也可选择工厂独立体验。'} ${room.scripted_opponent ? '火电对手为明确脚本；报价已公开。' : '脚本对手关闭，由参与者自行报价。'}`;
     const timed=clock?.mode==='timed', running=!!clock?.running, trading=clock?.phase==='trading', delivery=clock?.phase==='delivery';
+    $('world-start').hidden = room.started;
     $('world-start').disabled = busy || room.started || !data.actors?.some(a => a.claimed);
     $('world-tick').disabled = busy || !room.started || room.completed || !!clock&&!delivery || timed&&running;
     $('world-finish').disabled = busy || !room.started || room.completed || !!clock&&!delivery || timed&&running;
     $('world-pause').hidden=!clock||!timed||!running||room.completed;
     $('world-resume').hidden=!clock||!timed||running||!room.started||room.completed;
+    $('world-resume').className='primary';
+    $('world-resume').textContent=delivery?(room.steps===0?'开始物理交割':'继续物理交割'):'继续交易阶段';
+    $('world-clock-help').textContent=!room.started?'成员选好主体后开赛；定时模式从开赛开始计时。':trading?'交易期间可暂停时钟，暂停冻结全场进度但仍允许申报；恢复后继续原剩余时间。交易结束自动暂停。':delivery?`交易已结束，时钟${running?'正在运行':'已暂停'}。${room.steps===0?'核对交易后开始物理交割；未成交报价将在首个交割点到期。':'可暂停核对已交割点，再继续原剩余时间。'} 生产与电池计划只调整下一时点。`:'当天交割已完成，可核对结算或创建下一房间。';
     $('world-step').hidden=!clock||room.completed||delivery;
     $('world-step').disabled=busy||!room.started||timed&&running;
     $('world-end-trading').hidden=!clock||!trading||room.completed;

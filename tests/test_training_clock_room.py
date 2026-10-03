@@ -1,4 +1,5 @@
 import json
+import sqlite3
 from datetime import date
 from http.server import ThreadingHTTPServer
 from pathlib import Path
@@ -11,6 +12,7 @@ from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
 from arena.config import load_rules_for_date
+from arena.decision_data import DecisionStore, new_record
 from arena.management import Management
 from arena.room import TrainingRoom, token_hash
 from arena.training_clock import TrainingClock
@@ -180,6 +182,52 @@ class TrainingClockRoomTests(unittest.TestCase):
         self.assertFalse(room.clock.due())
         with self.assertRaisesRegex(ValueError, "stopped after an error"):
             arena_server._advance_clock_once(room, "clockroom003")
+
+    def test_decision_index_failure_keeps_committed_clock_and_retries_from_archive(self):
+        room = make_room(clock={"mode": "timed", "trading_seconds": 60,
+                                "delivery_seconds_per_step": 2})
+        room.start()
+        room_id = "clockroom006"
+        room.room_id = room_id
+        room.record_decisions = True
+        record = new_record(room_id, None, "organizer", "clock_review",
+                            {"trading_day": room.trading_day.isoformat(), "point": 40,
+                             "market_event_index": len(room.market.events)},
+                            {"action": "test"}, {"accepted": True})
+
+        with TemporaryDirectory() as folder:
+            directory = Path(folder)
+            old_data = arena_server.ROOM_DATA
+            arena_server.ROOM_DATA = directory
+            try:
+                arena_server.save_room(room_id, room)
+                room.pending_decisions.append(record)
+                room.clock._anchor = monotonic() - 10
+                with patch.object(DecisionStore, "append",
+                                  side_effect=OSError("sqlite unavailable")):
+                    self.assertTrue(arena_server._drain_room_clock(room_id, room))
+
+                self.assertEqual(room.current_point, 41)
+                self.assertEqual(room.clock.trade_step, 1)
+                self.assertIsNone(room.clock.error)
+                self.assertIn(record, room.pending_decisions)
+                with patch.object(DecisionStore, "append",
+                                  side_effect=sqlite3.OperationalError("database locked")):
+                    arena_server.save_room(room_id, room)
+                self.assertIn(record, room.pending_decisions)
+                archive = json.loads((directory / f"{room_id}.json").read_text())
+                self.assertEqual(archive["clock_cursor"]["current_point"], 41)
+                self.assertIn(record["id"], {row["id"] for row in archive["pending_decisions"]})
+
+                restored = arena_server.load_room(
+                    room_id, directory=directory,
+                    management=Management(directory / "management.json"))
+                self.assertEqual(restored.current_point, 41)
+                self.assertEqual(restored.clock.trade_step, 1)
+                indexed = DecisionStore(directory / "decisions.sqlite3").decisions(room_id)
+                self.assertIn(record["id"], {row["id"] for row in indexed})
+            finally:
+                arena_server.ROOM_DATA = old_data
 
     def test_tick_failure_discards_partial_ai_tick(self):
         room = make_room()

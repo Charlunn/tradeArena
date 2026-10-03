@@ -359,8 +359,18 @@ def save_room(room_id: str, room: TrainingRoom, *, directory: Path | None = None
     pending = directory / f"{room_id}.tmp"
     pending.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
     pending.replace(target)
-    DecisionStore(directory / "decisions.sqlite3").append(room.pending_decisions)
-    room.pending_decisions.clear()
+    if room.pending_decisions:
+        try:
+            DecisionStore(directory / "decisions.sqlite3").append(room.pending_decisions)
+        except Exception as error:
+            # The room JSON is the economic source of truth and is already
+            # committed. Keep the evidence in that archive and in memory so a
+            # later save or room restore can retry the idempotent SQLite insert.
+            print(f"Decision index append deferred for room {room_id}: "
+                  f"{type(error).__name__}; pending evidence remains in the room archive.",
+                  flush=True)
+            return
+        room.pending_decisions.clear()
 
 
 def load_room(room_id: str, *, directory: Path | None = None,
