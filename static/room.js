@@ -130,15 +130,15 @@ function render(room) {
   $('room-id-label').textContent = state.session.id;
   $('room-day').textContent = room.trading_day;
   $('room-status').textContent = room.finished ? '本月比赛已结算' : room.started ? '比赛进行中 · 页面每3秒同步一次' : state.session.host ? '待开赛 · 请先在管理后台分配成员主体，再开赛。' : '待开赛 · 等待组织者启动比赛。';
-  let clockNode=$('participant-clock-status');
+  const clockNode=$('room-clock-status');
   if(room.clock){
-    if(!clockNode){clockNode=document.createElement('p');clockNode.id='participant-clock-status';clockNode.setAttribute('role','status');clockNode.setAttribute('aria-live','polite');clockNode.style.cssText='margin:8px 0 0;padding:8px 10px;border-left:3px solid #1688de;background:#f5f9fd;color:#435466;font-size:12px;line-height:1.6;overflow-wrap:anywhere';$('room-status').after(clockNode);}
-    const c=room.clock,phase=({trading:'交易阶段',delivery:'交割阶段',review:'日结算',preparation:'开赛准备'})[c.phase]||c.phase||'待开赛';
+    const c=room.clock,phase=({waiting:'待开赛',preparation:'开赛准备',trading:'交易阶段',delivery:'交割阶段',review:'复盘与结算'})[c.phase]||'状态待核';
     const rawSeconds=c.phase==='trading'?c.phase_remaining_seconds:c.remaining_seconds;
     const remain=rawSeconds==null?'—':`${Math.floor(Math.max(0,Math.ceil(Number(rawSeconds)))/60)}分${String(Math.max(0,Math.ceil(Number(rawSeconds)))%60).padStart(2,'0')}秒`;
-    clockNode.textContent=`${phase} · ${c.running?'仿真运行中':'已暂停'} · 第 ${c.trade_step??0}/20 步 · 服务剩余 ${remain} · 仿真时间 ${c.simulated_trading_time||'—'}${c.error?` · 错误：${c.error}`:''}`;
+    const timing=c.mode==='manual'?'手动单步，无自动计时':`${c.running?'仿真运行中':'已暂停'} · 阶段剩余 ${remain}`;
+    clockNode.textContent=`${phase} · ${timing} · 第 ${c.trade_step??0}/20 步 · 仿真时间 ${c.simulated_trading_time||'—'}${c.error?` · 错误：${c.error}`:''}`;
     clockNode.hidden=false;
-  }else if(clockNode)clockNode.hidden=true;
+  }else clockNode.hidden=true;
   $('room-my-trades').hidden = !room.own;
   $('room-bulk').hidden = !room.own;
   $('room-bulk').disabled = !isTradeOpen(room);

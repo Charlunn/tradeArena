@@ -75,7 +75,7 @@
     const phase = room.completed ? '已结束' : room.closed ? '物理交割中' : room.started ? '合约交易中' : '等待开赛';
     if (teacher && room.completed) $('world-teacher').open = true;
     const clock=room.clock;
-    const clockLine=clock?`<br><strong>${clock.mode==='manual'?'手动时钟':'定时时钟'} · ${phaseText(clock.phase)} · ${clock.running?'仿真运行中':'已暂停'}</strong>　服务剩余 ${secondsText(clock.phase==='trading'?clock.phase_remaining_seconds:clock.remaining_seconds)}　交易步 ${clock.trade_step??0}/20　仿真时间 ${safe(clock.simulated_trading_time||'—')}${clock.error?`　错误：${safe(clock.error)}`:''}`:'';
+    const clockLine=clock?`<br><strong>${phaseText(clock.phase)} · ${clock.mode==='manual'?'手动单步，无自动计时':`${clock.running?'仿真运行中':'已暂停'} · 阶段剩余 ${secondsText(clock.phase==='trading'?clock.phase_remaining_seconds:clock.remaining_seconds)}`}</strong>　交易步 ${clock.trade_step??0}/20　仿真时间 ${safe(clock.simulated_trading_time||'—')}${clock.error?`　错误：${safe(clock.error)}`:''}`:'';
     $('world-status').innerHTML = `<strong>${safe(phase)}</strong>　房间 ${safe(room.id)}　交割日 ${safe(room.delivery_day)}　进度 ${room.steps}/96　${safe(names[room.scenario] || room.scenario)}${clockLine}<br>${own ? `我的主体：${safe(own.name)}。` : '先选择一个可用主体；组织者也可选择工厂独立体验。'} ${room.scripted_opponent ? '火电对手为明确脚本；报价已公开。' : '脚本对手关闭，由参与者自行报价。'}`;
     const timed=clock?.mode==='timed', running=!!clock?.running, trading=clock?.phase==='trading', delivery=clock?.phase==='delivery';
     $('world-start').disabled = busy || room.started || !data.actors?.some(a => a.claimed);
@@ -156,8 +156,8 @@
     const residual = Number(info.planned_meter_mwh) - Number(info.contract_mwh) - signed;
     $('world-risk-preview').textContent = `若本单全量以申报价成交、参考价为 ${fmt(reference,2)}：本小时合同现金差额 ${fmt(effect,2)} 元（${effect < 0 ? '付款减少／收款增加' : effect > 0 ? '付款增加／收款减少' : '无差额'}）；成交后计划未覆盖量 ${fmt(residual)} MWh。这是自行假设的试算；实际可能部分成交、中点价成交或未成交，物理计量另行结算。`;
   }
-  $('world-clock-mode').onchange=()=>{const manual=$('world-clock-mode').value==='manual';$('world-clock-trading-field').hidden=manual;$('world-clock-delivery-field').hidden=manual;};$('world-clock-mode').onchange();
-  $('world-create-form').onsubmit = e => { e.preventDefault(); if (!$('world-create-form').reportValidity()) return; roomId = null; act('create',{delivery_day:$('world-date').value,seed:Number($('world-seed').value),scenario:$('world-scenario').value,scripted_opponent:$('world-scripted').checked,clock:{mode:$('world-clock-mode').value,trading_seconds:Number($('world-clock-trading-seconds').value),delivery_seconds_per_step:Number($('world-clock-delivery-seconds').value)}}); };
+  $('world-clock-mode').onchange=()=>{const manual=$('world-clock-mode').value==='manual';$('world-clock-trading-field').hidden=manual;$('world-clock-delivery-field').hidden=manual;$('world-clock-trading-seconds').disabled=manual;$('world-clock-delivery-seconds').disabled=manual;};$('world-clock-mode').onchange();
+  $('world-create-form').onsubmit = e => { e.preventDefault(); if (!$('world-create-form').reportValidity()) return; roomId = null; const clock={mode:$('world-clock-mode').value,...($('world-clock-mode').value==='timed'?{trading_seconds:Number($('world-clock-trading-seconds').value),delivery_seconds_per_step:Number($('world-clock-delivery-seconds').value)}:{})};act('create',{delivery_day:$('world-date').value,seed:Number($('world-seed').value),scenario:$('world-scenario').value,scripted_opponent:$('world-scripted').checked,clock}); };
   $('world-actor').onchange = actorPreview;
   $('world-claim-form').onsubmit = e => { e.preventDefault(); act('claim',{actor:$('world-actor').value}); };
   $('world-start').onclick = () => act('start');

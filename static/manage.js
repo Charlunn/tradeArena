@@ -23,7 +23,8 @@
     if(!clock)return;
     const running=!!clock.running, timed=clock.mode==='timed', phase=phaseText(clock.phase);
     const remaining=(clock.phase==='trading'?clock.phase_remaining_seconds:clock.remaining_seconds)==null?'—':secondsText(clock.phase==='trading'?clock.phase_remaining_seconds:clock.remaining_seconds);
-    $('manage-clock-status').textContent=`${clock.mode==='manual'?'手动时钟':'定时时钟'} · ${phase} · ${running?'运行中':'已暂停'} · 当前步 ${clock.trade_step??0}/20 · 阶段剩余 ${remaining} · 仿真时间 ${clock.simulated_trading_time||'—'}${clock.error?` · 错误：${clock.error}`:''}`;
+    const timing=timed?`${running?'运行中':'已暂停'} · 阶段剩余 ${remaining}`:'手动单步，无自动计时';
+    $('manage-clock-status').textContent=`${phase} · ${timing} · 当前步 ${clock.trade_step??0}/20 · 仿真时间 ${clock.simulated_trading_time||'—'}${clock.error?` · 错误：${clock.error}`:''}`;
     $('clock-pause').hidden=!timed||!running;
     $('clock-resume').hidden=!timed||running||room.finished;
     const canStep=['trading','delivery'].includes(clock.phase)&&!(timed&&running)&&!room.finished;
@@ -157,8 +158,8 @@
   $('restore-check').onclick=load;
   window.addEventListener('pagehide',()=>clearTimeout(restoreTimer));
   $('logout').onclick=async()=>{try{await api('/api/manage/logout',{});}catch{}sessionStorage.removeItem('arena-management-token');sessionStorage.removeItem('arena-training-session');localStorage.removeItem('elec-trade-arena-room-v1');location.replace('/login');};
-  $('clock-mode').onchange=()=>{const manual=$('clock-mode').value==='manual';$('clock-trading-field').hidden=manual;$('clock-delivery-field').hidden=manual;};$('clock-mode').onchange();
-  $('create-room').onsubmit=async e=>{e.preventDefault();try{const clock={mode:$('clock-mode').value,trading_seconds:Number($('clock-trading-seconds').value),delivery_seconds_per_step:Number($('clock-delivery-seconds').value)};const result=await api('/api/manage/room',{start_day:$('start-day').value,seed:Number($('seed').value),clock});message('培训房间已创建，请分配主体后开赛。');await load();}catch(error){message(error.message);}};
+  $('clock-mode').onchange=()=>{const manual=$('clock-mode').value==='manual';$('clock-trading-field').hidden=manual;$('clock-delivery-field').hidden=manual;$('clock-trading-seconds').disabled=manual;$('clock-delivery-seconds').disabled=manual;};$('clock-mode').onchange();
+  $('create-room').onsubmit=async e=>{e.preventDefault();try{const clock={mode:$('clock-mode').value,...($('clock-mode').value==='timed'?{trading_seconds:Number($('clock-trading-seconds').value),delivery_seconds_per_step:Number($('clock-delivery-seconds').value)}:{})};const result=await api('/api/manage/room',{start_day:$('start-day').value,seed:Number($('seed').value),clock});message('培训房间已创建，请分配主体后开赛。');await load();}catch(error){message(error.message);}};
   $('start-room').onclick=()=>runTrainingAction(()=>api('/api/manage/start',{}),'正在开赛…','比赛已开始，成员可进入交易房间。');
   async function roomAction(action,body){
     const session=overview?.room_session;if(!session)throw new Error('请先创建培训房间');
