@@ -83,9 +83,36 @@ class WorldClockTests(unittest.TestCase):
         self.assertFalse(self.entry()["clock"].running)
         self.assertEqual(self.entry()["clock"].error, "RuntimeError")
 
+    def test_failed_deadline_save_blocks_new_order(self):
+        entry = self.entry()
+        entry["clock"].sync("trading", 19)
+        entry["clock"]._anchor -= 100
+        from worldpilot.web import Store
+        with patch.object(Store, "save", side_effect=OSError("disk full")):
+            tick_clocks(self.directory)
+        status, _ = self.action("orders", {"side": "buy", "hour": 0,
+                                "quantity_mwh": 1, "price_yuan_per_mwh": 284}, self.member)
+        self.assertEqual(status, 503)
+        self.assertEqual(self.entry()["session"].market.actions_used("factory"), 0)
+
     def test_mismatched_cursor_is_rejected(self):
         path = self.directory / (self.rid + ".json")
         raw = json.loads(path.read_text()); raw["clock_cursor"]["steps"] = 90
+        path.write_text(json.dumps(raw)); _stores.clear()
+        self.assertEqual(self.call("GET", self.path)[0], 503)
+
+    def test_changed_preparation_cursor_is_rejected(self):
+        path = self.directory / (self.rid + ".json")
+        raw = json.loads(path.read_text()); raw["clock"]["trade_step"] = 19
+        path.write_text(json.dumps(raw)); _stores.clear()
+        self.assertEqual(self.call("GET", self.path)[0], 503)
+
+    def test_claimed_completion_must_match_replayed_physics(self):
+        path = self.directory / (self.rid + ".json")
+        raw = json.loads(path.read_text())
+        raw["room"].update(steps=96, closed=True)
+        raw["clock"].update(phase="review", trade_step=20, running=False, remaining_seconds=None)
+        raw["clock_cursor"].update(steps=96, closed=True, trade_step=20, physical_step=96)
         path.write_text(json.dumps(raw)); _stores.clear()
         self.assertEqual(self.call("GET", self.path)[0], 503)
 

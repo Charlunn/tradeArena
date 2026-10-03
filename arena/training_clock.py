@@ -58,6 +58,10 @@ class TrainingClock:
     def sync(self, phase, trade_step):
         if not isinstance(phase, str) or phase not in self.PHASES or type(trade_step) is not int or not 0 <= trade_step <= 20:
             raise ValueError("invalid clock cursor")
+        if ((phase == "waiting" and trade_step != 0) or
+                (phase == "trading" and trade_step >= 20) or
+                (phase in {"delivery", "review"} and trade_step != 20)):
+            raise ValueError("clock phase and trading cursor differ")
         changed = self.phase != phase
         self.phase, self.trade_step = phase, trade_step
         if changed:
@@ -73,6 +77,11 @@ class TrainingClock:
     def reset_interval(self, now=None):
         self.remaining_seconds = self.step_seconds
         self._anchor = (monotonic() if now is None else now) if self.running else None
+
+    def published(self):
+        """Start the next information window after calculation and saving."""
+        if self.running:
+            self._anchor = monotonic()
 
     def due(self, now=None):
         now = monotonic() if now is None else now

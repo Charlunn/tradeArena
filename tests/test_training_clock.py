@@ -59,6 +59,10 @@ class TrainingClockTests(unittest.TestCase):
         raw = clock.export(); raw["remaining_seconds"] = 100000
         with self.assertRaises(ValueError):
             TrainingClock.restore(raw)
+        for phase, step in (("waiting", 1), ("trading", 20), ("delivery", 0), ("review", 19)):
+            raw = clock.export(); raw.update(phase=phase, trade_step=step)
+            with self.subTest(phase=phase), self.assertRaises(ValueError):
+                TrainingClock.restore(raw)
 
 
 if __name__ == "__main__":

@@ -50,6 +50,13 @@ class Store:
                     del self.rooms[raw["room"]["id"]]
                     raise ValueError("clock and economic cursor differ")
                 clock, room = entry["clock"], entry["room"]
+                session = entry["session"]
+                if (room["steps"] != session.world.state.step or
+                        room["steps"] != len(session.ledger) or
+                        (room["steps"] > 0 and not session.closed) or
+                        (not room["started"] and session.commands)):
+                    del self.rooms[raw["room"]["id"]]
+                    raise ValueError("room progress differs from replayed physical state")
                 valid = ((not room["started"] and clock.phase == "waiting" and room["steps"] == 0) or
                          (room["started"] and clock.phase == "trading" and room["steps"] == 0 and not room["closed"]) or
                          (room["started"] and clock.phase == "delivery" and room["steps"] < 96 and room["closed"]) or
@@ -85,7 +92,8 @@ def _fields(body, allowed):
 def _cursor(entry):
     room = entry["room"]
     return {"steps": room["steps"], "started": room["started"], "closed": room["closed"],
-            "commands": len(entry["session"].commands)}
+            "commands": len(entry["session"].commands), "trade_step": entry["clock"].trade_step,
+            "physical_step": entry["session"].world.state.step}
 
 
 def _end_trading(entry):
@@ -143,6 +151,7 @@ def _drain_clock(store, rid):
         _clock_step(candidate)
         candidate["room"]["revision"] += 1
         store.save(rid, candidate)
+        candidate["clock"].published()
         store.rooms[rid] = candidate
     except Exception as exc:
         # Candidate economics never become visible after a failed save/step.
@@ -348,6 +357,8 @@ def handle_request(method, parts, query, body, account, directory):
                 raise ApiError(404, "room not found")
             if method == "GET" and action is None: return 200, _snapshot(e, account)
             if method != "POST" or action not in {"claim", "start", "orders", "cancel", "plan", "advance", "clock-pause", "clock-resume", "clock-step", "clock-end-trading"}: raise ApiError(404, "not found")
+            if e["clock"].error and action != "clock-pause":
+                raise ApiError(503, "clock stopped after a processing error; inspect the saved room")
             if e["room"]["steps"] == 96: raise ApiError(409, "room is complete")
             allowed = {"claim": {"revision", "actor"}, "start": {"revision"},
                        "orders": {"revision", "side", "hour", "quantity_mwh", "price_yuan_per_mwh"},
@@ -401,6 +412,8 @@ def handle_request(method, parts, query, body, account, directory):
                     plan[k] = v
             elif action == "advance":
                 _admin(account)
+                if c["clock"].error:
+                    raise ApiError(409, "clock stopped after a processing error; inspect the saved room")
                 n = body.get("steps")
                 remaining = 96 - room["steps"]
                 if not room["started"] or type(n) is not int or n not in {1, 4, 96} or (n != 96 and n > remaining): raise ApiError(400, "invalid advance size")
@@ -417,10 +430,14 @@ def handle_request(method, parts, query, body, account, directory):
                 elif action == "clock-resume": clock.resume()
                 else:
                     if clock.running: raise ApiError(409, "pause the clock before manual advance")
+                    if clock.error: raise ApiError(409, "clock stopped after a processing error; inspect the saved room")
                     if action == "clock-end-trading": _end_trading(c)
                     else: _clock_step(c)
             room["revision"] += 1
             store.save(rid, c)
+            # Economic requests do not extend an already running deadline.
+            if action in {"start", "clock-resume", "clock-step"}:
+                c["clock"].published()
             store.rooms[rid] = c
             return 200, _snapshot(c, account)
     except ApiError as err: return err.status, {"error": err.message}

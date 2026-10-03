@@ -6,6 +6,7 @@ from tempfile import TemporaryDirectory
 from threading import Thread
 from time import monotonic
 import unittest
+from unittest.mock import patch
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
@@ -105,7 +106,13 @@ class TrainingClockRoomTests(unittest.TestCase):
         # room-level due gate, and a late scheduler consumes only one point.
         room.clock._anchor = monotonic() - 100
         self.assertTrue(room.clock.due())
-        arena_server._advance_clock_once(room)
+        old_data = arena_server.ROOM_DATA
+        with TemporaryDirectory() as folder:
+            arena_server.ROOM_DATA = Path(folder)
+            try:
+                arena_server._advance_clock_once(room, "clockroom002")
+            finally:
+                arena_server.ROOM_DATA = old_data
         self.assertEqual(room.current_point, 41)
         self.assertFalse(room.clock.due())
 
@@ -155,6 +162,57 @@ class TrainingClockRoomTests(unittest.TestCase):
                 server.server_close()
                 thread.join(timeout=2)
                 arena_server.ROOM_DATA, arena_server.ROOMS = old_data, old_rooms
+
+    def test_save_failure_discards_candidate_and_stops_automatic_retry(self):
+        room = make_room(clock={"mode": "timed", "trading_seconds": 60,
+                                "delivery_seconds_per_step": 2})
+        room.start()
+        before = (room.current_point, list(room.commands), list(room.market.events),
+                  dict(room.public_spot))
+        room.clock._anchor = monotonic() - 10
+        with patch.object(arena_server, "save_room", side_effect=OSError("disk full")):
+            with self.assertRaises(OSError):
+                arena_server._drain_room_clock("clockroom003", room)
+        self.assertEqual((room.current_point, room.commands, room.market.events,
+                          room.public_spot), before)
+        self.assertFalse(room.clock.running)
+        self.assertEqual(room.clock.error, "OSError")
+        self.assertFalse(room.clock.due())
+        with self.assertRaisesRegex(ValueError, "stopped after an error"):
+            arena_server._advance_clock_once(room, "clockroom003")
+
+    def test_tick_failure_discards_partial_ai_tick(self):
+        room = make_room()
+        room.start()
+        before = (room.current_point, list(room.commands), list(room.market.events),
+                  dict(room.public_spot))
+
+        def fail_ai(_self, _round_number):
+            raise RuntimeError("synthetic AI failure")
+
+        with patch.object(TrainingRoom, "_ai_orders", fail_ai):
+            with self.assertRaisesRegex(RuntimeError, "synthetic AI failure"):
+                arena_server._advance_clock_once(room, "clockroom004")
+        self.assertEqual((room.current_point, room.commands, room.market.events,
+                          room.public_spot), before)
+        self.assertFalse(room.clock.running)
+        self.assertEqual(room.clock.error, "RuntimeError")
+        with self.assertRaisesRegex(ValueError, "stopped after an error"):
+            arena_server._advance_clock_once(room, "clockroom004")
+
+    def test_start_save_failure_does_not_publish_a_running_room(self):
+        room = make_room(clock={"mode": "timed", "trading_seconds": 60,
+                                "delivery_seconds_per_step": 2})
+        before_commands = list(room.commands)
+        with patch.object(arena_server, "save_room", side_effect=OSError("disk full")):
+            with self.assertRaises(OSError):
+                arena_server._start_room_clock(room, "clockroom005", {"point": 0})
+        self.assertFalse(room.started)
+        self.assertEqual(room.clock.phase, "waiting")
+        self.assertFalse(room.clock.running)
+        self.assertEqual(room.clock.error, "OSError")
+        self.assertEqual(room.commands, before_commands)
+        self.assertFalse(room.clock.due())
 
 
 if __name__ == "__main__":

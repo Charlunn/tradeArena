@@ -157,7 +157,7 @@ class TrainingRoom:
 
     def clock_can_trade(self) -> bool:
         return (self.clock.phase == "trading" and self.clock.trade_step < 20 and
-                self.started and not self.finished)
+                self.started and not self.finished and not self.clock.error)
 
     def decision_observation(self, seat_id: str, day: date | None = None,
                              period: int | None = None) -> dict:

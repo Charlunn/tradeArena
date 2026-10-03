@@ -1,6 +1,7 @@
 """Local web server for Elec Trade Arena. No third-party dependencies."""
 
 import argparse
+from copy import deepcopy
 from dataclasses import asdict
 from datetime import date
 from hashlib import sha256
@@ -460,25 +461,88 @@ def load_room(room_id: str, *, directory: Path | None = None,
     return room
 
 
-def _advance_clock_once(room: TrainingRoom, room_id: str | None = None) -> None:
-    """Consume one due clock step through the existing economic tick path."""
-    if not room.started or room.finished or room.clock.phase not in {"trading", "delivery"}:
-        raise ValueError("room clock is not in an active phase")
+def _clock_candidate(room: TrainingRoom, room_id: str, operation, *,
+                     freeze_on_operation_error: bool = True) -> TrainingRoom:
+    """Persist a clock operation on a private copy before publishing its state."""
     try:
-        room.advance_tick()
-        room.clock.reset_interval()
+        candidate = deepcopy(room)
     except Exception as error:
         room.clock.pause()
         room.clock.error = type(error).__name__
-        if room_id is not None:
-            save_room(room_id, room)
         raise
+    try:
+        operation(candidate)
+    except Exception as error:
+        if freeze_on_operation_error:
+            room.clock.pause()
+            room.clock.error = type(error).__name__
+        raise
+    try:
+        save_room(room_id, candidate)
+    except Exception as error:
+        room.clock.pause()
+        room.clock.error = type(error).__name__
+        raise
+    if candidate.clock.running:
+        candidate.clock.published()
+    # Preserve object identity for request handlers and other readers while
+    # replacing every economic and clock field with the committed candidate.
+    room.__dict__.clear()
+    room.__dict__.update(candidate.__dict__)
+    return room
+
+
+def _advance_clock_once(room: TrainingRoom, room_id: str) -> TrainingRoom:
+    """Consume and atomically persist one tick through the existing tick path."""
+    if room.clock.error:
+        raise ValueError("clock stopped after an error; inspect the saved room")
+    if not room.started or room.finished or room.clock.phase not in {"trading", "delivery"}:
+        raise ValueError("room clock is not in an active phase")
+
+    def advance(candidate):
+        candidate.advance_tick()
+        candidate.clock.reset_interval()
+
+    return _clock_candidate(room, room_id, advance)
+
+
+def _end_clock_trading(room: TrainingRoom, room_id: str) -> TrainingRoom:
+    if room.clock.error:
+        raise ValueError("clock stopped after an error; inspect the saved room")
+    if room.clock.running or room.clock.phase != "trading":
+        raise ValueError("pause the clock while trading is active")
+
+    def advance_to_delivery(candidate):
+        if not candidate.started or candidate.finished:
+            raise ValueError("room is not trading")
+        while candidate.clock.phase == "trading" and candidate.clock.trade_step < 20:
+            candidate.advance_tick()
+            candidate.clock.reset_interval()
+
+    return _clock_candidate(room, room_id, advance_to_delivery)
+
+
+def _change_room_clock(room: TrainingRoom, room_id: str, action: str) -> TrainingRoom:
+    def change(candidate):
+        getattr(candidate.clock, action)()
+
+    return _clock_candidate(room, room_id, change, freeze_on_operation_error=False)
+
+
+def _start_room_clock(room: TrainingRoom, room_id: str, observation: dict) -> TrainingRoom:
+    def begin(candidate):
+        candidate.start()
+        candidate.trace(None, "organizer", "start", observation,
+                        {"action": "start"},
+                        {"accepted": True,
+                         "market_event_index_after": len(candidate.market.events)})
+
+    return _clock_candidate(room, room_id, begin, freeze_on_operation_error=False)
 
 
 def _drain_room_clock(room_id: str, room: TrainingRoom) -> bool:
     if room.clock.due():
         _advance_clock_once(room, room_id)
-        save_room(room_id, room)
         return True
     return False
 
@@ -490,14 +554,9 @@ def _clock_worker(data_dir: Path) -> None:
                 try:
                     if room.clock.due():
                         _advance_clock_once(room, room_id)
-                        save_room(room_id, room)
                 except Exception as error:
                     room.clock.pause()
-                    room.clock.error = type(error).__name__
-                    try:
-                        save_room(room_id, room)
-                    except Exception:
-                        pass
+                    room.clock.error = room.clock.error or type(error).__name__
         try:
             from worldpilot.web import tick_clocks
             tick_clocks(data_dir / "world")
@@ -841,37 +900,38 @@ class ArenaHandler(BaseHTTPRequestHandler):
                     if action in seat_actions and seat_id is None:
                         raise PermissionError("an assigned participant seat is required")
                     _drain_room_clock(room_id, room)
+                    if room.clock.error and action != "clock-pause":
+                        raise ValueError("clock stopped after an error; inspect the saved room")
                     if action in {"tick", "advance", "ai-round"} and room.clock.running:
                         raise ValueError("pause the timed clock before manual progression")
                     if action in seat_actions | {"auction-clear"} and not room.clock_can_trade():
                         raise ValueError("the trading window is closed")
                     if action == "ai-round" and not room.clock_can_trade():
                         raise ValueError("the trading window is closed")
+                    if action == "start" and not room.started:
+                        observation = {"trading_day": room.trading_day.isoformat(),
+                                       "point": room.current_point,
+                                       "market_event_index": len(room.market.events),
+                                       "rules_version": room.rules.version}
+                        _start_room_clock(room, room_id, observation)
+                        self._json(200, room.snapshot(token))
+                        return
                     if action == "clock-pause":
-                        room.clock.pause()
-                        save_room(room_id, room)
+                        _change_room_clock(room, room_id, "pause")
                         self._json(200, room.snapshot(token))
                         return
                     if action == "clock-resume":
-                        room.clock.resume()
-                        save_room(room_id, room)
+                        _change_room_clock(room, room_id, "resume")
                         self._json(200, room.snapshot(token))
                         return
                     if action == "clock-step":
                         if room.clock.running:
                             raise ValueError("pause the timed clock before stepping")
                         _advance_clock_once(room, room_id)
-                        save_room(room_id, room)
                         self._json(200, room.snapshot(token))
                         return
                     if action == "clock-end-trading":
-                        if room.clock.running:
-                            raise ValueError("pause the timed clock before ending trading")
-                        if room.clock.phase != "trading":
-                            raise ValueError("room is not in the trading phase")
-                        while room.clock.phase == "trading" and room.clock.trade_step < 20:
-                            _advance_clock_once(room, room_id)
-                        save_room(room_id, room)
+                        _end_clock_trading(room, room_id)
                         self._json(200, room.snapshot(token))
                         return
                     target_day = None
@@ -945,6 +1005,8 @@ class ArenaHandler(BaseHTTPRequestHandler):
                                 "market_event_index_after": len(room.market.events),
                                 "new_market_events": len(room.market.events) - prior_events})
                     save_room(room_id, room)
+                    if action == "start" and room.clock.running:
+                        room.clock.published()
                     if action.startswith("auction-"):
                         from .auction import snapshot as auction_snapshot
                         self._json(200, {**room.snapshot(token),
@@ -1044,6 +1106,13 @@ class ArenaHandler(BaseHTTPRequestHandler):
             self._json(403, {"error": str(exc)})
         except (ValueError, MarketError, KeyError, TypeError, OverflowError) as exc:
             self._json(400, {"error": str(exc)})
+        except OSError:
+            self._json(503, {"code": "clock_commit_failed",
+                            "error": "仿真推进未能保存，时钟已暂停，请检查状态后再继续。"})
+        except Exception as exc:
+            print(f"room request failed: {type(exc).__name__}", flush=True)
+            self._json(500, {"code": "clock_step_failed",
+                            "error": "仿真推进失败，时钟已暂停，请检查状态。"})
 
     def _manage_post(self, action: str, body: dict) -> None:
         # Account entry must stay available while a room computes its next day.
@@ -1146,10 +1215,10 @@ class ArenaHandler(BaseHTTPRequestHandler):
                 observation = {"trading_day": room.trading_day.isoformat(),
                                "point": room.current_point, "market_event_index": len(room.market.events),
                                "rules_version": room.rules.version}
-                room.start()
-                room.trace(None, "organizer", "start", observation, {"action": "start"},
-                           {"accepted": True, "market_event_index_after": len(room.market.events)})
-                save_room(room_id, room)
+                if not room.started:
+                    _start_room_clock(room, room_id, observation)
+                else:
+                    room.start()
                 self._json(200, {"started": True})
                 return
             if action == "permission":
