@@ -1,0 +1,161 @@
+import json
+from datetime import date
+from http.server import ThreadingHTTPServer
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from threading import Thread
+from time import monotonic
+import unittest
+from urllib.error import HTTPError
+from urllib.request import Request, urlopen
+
+from arena.config import load_rules_for_date
+from arena.management import Management
+from arena.room import TrainingRoom, token_hash
+from arena.training_clock import TrainingClock
+import arena.server as arena_server
+
+
+def make_room(*, clock=None, seed=13):
+    day = date(2026, 10, 28)
+    return TrainingRoom(load_rules_for_date(day), day, seed,
+                        token_hash("organizer-token"), token_hash("INVITE42"),
+                        clock_options=clock)
+
+
+class TrainingClockRoomTests(unittest.TestCase):
+    def test_clock_options_validate_bounds_and_default_to_manual(self):
+        self.assertEqual(TrainingClock.from_options().mode, "manual")
+        self.assertEqual(TrainingClock.from_options({"mode": "timed"}).trading_seconds, 300)
+        for options in ({"mode": "fast"}, {"mode": "timed", "trading_seconds": 59},
+                        {"mode": "timed", "trading_seconds": True},
+                        {"mode": "timed", "delivery_seconds_per_step": 3601},
+                        {"mode": "timed", "unknown": 1}):
+            with self.subTest(options=options), self.assertRaises(ValueError):
+                TrainingClock.from_options(options)
+
+    def test_full_day_ticks_match_advance_day_and_keep_post_cutoff_ai(self):
+        legacy, adapted = make_room(seed=77), make_room(seed=77)
+        legacy.start()
+        adapted.start()
+        legacy.advance_day()
+        for _ in range(20):
+            adapted.advance_tick()
+        self.assertEqual(adapted.current_point, 60)
+        self.assertEqual(adapted.clock.phase, "delivery")
+        self.assertEqual(adapted.clock.trade_step, 20)
+        ai_at_cutoff = adapted.ai_rounds_today
+        self.assertEqual(ai_at_cutoff, 3)
+        for _ in range(4):
+            adapted.advance_tick()
+        self.assertEqual(adapted.ai_rounds_today, ai_at_cutoff + 1)
+        for _ in range(32):
+            adapted.advance_tick()
+        self.assertEqual(adapted.trading_day, legacy.trading_day)
+        self.assertEqual(adapted.current_point, legacy.current_point)
+        self.assertEqual(adapted.clock.phase, "trading")
+        self.assertEqual(adapted.clock.trade_step, 0)
+        self.assertEqual(adapted.market.events, legacy.market.events)
+        self.assertEqual(adapted.public_spot, legacy.public_spot)
+        self.assertEqual(adapted.settlements, legacy.settlements)
+        self.assertEqual(adapted.ai_rounds_today, legacy.ai_rounds_today)
+        self.assertEqual(adapted.ai_rounds_today, legacy.ai_rounds_today)
+
+    def test_manual_point20_and_delivery_steps_map_to_existing_ticks(self):
+        room = make_room()
+        room.start()
+        self.assertEqual(room.clock.simulated_trading_time, "10:00")
+        for _ in range(20):
+            room.advance_tick()
+        self.assertEqual(room.current_point, 60)
+        self.assertEqual(room.clock.simulated_trading_time, "15:00")
+        self.assertFalse(room.clock_can_trade())
+        before = room.ai_rounds_today
+        for _ in range(4):
+            room.advance_tick()
+        self.assertEqual(room.current_point, 64)
+        self.assertEqual(room.ai_rounds_today, before + 1)
+
+    def test_restart_restores_clock_paused_and_checks_economic_cursor(self):
+        room = make_room(clock={"mode": "timed", "trading_seconds": 60,
+                                "delivery_seconds_per_step": 2})
+        room.start()
+        room.advance_tick()
+        with TemporaryDirectory() as folder:
+            data = Path(folder)
+            arena_server.save_room("clockroom001", room, directory=data)
+            restored = arena_server.load_room("clockroom001", directory=data,
+                                               management=Management(data / "management.json"))
+            self.assertEqual(restored.clock.phase, "trading")
+            self.assertEqual(restored.clock.trade_step, 1)
+            self.assertFalse(restored.clock.running)
+            payload_path = data / "clockroom001.json"
+            payload = json.loads(payload_path.read_text(encoding="utf-8"))
+            payload["clock_cursor"]["current_point"] += 1
+            payload_path.write_text(json.dumps(payload), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "cursor"):
+                arena_server.load_room("clockroom001", directory=data,
+                                       management=Management(data / "management.json"))
+
+    def test_due_consumes_one_step_and_http_closes_trades_at_15(self):
+        room = make_room(clock={"mode": "timed", "trading_seconds": 60,
+                                "delivery_seconds_per_step": 2})
+        room.start()
+        # The scheduler and a request racing at the same deadline both use this
+        # room-level due gate, and a late scheduler consumes only one point.
+        room.clock._anchor = monotonic() - 100
+        self.assertTrue(room.clock.due())
+        arena_server._advance_clock_once(room)
+        self.assertEqual(room.current_point, 41)
+        self.assertFalse(room.clock.due())
+
+        with TemporaryDirectory() as folder:
+            old_data, old_rooms = arena_server.ROOM_DATA, arena_server.ROOMS
+            arena_server.ROOM_DATA, arena_server.ROOMS = Path(folder), {}
+            server = ThreadingHTTPServer(("127.0.0.1", 0), arena_server.ArenaHandler)
+            thread = Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            base = f"http://127.0.0.1:{server.server_port}"
+
+            def call(path, body=None, token=None):
+                data = json.dumps(body).encode() if body is not None else None
+                headers = {"Content-Type": "application/json"}
+                if token:
+                    headers["Authorization"] = f"Bearer {token}"
+                request = Request(base + path, data=data, headers=headers)
+                with urlopen(request) as response:
+                    return json.load(response)
+
+            try:
+                created = call("/api/rooms", {"start_day": "2026-10-28", "seed": 13,
+                                               "clock": {"mode": "timed", "trading_seconds": 60,
+                                                         "delivery_seconds_per_step": 2}})
+                path = f"/api/rooms/{created['id']}"
+                joined = call(path + "/join", {"invite_code": created["invite_code"],
+                                                "seat_id": "load_cement_002", "name": "成员"})
+                call(path + "/start", {}, created["host_token"])
+                call(path + "/clock-pause", {}, created["host_token"])
+                call(path + "/clock-end-trading", {}, created["host_token"])
+                current = arena_server.ROOMS[created["id"]]
+                self.assertEqual(current.current_point, 60)
+                self.assertEqual(current.clock.phase, "delivery")
+                ai_before = current.ai_rounds_today
+                with self.assertRaises(HTTPError) as closed:
+                    call(path + "/orders", {"side": "buy", "delivery_day": "2026-10-30",
+                                              "period": 0, "price": .08,
+                                              "quantity_mwh": .001}, joined["seat_token"])
+                self.assertEqual(closed.exception.code, 400)
+                closed.exception.close()
+                for _ in range(4):
+                    call(path + "/clock-step", {}, created["host_token"])
+                self.assertEqual(current.current_point, 64)
+                self.assertEqual(current.ai_rounds_today, ai_before + 1)
+            finally:
+                server.shutdown()
+                server.server_close()
+                thread.join(timeout=2)
+                arena_server.ROOM_DATA, arena_server.ROOMS = old_data, old_rooms
+
+
+if __name__ == "__main__":
+    unittest.main()

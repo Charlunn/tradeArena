@@ -12,7 +12,31 @@
   let selectedDecisionId;
   const message = (text, error=false) => { $('message').textContent = text; $('message').classList.toggle('error',error); };
   let trainingBusy=false;
-  const clockButtons=['start-room','manage-ai','manage-tick','manage-day','manage-auction-clear'];
+  const clockButtons=['start-room','manage-ai','manage-tick','manage-day','manage-auction-clear','clock-pause','clock-resume','clock-step','clock-end-trading'];
+  const secondsText=value=>{const n=Math.max(0,Math.ceil(Number(value)||0));return `${Math.floor(n/60)}分${String(n%60).padStart(2,'0')}秒`;};
+  const phaseText=value=>({trading:'交易阶段',delivery:'交割阶段',review:'日结算',preparation:'开赛准备'})[value]||value||'待开赛';
+  const friendlyError=value=>({'pause the clock before manual advance':'请先暂停时钟，再手动推进。','clock is not in an active phase':'当前阶段不能控制时钟。','clock is not in trading preparation':'当前已不在交易准备阶段。','clock already started':'时钟已经启动。','clock is already running':'时钟正在运行。','manual clock uses single steps':'手动模式请使用“推进一步”。','clock stopped after a processing error; inspect the saved room':'时钟因处理错误停止，请检查房间记录。','room clock is not in an active phase':'当前阶段不能推进时钟。','advance the clock before another AI round':'请先推进仿真时钟，再运行下一轮 AI。','room is not trading':'当前交易阶段已结束。','trading is closed':'合约窗口已关闭。','contract window is closed':'合约窗口已关闭。','only the organizer controls the room clock':'只有管理员可控制房间时钟。'})[value]||value;
+  function renderClock(room){
+    const clock=room?.clock;
+    $('manage-clock-status').hidden=!clock;
+    $('clock-controls').hidden=!clock||room.finished||!room.started;
+    if(!clock)return;
+    const running=!!clock.running, timed=clock.mode==='timed', phase=phaseText(clock.phase);
+    const remaining=(clock.phase==='trading'?clock.phase_remaining_seconds:clock.remaining_seconds)==null?'—':secondsText(clock.phase==='trading'?clock.phase_remaining_seconds:clock.remaining_seconds);
+    $('manage-clock-status').textContent=`${clock.mode==='manual'?'手动时钟':'定时时钟'} · ${phase} · ${running?'运行中':'已暂停'} · 当前步 ${clock.trade_step??0}/20 · 阶段剩余 ${remaining} · 仿真时间 ${clock.simulated_trading_time||'—'}${clock.error?` · 错误：${clock.error}`:''}`;
+    $('clock-pause').hidden=!timed||!running;
+    $('clock-resume').hidden=!timed||running||room.finished;
+    const canStep=['trading','delivery'].includes(clock.phase)&&!(timed&&running)&&!room.finished;
+    $('clock-step').hidden=!canStep;
+    $('clock-end-trading').disabled=running;
+    $('clock-end-trading').hidden=clock.phase!=='trading'||room.finished;
+    const delivery=clock.phase==='delivery';
+    $('manage-tick').hidden=!delivery;
+    $('manage-day').hidden=!delivery;
+    $('manage-ai').disabled=running;
+    $('manage-tick').disabled=running;
+    $('manage-day').disabled=running;
+  }
   const memberFeedback = (text, kind='') => { const node=$('member-feedback'); node.textContent=text; node.className=`form-feedback ${kind}`; };
   async function api(path, body) {
     const response = await fetch(path,{method:body===undefined?'GET':'POST',headers:{'Content-Type':'application/json',Authorization:`Bearer ${token}`},...(body===undefined?{}:{body:JSON.stringify(body)})});
@@ -61,7 +85,7 @@
     const kindNames={generator:'发电主体',industrial:'工业用户',retailer:'售电公司',vpp:'虚拟电厂'};
     $('bulk-kind').innerHTML='<option value="">全部类型</option>'+kinds.map(kind=>`<option value="${safe(kind)}">${safe(kindNames[kind]||kind)}</option>`).join('');
     $('bulk-kind').value=kinds.includes(selectedKind)?selectedKind:'';
-    if(room){$('room-id').textContent=room.id;$('room-state').textContent=room.finished?'已结束':room.started?'进行中':'待开赛';$('room-details').textContent=`起始交易日 ${room.start_day} · 当前第 ${room.current_point}/96 点 · 已入场 ${room.participants} 人 · 合成主体 ${room.subjects} 个 · 规则 ${room.rules_version}`;$('start-room').hidden=room.started||room.finished;}
+    if(room){$('room-id').textContent=room.id;$('room-state').textContent=room.finished?'已结束':room.started?'进行中':'待开赛';$('room-details').textContent=`起始交易日 ${room.start_day} · 当前第 ${room.current_point}/96 点 · 已入场 ${room.participants} 人 · 合成主体 ${room.subjects} 个 · 规则 ${room.rules_version}`;$('start-room').hidden=room.started||room.finished;renderClock(room);}
     $('members-body').innerHTML=overview.members.length?overview.members.map(member=>{
       const seat=overview.seats.find(s=>s.id===member.seat_id);
       const canChange=room&&!room.started&&!member.seat_id&&member.enabled!==false;
@@ -133,7 +157,8 @@
   $('restore-check').onclick=load;
   window.addEventListener('pagehide',()=>clearTimeout(restoreTimer));
   $('logout').onclick=async()=>{try{await api('/api/manage/logout',{});}catch{}sessionStorage.removeItem('arena-management-token');sessionStorage.removeItem('arena-training-session');localStorage.removeItem('elec-trade-arena-room-v1');location.replace('/login');};
-  $('create-room').onsubmit=async e=>{e.preventDefault();try{const result=await api('/api/manage/room',{start_day:$('start-day').value,seed:Number($('seed').value)});message('培训房间已创建，请分配主体后开赛。');await load();}catch(error){message(error.message);}};
+  $('clock-mode').onchange=()=>{const manual=$('clock-mode').value==='manual';$('clock-trading-field').hidden=manual;$('clock-delivery-field').hidden=manual;};$('clock-mode').onchange();
+  $('create-room').onsubmit=async e=>{e.preventDefault();try{const clock={mode:$('clock-mode').value,trading_seconds:Number($('clock-trading-seconds').value),delivery_seconds_per_step:Number($('clock-delivery-seconds').value)};const result=await api('/api/manage/room',{start_day:$('start-day').value,seed:Number($('seed').value),clock});message('培训房间已创建，请分配主体后开赛。');await load();}catch(error){message(error.message);}};
   $('start-room').onclick=()=>runTrainingAction(()=>api('/api/manage/start',{}),'正在开赛…','比赛已开始，成员可进入交易房间。');
   async function roomAction(action,body){
     const session=overview?.room_session;if(!session)throw new Error('请先创建培训房间');
@@ -146,10 +171,11 @@
     message(pending+' 正在计算和保存比赛，请等待结果。');
     const slow=setTimeout(()=>message(pending+' 计算尚未完成，请保留本页，勿重复提交。'),5000);
     try{const result=await operation();clearTimeout(slow);await load();message(typeof success==='function'?success(result):success);}
-    catch(error){if(['room_restoring','room_restore_failed','room_restore_busy'].includes(error.code)){message(error.message,true);await load();}else message(error.message+'；操作结果未确认，请先刷新核对比赛状态。',true);}
-    finally{clearTimeout(slow);trainingBusy=false;clockButtons.forEach(id=>$(id).disabled=false);}
+    catch(error){const detail=friendlyError(error.message);if(['room_restoring','room_restore_failed','room_restore_busy'].includes(error.code)){message(detail,true);await load();}else message(detail+'；操作结果未确认，请先刷新核对比赛状态。',true);}
+    finally{clearTimeout(slow);trainingBusy=false;clockButtons.forEach(id=>$(id).disabled=false);if(overview?.room)renderClock(overview.room);}
   }
   for(const [id,action] of [['manage-ai','ai-round'],['manage-tick','tick'],['manage-day','advance']])$(id).onclick=()=>runTrainingAction(()=>roomAction(action,{}),action==='advance'?'正在推进到下一天…':'正在更新比赛…','比赛状态已更新');
+  for(const [id,action] of [['clock-pause','clock-pause'],['clock-resume','clock-resume'],['clock-step','clock-step'],['clock-end-trading','clock-end-trading']])$(id).onclick=()=>runTrainingAction(()=>roomAction(action,{}),action==='clock-resume'?'正在恢复时钟…':'正在更新仿真时钟…',result=>result.clock?.error||'时钟状态已更新');
   $('manage-auction-clear').onclick=()=>runTrainingAction(()=>{const delivery_day=$('manage-auction-day').value;if(!delivery_day)throw new Error('请选择集中竞价交割日');return roomAction('auction-clear',{delivery_day});},'正在集中竞价出清…',result=>{const day=$('manage-auction-day').value,rows=result.auction.results.filter(r=>r.delivery_day===day);return `${day} 集中竞价已出清：${rows.length} 个时段，成交 ${rows.reduce((sum,r)=>sum+r.quantity_mwh,0).toFixed(3)} MWh`;});
   $('manage-room-export').onclick=async()=>{try{const payload=await roomAction('export');const url=URL.createObjectURL(new Blob([JSON.stringify(payload,null,2)],{type:'application/json'}));const link=document.createElement('a');link.href=url;link.download=`elec-room-${overview.room.id}.json`;link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}catch(error){message(error.message);}};
   $('enter-room').onclick=()=>enterRoom(overview.room_session);

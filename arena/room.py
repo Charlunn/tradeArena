@@ -24,6 +24,7 @@ from .roster import Participant, make_roster, roster_config, roster_snapshot, ro
 from .settlement import IllustrativeTwoSettlement, V6VolumeDifferenceSettlement, SettlementResult
 from .spot_rules import load_spot_rules_for_date
 from .decision_data import new_record
+from .training_clock import TrainingClock
 
 
 def token_hash(token: str) -> str:
@@ -64,7 +65,8 @@ class TrainingRoom:
                  roster_saved: list[dict] | None = None,
                  roster_settings: dict | None = None,
                  month_preset_snapshot: dict | None = None,
-                 spot_rules_snapshot: dict | None = None):
+                 spot_rules_snapshot: dict | None = None,
+                 clock_options: Mapping | None = None):
         if not 0 <= seed <= 2**32 - 1:
             raise ValueError("seed must fit in 32 bits")
         self.rules = rules
@@ -134,6 +136,28 @@ class TrainingRoom:
         self.room_id: str | None = None
         self.record_decisions = False
         self.pending_decisions: list[dict] = []
+        self.clock = TrainingClock.from_options(clock_options)
+
+    def sync_clock(self) -> None:
+        """Align the operational clock with the replayable economic cursor."""
+        if self.finished:
+            self.clock.sync("review", 20)
+        elif not self.started:
+            self.clock.sync("waiting", 0)
+        elif self.current_point >= 10 * self.rules.points_per_period + 20:
+            self.clock.sync("delivery", 20)
+        else:
+            step = max(0, min(20, self.current_point - 10 * self.rules.points_per_period))
+            self.clock.sync("trading", step)
+
+    def clock_cursor(self) -> dict:
+        return {"trading_day": self.trading_day.isoformat(),
+                "current_point": self.current_point, "started": self.started,
+                "finished": self.finished}
+
+    def clock_can_trade(self) -> bool:
+        return (self.clock.phase == "trading" and self.clock.trade_step < 20 and
+                self.started and not self.finished)
 
     def decision_observation(self, seat_id: str, day: date | None = None,
                              period: int | None = None) -> dict:
@@ -234,6 +258,8 @@ class TrainingRoom:
         self.started = True
         self.commands.append({"type": "start"})
         self._open_day()
+        self.clock.begin()
+        self.sync_clock()
 
     def _open_day(self) -> None:
         # Room training begins at 10:00; no AI orders are inserted before access.
@@ -736,6 +762,7 @@ class TrainingRoom:
             raise ValueError("room is not trading")
         self._tick()
         self.commands.append({"type": "tick"})
+        self.sync_clock()
 
     def advance_day(self) -> None:
         if not self.started or self.finished:
@@ -744,6 +771,7 @@ class TrainingRoom:
         while not self.finished and self.trading_day == today:
             self._tick()
         self.commands.append({"type": "advance"})
+        self.sync_clock()
 
     @staticmethod
     def _order(order) -> dict:
@@ -765,6 +793,7 @@ class TrainingRoom:
                 "month_end": self.month_end.isoformat(),
                 "earliest_delivery": self.earliest_delivery.isoformat() if self.earliest_delivery else None,
                 "started": self.started, "finished": self.finished,
+                "clock": self.clock.snapshot(),
                 "current_point": self.current_point,
                 "points_per_day": self.rules.periods_per_day * self.rules.points_per_period,
                 "points_per_period": self.rules.points_per_period,

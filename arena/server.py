@@ -10,7 +10,7 @@ import json
 from math import isfinite
 from pathlib import Path
 from secrets import token_hex, token_urlsafe
-from threading import RLock, Thread
+from threading import Event, RLock, Thread
 from queue import Full, Queue
 from tempfile import TemporaryFile
 from urllib.parse import parse_qs, urlparse
@@ -28,6 +28,7 @@ from .state_lock import StateDirectoryLock
 from .monthly import simulate_month
 from .production import profiles
 from .room import TrainingRoom, token_hash
+from .training_clock import TrainingClock
 from .spot_rules import load_spot_rules_for_date
 from .roster import roster_snapshot
 from .presets import month_preset, monthly_presets, scenario_controls as preset_controls
@@ -44,6 +45,8 @@ MANAGEMENT_LOCK = RLock()
 RESTORE_LOCK = RLock()
 RESTORE_QUEUE = Queue(maxsize=32)
 RESTORE_THREAD: Thread | None = None
+CLOCK_STOP = Event()
+CLOCK_THREAD: Thread | None = None
 RESTORATIONS: dict[tuple[str, str], dict] = {}
 MANAGEMENT = Management(ROOT / "data" / "management.json")
 
@@ -349,7 +352,8 @@ def save_room(room_id: str, room: TrainingRoom, *, directory: Path | None = None
                "profile_snapshots": {key: model.profile for key, model in room.production.items()},
                "generation_snapshot": room.generation_snapshot,
                "roster_snapshot": roster_snapshot(room.roster),
-               "commands": room.commands, "pending_decisions": room.pending_decisions}
+               "commands": room.commands, "pending_decisions": room.pending_decisions,
+               "clock": room.clock.export(), "clock_cursor": room.clock_cursor()}
     target = directory / f"{room_id}.json"
     pending = directory / f"{room_id}.tmp"
     pending.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
@@ -437,10 +441,78 @@ def load_room(room_id: str, *, directory: Path | None = None,
             raise ValueError("unknown saved room command")
         if progress:
             progress(index, len(commands))
+    saved_cursor = payload.get("clock_cursor")
+    if saved_cursor is not None and saved_cursor != room.clock_cursor():
+        raise ValueError("saved clock cursor does not match economic replay")
+    if payload.get("clock") is not None:
+        room.sync_clock()
+        expected_phase, expected_step = room.clock.phase, room.clock.trade_step
+        room.clock = TrainingClock.restore(payload["clock"])
+        if (room.clock.phase, room.clock.trade_step) != (expected_phase, expected_step):
+            raise ValueError("saved clock phase does not match economic replay")
+    else:
+        # Existing records remain manually stepped until an administrator opts in.
+        room.clock = TrainingClock()
+        room.sync_clock()
     DecisionStore(directory / "decisions.sqlite3").append(payload.get("pending_decisions", []))
     room.room_id = room_id
     room.record_decisions = True
     return room
+
+
+def _advance_clock_once(room: TrainingRoom, room_id: str | None = None) -> None:
+    """Consume one due clock step through the existing economic tick path."""
+    if not room.started or room.finished or room.clock.phase not in {"trading", "delivery"}:
+        raise ValueError("room clock is not in an active phase")
+    try:
+        room.advance_tick()
+        room.clock.reset_interval()
+    except Exception as error:
+        room.clock.pause()
+        room.clock.error = type(error).__name__
+        if room_id is not None:
+            save_room(room_id, room)
+        raise
+
+
+def _drain_room_clock(room_id: str, room: TrainingRoom) -> bool:
+    if room.clock.due():
+        _advance_clock_once(room, room_id)
+        save_room(room_id, room)
+        return True
+    return False
+
+
+def _clock_worker(data_dir: Path) -> None:
+    while not CLOCK_STOP.wait(.25):
+        with ROOM_LOCK:
+            for room_id, room in list(ROOMS.items()):
+                try:
+                    if room.clock.due():
+                        _advance_clock_once(room, room_id)
+                        save_room(room_id, room)
+                except Exception as error:
+                    room.clock.pause()
+                    room.clock.error = type(error).__name__
+                    try:
+                        save_room(room_id, room)
+                    except Exception:
+                        pass
+        try:
+            from worldpilot.web import tick_clocks
+            tick_clocks(data_dir / "world")
+        except (ImportError, AttributeError):
+            pass
+        except Exception as error:
+            print(f"World clock failed: {type(error).__name__}", flush=True)
+
+
+def start_clock_scheduler(data_dir: Path) -> None:
+    global CLOCK_THREAD
+    CLOCK_STOP.clear()
+    CLOCK_THREAD = Thread(target=_clock_worker, args=(data_dir,), daemon=True,
+                          name="training-clock")
+    CLOCK_THREAD.start()
 
 
 class ArenaHandler(BaseHTTPRequestHandler):
@@ -557,7 +629,8 @@ class ArenaHandler(BaseHTTPRequestHandler):
                                      "month_end": room.month_end.isoformat(),
                                      "earliest_delivery": room.earliest_delivery.isoformat() if room.earliest_delivery else None,
                                      "participants": sum(seat.is_human for seat in room.seats.values()),
-                                     "subjects": len(room.seats), "rules_version": room.rules.version}
+                                     "subjects": len(room.seats), "rules_version": room.rules.version,
+                                     "clock": room.clock.snapshot()}
                     payload = {"account": MANAGEMENT.public_account(account), "room": room_info,
                                "seat": None, "room_session": None}
                     if account["role"] in {"admin", "super_admin"}:
@@ -721,7 +794,8 @@ class ArenaHandler(BaseHTTPRequestHandler):
                 host_token = token_urlsafe(32)
                 room = TrainingRoom(rules, start_day, seed,
                                     token_hash(host_token), token_hash(invite_code),
-                                    body.get("scenario_controls"))
+                                    body.get("scenario_controls"),
+                                    clock_options=body.get("clock"))
                 room_id = uuid4().hex[:12]
                 with ROOM_LOCK:
                     ROOMS[room_id] = room
@@ -756,7 +830,8 @@ class ArenaHandler(BaseHTTPRequestHandler):
                     token = self._access_token()
                     is_host, seat_id = room.authenticate(token)
                     self._check_managed_room(room_id, token)
-                    host_actions = {"start", "advance", "tick", "ai-round", "auction-clear"}
+                    host_actions = {"start", "advance", "tick", "ai-round", "auction-clear",
+                                    "clock-pause", "clock-resume", "clock-step", "clock-end-trading"}
                     seat_actions = {"orders", "orders-batch", "cancel", "cancel-period", "production-plan", "generation-plan", "curtail", "auction-submit", "auction-cancel"}
                     if action not in host_actions | seat_actions:
                         self._json(404, {"error": "not found"})
@@ -765,6 +840,40 @@ class ArenaHandler(BaseHTTPRequestHandler):
                         raise PermissionError("only the organizer controls the room clock")
                     if action in seat_actions and seat_id is None:
                         raise PermissionError("an assigned participant seat is required")
+                    _drain_room_clock(room_id, room)
+                    if action in {"tick", "advance", "ai-round"} and room.clock.running:
+                        raise ValueError("pause the timed clock before manual progression")
+                    if action in seat_actions | {"auction-clear"} and not room.clock_can_trade():
+                        raise ValueError("the trading window is closed")
+                    if action == "ai-round" and not room.clock_can_trade():
+                        raise ValueError("the trading window is closed")
+                    if action == "clock-pause":
+                        room.clock.pause()
+                        save_room(room_id, room)
+                        self._json(200, room.snapshot(token))
+                        return
+                    if action == "clock-resume":
+                        room.clock.resume()
+                        save_room(room_id, room)
+                        self._json(200, room.snapshot(token))
+                        return
+                    if action == "clock-step":
+                        if room.clock.running:
+                            raise ValueError("pause the timed clock before stepping")
+                        _advance_clock_once(room, room_id)
+                        save_room(room_id, room)
+                        self._json(200, room.snapshot(token))
+                        return
+                    if action == "clock-end-trading":
+                        if room.clock.running:
+                            raise ValueError("pause the timed clock before ending trading")
+                        if room.clock.phase != "trading":
+                            raise ValueError("room is not in the trading phase")
+                        while room.clock.phase == "trading" and room.clock.trade_step < 20:
+                            _advance_clock_once(room, room_id)
+                        save_room(room_id, room)
+                        self._json(200, room.snapshot(token))
+                        return
                     target_day = None
                     target_period = None
                     if seat_id and action == "cancel":
@@ -796,8 +905,10 @@ class ArenaHandler(BaseHTTPRequestHandler):
                             room.start()
                         elif action == "advance":
                             room.advance_day()
+                            room.clock.reset_interval()
                         elif action == "tick":
                             room.advance_tick()
+                            room.clock.reset_interval()
                         elif action == "ai-round":
                             room.ai_round()
                         elif action == "orders":
@@ -1011,7 +1122,8 @@ class ArenaHandler(BaseHTTPRequestHandler):
                 room_id = uuid4().hex[:12]
                 host_token = MANAGEMENT.room_token(data, room_id, account["username"])
                 room = TrainingRoom(load_rules_for_date(start_day), start_day, seed,
-                                    token_hash(host_token), token_hash(token_urlsafe(24)))
+                                    token_hash(host_token), token_hash(token_urlsafe(24)),
+                                    clock_options=body.get("clock"))
                 room.managed = True
                 ROOMS[room_id] = room
                 save_room(room_id, room)
@@ -1225,12 +1337,16 @@ def main() -> None:
     ArenaHandler.home_page = "room.html" if args.home == "room" else "index.html"
     with StateDirectoryLock(args.data_dir):
         server = ThreadingHTTPServer((args.host, args.port), ArenaHandler)
+        start_clock_scheduler(args.data_dir)
         print(f"Elec Trade Arena: http://{args.host}:{args.port}", flush=True)
         try:
             server.serve_forever()
         except KeyboardInterrupt:
             pass
         finally:
+            CLOCK_STOP.set()
+            if CLOCK_THREAD is not None:
+                CLOCK_THREAD.join(timeout=2)
             server.server_close()
 
 

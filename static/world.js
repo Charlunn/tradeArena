@@ -6,6 +6,8 @@
   const safe = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const fmt = (value, digits = 3) => Number.isFinite(Number(value)) ? Number(value).toLocaleString('zh-CN', {minimumFractionDigits:digits, maximumFractionDigits:digits}) : '—';
   const period = hour => `${String(hour).padStart(2,'0')}:00–${String(hour+1).padStart(2,'0')}:00`;
+  const secondsText=value=>{if(value==null||!Number.isFinite(Number(value)))return '—';const n=Math.max(0,Math.ceil(Number(value)));return `${Math.floor(n/60)}分${String(n%60).padStart(2,'0')}秒`;};
+  const phaseText=value=>({trading:'交易阶段',delivery:'物理交割',review:'复核与日结算',waiting:'待开赛'})[value]||value||'待开赛';
   const interval = step => `${String(Math.floor(step/4)).padStart(2,'0')}:${String(step%4*15).padStart(2,'0')}`;
   const names = {normal:'正常供需', cloudy:'午间阴云', outage:'午间火电故障', congested:'线路收紧', tight:'供电紧张：故障与线路收紧', light_load:'低负荷：480单位生产任务'};
   const nodes = {west:'西部', central:'中部', east:'东部'};
@@ -50,10 +52,10 @@
       const payload = await api(path, action === 'create' ? body : {...body,revision:data.room.revision});
       if (payload.room) { data = payload; roomId = payload.room.id; }
       await load();
-      message(action === 'orders' ? '委托已提交，请查看成交与剩余量。' : action === 'cancel' ? '委托已撤销。' : action === 'advance' ? '交割与结算已更新。' : '状态已更新。');
+      message(action === 'orders' ? '委托已提交，请查看成交与剩余量。' : action === 'cancel' ? '委托已撤销。' : action === 'advance' ? '交割与结算已更新。' : action === 'clock-pause' ? '仿真时钟已暂停。' : action === 'clock-resume' ? '仿真时钟已恢复。' : action === 'clock-step' ? '已推进一步；到达阶段边界时会自动暂停。' : action === 'clock-end-trading' ? '交易阶段已结束，时钟已暂停。' : '状态已更新。');
       return true;
     } catch (error) {
-      const messages = {'stale revision':'房间状态已变化，本次未执行。已刷新，请核对后自行决定。','not a participant in this room':'本账号未在开赛前选择主体，不能进入该房间。','quantity exceeds remaining actor forecast bound':'申报量超过本人剩余预测上限，本次未执行。','trading is closed':'合约窗口已关闭，本次未执行。','actor unavailable':'该主体不可用或已被选择，请刷新后另选。','finish the current world room first':'请先完成当前单日房间。'}; message(messages[error.message] || error.message, 'error');
+      const messages = {'stale revision':'房间状态已变化，本次未执行。已刷新，请核对后自行决定。','not a participant in this room':'本账号未在开赛前选择主体，不能进入该房间。','quantity exceeds remaining actor forecast bound':'申报量超过本人剩余预测上限，本次未执行。','trading is closed':'合约窗口已关闭，本次未执行。','contract window is closed':'合约窗口已关闭，本次未执行。','pause the clock before manual advance':'请先暂停时钟，再手动推进。','clock is not in an active phase':'当前阶段不能控制时钟。','clock is not in trading preparation':'当前已不在交易准备阶段。','clock already started':'时钟已经启动。','clock is already running':'时钟正在运行。','manual clock uses single steps':'手动模式请使用“推进一步”。','clock stopped after a processing error; inspect the saved room':'时钟因处理错误停止，请检查房间记录。','room clock is not in an active phase':'当前阶段不能推进时钟。','actor unavailable':'该主体不可用或已被选择，请刷新后另选。','finish the current world room first':'请先完成当前单日房间。'}; message(messages[error.message] || error.message, 'error');
       // Only check the state. Never retry an order or physical advance.
       try { await load(); } catch (_) { /* preserve the original actionable error */ }
       return false;
@@ -72,10 +74,21 @@
     if (!room) { if (teacher) $('world-teacher').open = true; if (data.unavailable_rooms?.length) message('部分房间无法恢复，原记录已保留：'+data.unavailable_rooms.join('、'),'error'); return; }
     const phase = room.completed ? '已结束' : room.closed ? '物理交割中' : room.started ? '合约交易中' : '等待开赛';
     if (teacher && room.completed) $('world-teacher').open = true;
-    $('world-status').innerHTML = `<strong>${safe(phase)}</strong>　房间 ${safe(room.id)}　交割日 ${safe(room.delivery_day)}　进度 ${room.steps}/96　${safe(names[room.scenario] || room.scenario)}<br>${own ? `我的主体：${safe(own.name)}。` : '先选择一个可用主体；组织者也可选择工厂独立体验。'} ${room.scripted_opponent ? '火电对手为明确脚本；报价已公开。' : '脚本对手关闭，由参与者自行报价。'}`;
+    const clock=room.clock;
+    const clockLine=clock?`<br><strong>${clock.mode==='manual'?'手动时钟':'定时时钟'} · ${phaseText(clock.phase)} · ${clock.running?'仿真运行中':'已暂停'}</strong>　服务剩余 ${secondsText(clock.phase==='trading'?clock.phase_remaining_seconds:clock.remaining_seconds)}　交易步 ${clock.trade_step??0}/20　仿真时间 ${safe(clock.simulated_trading_time||'—')}${clock.error?`　错误：${safe(clock.error)}`:''}`:'';
+    $('world-status').innerHTML = `<strong>${safe(phase)}</strong>　房间 ${safe(room.id)}　交割日 ${safe(room.delivery_day)}　进度 ${room.steps}/96　${safe(names[room.scenario] || room.scenario)}${clockLine}<br>${own ? `我的主体：${safe(own.name)}。` : '先选择一个可用主体；组织者也可选择工厂独立体验。'} ${room.scripted_opponent ? '火电对手为明确脚本；报价已公开。' : '脚本对手关闭，由参与者自行报价。'}`;
+    const timed=clock?.mode==='timed', running=!!clock?.running, trading=clock?.phase==='trading', delivery=clock?.phase==='delivery';
     $('world-start').disabled = busy || room.started || !data.actors?.some(a => a.claimed);
-    $('world-tick').disabled = busy || !room.started || room.completed;
-    $('world-finish').disabled = busy || !room.started || room.completed;
+    $('world-tick').disabled = busy || !room.started || room.completed || !!clock&&!delivery || timed&&running;
+    $('world-finish').disabled = busy || !room.started || room.completed || !!clock&&!delivery || timed&&running;
+    $('world-pause').hidden=!clock||!timed||!running||room.completed;
+    $('world-resume').hidden=!clock||!timed||running||!room.started||room.completed;
+    $('world-step').hidden=!clock||room.completed||delivery;
+    $('world-step').disabled=busy||!room.started||timed&&running;
+    $('world-end-trading').hidden=!clock||!trading||room.completed;
+    $('world-end-trading').disabled=busy||timed&&running;
+    $('world-tick').hidden=!!clock&&!delivery;
+    $('world-finish').hidden=!!clock&&!delivery;
     $('world-tick').textContent = room.closed ? '交割15分钟' : '锁定合同并交割15分钟';
     $('world-finish').textContent = room.closed ? '完成当天交割' : '锁定合同并完成当天交割';
     $('world-claim-form').hidden = !!own || room.started;
@@ -96,7 +109,7 @@
       if (document.activeElement !== $('world-plan-value')) $('world-plan-value').value = own.plan?.[factory ? 'factory_mw' : 'battery_mw'] ?? (factory ? own.hourly?.[0]?.forecast_mwh : 0);
     }
     $('world-production').textContent = own?.production ? `工厂已产出 ${fmt(own.production.produced)} 教学单位，剩余任务 ${fmt(own.production.remaining)}。1 MWh实际用电对应1单位；欠供会减少产出，结束时未交任务按800元/单位计罚损。` : '';
-    $('world-contract-help').textContent = !own ? '请选择主体后查看本人预测、合约和可申报量。' : room.closed ? '合约已锁定，未成交报价已到期。现在查看实际交割与费用。' : !room.started ? '等待组织者开赛。默认无初始合同，开赛后按自己的风险目标申报。' : '合约交易窗口开放。价格80–284元/MWh；累计成交与在途委托共占用基准预测1.5倍上限。窄屏可左右滑动，弹窗可查看本小时量价。卖方合同量为负，买方为正。';
+    $('world-contract-help').textContent = !own ? '请选择主体后查看本人预测、合约和可申报量。' : room.closed&&room.steps===0 ? '合约窗口已关闭；待首个交割步后未成交报价到期。当前尚无物理交割记录。' : room.closed ? '合约已锁定，未成交报价已到期。现在查看实际交割与费用。' : !room.started ? '等待组织者开赛。默认无初始合同，开赛后按自己的风险目标申报。' : '合约交易窗口开放。价格80–284元/MWh；累计成交与在途委托共占用基准预测1.5倍上限。窄屏可左右滑动，弹窗可查看本小时量价。卖方合同量为负，买方为正。';
     const resources = own?.resources;
     $('world-resources').textContent = own?.actor === 'battery' ? `本人电池储能 ${fmt(resources?.stored_mwh)} / ${fmt(resources?.capacity_mwh)} MWh，充放电效率 ${fmt(Number(resources?.efficiency)*100,0)}%。实际功率受储能边界限制。` : own?.actor === 'hydro' ? `本人水库库存 ${fmt(resources?.reservoir_m3,0)} / ${fmt(resources?.capacity_m3,0)} m³。` : '';
     const book = data.book || [];
@@ -143,10 +156,15 @@
     const residual = Number(info.planned_meter_mwh) - Number(info.contract_mwh) - signed;
     $('world-risk-preview').textContent = `若本单全量以申报价成交、参考价为 ${fmt(reference,2)}：本小时合同现金差额 ${fmt(effect,2)} 元（${effect < 0 ? '付款减少／收款增加' : effect > 0 ? '付款增加／收款减少' : '无差额'}）；成交后计划未覆盖量 ${fmt(residual)} MWh。这是自行假设的试算；实际可能部分成交、中点价成交或未成交，物理计量另行结算。`;
   }
-  $('world-create-form').onsubmit = e => { e.preventDefault(); if (!$('world-create-form').reportValidity()) return; roomId = null; act('create',{delivery_day:$('world-date').value,seed:Number($('world-seed').value),scenario:$('world-scenario').value,scripted_opponent:$('world-scripted').checked}); };
+  $('world-clock-mode').onchange=()=>{const manual=$('world-clock-mode').value==='manual';$('world-clock-trading-field').hidden=manual;$('world-clock-delivery-field').hidden=manual;};$('world-clock-mode').onchange();
+  $('world-create-form').onsubmit = e => { e.preventDefault(); if (!$('world-create-form').reportValidity()) return; roomId = null; act('create',{delivery_day:$('world-date').value,seed:Number($('world-seed').value),scenario:$('world-scenario').value,scripted_opponent:$('world-scripted').checked,clock:{mode:$('world-clock-mode').value,trading_seconds:Number($('world-clock-trading-seconds').value),delivery_seconds_per_step:Number($('world-clock-delivery-seconds').value)}}); };
   $('world-actor').onchange = actorPreview;
   $('world-claim-form').onsubmit = e => { e.preventDefault(); act('claim',{actor:$('world-actor').value}); };
   $('world-start').onclick = () => act('start');
+  $('world-pause').onclick = () => act('clock-pause');
+  $('world-resume').onclick = () => act('clock-resume');
+  $('world-step').onclick = () => act('clock-step');
+  $('world-end-trading').onclick = () => act('clock-end-trading');
   $('world-tick').onclick = () => act('advance',{steps:1});
   $('world-finish').onclick = () => act('advance',{steps:96});
   $('world-plan-form').onsubmit = e => { e.preventDefault(); if (!$('world-plan-form').reportValidity()) return; act('plan',{[data.own.actor === 'factory' ? 'factory_mw' : 'battery_mw']:Number($('world-plan-value').value)}); };
