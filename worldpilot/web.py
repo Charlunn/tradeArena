@@ -148,8 +148,16 @@ def _drain_clock(store, rid):
     if not candidate["clock"].due():
         return
     try:
+        previous_phase = candidate["clock"].phase
+        previous_physical_step = candidate["room"]["steps"]
         _clock_step(candidate)
-        candidate["room"]["revision"] += 1
+        # A preparation tick changes only the operational clock. Keep the
+        # public revision stable so a participant's open order form stays
+        # valid across harmless countdown steps. Phase changes and physical
+        # delivery still invalidate stale observations.
+        if (candidate["clock"].phase != previous_phase or
+                candidate["room"]["steps"] != previous_physical_step):
+            candidate["room"]["revision"] += 1
         store.save(rid, candidate)
         candidate["clock"].published()
         store.rooms[rid] = candidate
@@ -370,6 +378,8 @@ def handle_request(method, parts, query, body, account, directory):
             if type(body.get("revision")) is not int or body["revision"] != e["room"]["revision"]: raise ApiError(409, "stale revision")
             actor, admin = _actor(account, e), account.get("role") in {"admin", "super_admin"}
             c = deepcopy(e); room, s = c["room"], c["session"]
+            previous_phase = c["clock"].phase
+            previous_physical_step = room["steps"]
             if action == "claim":
                 if account.get("role") not in {"member", "admin", "super_admin"}: raise ApiError(403, "participant access required")
                 if room["started"] or account["username"] in c["claims"]: raise ApiError(409, "claim unavailable")
@@ -433,7 +443,10 @@ def handle_request(method, parts, query, body, account, directory):
                     if clock.error: raise ApiError(409, "clock stopped after a processing error; inspect the saved room")
                     if action == "clock-end-trading": _end_trading(c)
                     else: _clock_step(c)
-            room["revision"] += 1
+            if (not action.startswith("clock-") or
+                    c["clock"].phase != previous_phase or
+                    room["steps"] != previous_physical_step):
+                room["revision"] += 1
             store.save(rid, c)
             # Economic requests do not extend an already running deadline.
             if action in {"start", "clock-resume", "clock-step"}:

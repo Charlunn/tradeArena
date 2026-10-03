@@ -1,6 +1,7 @@
 import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from time import monotonic
 import unittest
 from unittest.mock import patch
 
@@ -13,6 +14,7 @@ class WorldClockTests(unittest.TestCase):
         self.directory = Path(self.temp.name)
         self.admin = {"username": "host", "role": "admin"}
         self.member = {"username": "buyer", "role": "member"}
+        self.member2 = {"username": "seller", "role": "member"}
         _stores.clear()
         status, data = self.call("POST", ["api", "world", "rooms"],
                                  {"clock": {"mode": "timed", "trading_seconds": 60}, "scripted_opponent": True})
@@ -20,6 +22,7 @@ class WorldClockTests(unittest.TestCase):
         self.rid = data["room"]["id"]
         self.path = ["api", "world", "rooms", self.rid]
         self.action("claim", {"actor": "factory"}, self.member)
+        self.action("claim", {"actor": "hydro"}, self.member2)
         self.action("start")
 
     def tearDown(self):
@@ -47,7 +50,60 @@ class WorldClockTests(unittest.TestCase):
         self.assertEqual(entry["clock"].phase, "delivery")
         self.assertFalse(entry["clock"].running)
         self.assertEqual(entry["room"]["steps"], 0)
+        self.assertEqual(entry["room"]["revision"], revision + 1)
         self.assertEqual(entry["session"].market.actions_used("factory"), 0)
+        status, response = self.call("POST", self.path + ["orders"],
+                            {"revision": entry["room"]["revision"], "side": "buy", "hour": 0,
+                             "quantity_mwh": 1, "price_yuan_per_mwh": 100}, self.member)
+        self.assertEqual(status, 409)
+        self.assertEqual(response["error"], "trading is closed")
+        self.assertEqual(entry["session"].market.actions_used("factory"), 0)
+
+    def test_old_revision_survives_multiple_pure_trading_clock_steps(self):
+        entry = self.entry()
+        revision = entry["room"]["revision"]
+        for expected_step in range(1, 6):
+            entry["clock"]._anchor = monotonic() - 100
+            tick_clocks(self.directory)
+            entry = self.entry()
+            self.assertEqual(entry["clock"].trade_step, expected_step)
+            self.assertEqual(entry["room"]["revision"], revision)
+            self.assertEqual(entry["room"]["steps"], 0)
+
+        status, _ = self.call("POST", self.path + ["orders"],
+                              {"revision": revision, "side": "buy", "hour": 0,
+                               "quantity_mwh": 1, "price_yuan_per_mwh": 100}, self.member)
+        self.assertEqual(status, 200)
+        self.assertEqual(self.entry()["session"].market.actions_used("factory"), 1)
+
+    def test_other_participant_economic_mutation_still_rejects_old_revision(self):
+        revision = self.entry()["room"]["revision"]
+        status, _ = self.call("POST", self.path + ["orders"],
+                              {"revision": revision, "side": "buy", "hour": 0,
+                               "quantity_mwh": 1, "price_yuan_per_mwh": 100}, self.member)
+        self.assertEqual(status, 200)
+        status, response = self.call("POST", self.path + ["orders"],
+                              {"revision": revision, "side": "sell", "hour": 0,
+                               "quantity_mwh": 1, "price_yuan_per_mwh": 500}, self.member2)
+        self.assertEqual(status, 409)
+        self.assertEqual(response["error"], "stale revision")
+        self.assertEqual(self.entry()["session"].market.actions_used("factory"), 1)
+        self.assertEqual(self.entry()["session"].market.actions_used("hydro"), 0)
+
+    def test_physical_delivery_step_still_invalidates_old_revision(self):
+        self.action("clock-pause")
+        self.action("clock-end-trading")
+        revision = self.entry()["room"]["revision"]
+        self.action("clock-resume")
+        self.entry()["clock"]._anchor = monotonic() - 100
+        tick_clocks(self.directory)
+        entry = self.entry()
+        self.assertEqual(entry["room"]["steps"], 1)
+        self.assertEqual(entry["room"]["revision"], revision + 1)
+        status, response = self.call("POST", self.path + ["plan"],
+                            {"revision": revision, "factory_mw": 69}, self.member)
+        self.assertEqual(status, 409)
+        self.assertEqual(response["error"], "stale revision")
 
     def test_preparation_is_not_physical_delivery_and_restart_pauses(self):
         self.action("clock-pause")
