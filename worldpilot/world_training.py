@@ -1,7 +1,7 @@
 """Runnable first world/market loop using the existing Market matching engine.
 
 Run python -m worldpilot --output world-run.json
-This is an opt-in offline pilot; existing web rooms are deliberately unchanged.
+The CLI and opt-in world web mode share this engine; standard rooms are unchanged.
 """
 
 import argparse
@@ -28,8 +28,10 @@ def runtime_manifest():
 
 
 class WorldTrainingSession:
-    def __init__(self, seed=42, delivery_day=date(2026, 10, 3)):
+    def __init__(self, seed=42, delivery_day=date(2026, 10, 3), factory_task_units=1680.):
+        self.factory_task_units = number(factory_task_units, "factory task", 1, 2016)
         self.world = World(seed, delivery_day)
+        self.world.state = replace(self.world.state, production_remaining=self.factory_task_units)
         self.delivery_day = delivery_day
         original = load_rules(Path(__file__).resolve().parent.parent / "config/qinghai-draft-v0.3.json")
         # Explicit synthetic rules, not a silent amendment of current rooms.
@@ -77,6 +79,11 @@ class WorldTrainingSession:
         candidate = World(self.world.seed, self.world.start_day, self.world.state)
         row = candidate.advance(**controls)
         ledger = settle_interval(row, self.market.trades, self.delivery_day)
+        if not self.closed:
+            # Delivery closes the contract window. Expiry is part of this
+            # recorded advance, so replay reproduces it without charging an
+            # extra opportunity or pretending an unfilled quote is a contract.
+            self.market.expire_open_orders()
         self.world.state = candidate.state
         self.world.rows.append(row)
         self.world.events.extend(candidate.events)
@@ -108,11 +115,12 @@ class WorldTrainingSession:
                 "limits": ["Synthetic parameters; not real Qinghai topology or V6 settlement",
                            "No strategic spot bids, startup/ramp costs, voltage, losses or N-1 security",
                            "Forecast is uncalibrated; faults occur only on interval boundaries",
-                           "CLI pilot only; no web room wiring or multi-role tournament ranking"]}
+                           "Single delivery day; no multi-role tournament ranking"]}
 
     def export(self):
         commands = json.loads(json.dumps(self.commands))
         result = {"version": WORLD_VERSION, "seed": self.world.seed,
+                  "factory_task_units": self.factory_task_units,
                   "runtime": runtime_manifest(), "rules": asdict(self.rules),
                   "delivery_day": self.delivery_day.isoformat(), "commands": commands,
                   "forecast": self.initial_forecast, "rows": self.world.rows,
@@ -126,7 +134,7 @@ class WorldTrainingSession:
             raise ValueError("unsupported world replay version")
         if record.get("runtime") != runtime_manifest():
             raise ValueError("replay source/runtime differs; use the recorded environment")
-        session = cls(record["seed"], date.fromisoformat(record["delivery_day"]))
+        session = cls(record["seed"], date.fromisoformat(record["delivery_day"]), record["factory_task_units"])
         for command in record["commands"]:
             kind = command["type"]
             if kind == "order":
