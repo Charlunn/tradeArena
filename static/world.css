@@ -2,3 +2,5 @@
 
 #world-refresh { flex: 0 0 auto; white-space: nowrap; min-width: 64px; }
 .world-clock-controls{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin:8px 0}.world-clock-controls button{margin:0!important}.world-status{overflow-wrap:anywhere}#world-clock-mode,#world-clock-trading-seconds,#world-clock-delivery-seconds{max-width:260px}.clock-note{margin:6px 0 12px;color:#68788a;font-size:12px;line-height:1.6}
+
+#world-decision-log{margin:18px 0;line-height:1.7}#world-decision-log summary{cursor:pointer;color:#1674cd}#world-decision-log pre{white-space:pre-wrap;overflow-wrap:anywhere;max-width:480px;font-size:12px;text-align:left}#world-review-panel,#world-practice{margin-top:20px;border-top:1px solid #ebeef5;padding-top:5px}#world-practice a{margin-left:12px;color:#1674cd}#world-practice-comparison{margin-top:14px;line-height:1.8}#world-decision-download{margin-top:12px}

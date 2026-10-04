@@ -1,7 +1,8 @@
 """Authenticated HTTP adapter for isolated synthetic-world pilot rooms."""
 from copy import deepcopy
 from dataclasses import asdict
-from datetime import date
+from datetime import date, datetime, timezone
+from hashlib import sha256
 import json
 import math
 from pathlib import Path
@@ -33,6 +34,8 @@ class Store:
                 raw = json.loads(path.read_text(encoding="utf-8"))
                 if raw["room"]["id"] != path.stem:
                     raise ValueError("room identity differs from its archive")
+                if raw.get("review_schema") != 1 or not isinstance(raw.get("audit"), list):
+                    raise ValueError("unsupported or missing review archive schema")
                 order = raw["room"]["created_order"]
                 if type(order) is not int or order < 1:
                     raise ValueError("invalid room creation order")
@@ -44,7 +47,8 @@ class Store:
             try:
                 self.rooms[raw["room"]["id"]] = {"room": raw["room"], "session": WorldTrainingSession.replay(raw["record"]),
                                                     "claims": raw["claims"], "plans": raw["plans"],
-                                                    "counterfactual": raw.get("counterfactual"), "clock": TrainingClock.restore(raw["clock"])}
+                                                    "counterfactual": raw.get("counterfactual"), "clock": TrainingClock.restore(raw["clock"]),
+                                                    "audit": raw["audit"], "_observation_cache": {}}
                 entry = self.rooms[raw["room"]["id"]]
                 if raw.get("clock_cursor") != _cursor(entry):
                     del self.rooms[raw["room"]["id"]]
@@ -72,7 +76,8 @@ class Store:
     def save(self, rid, entry):
         raw = {"room": entry["room"], "claims": entry["claims"], "plans": entry["plans"],
                "counterfactual": entry.get("counterfactual"), "record": entry["session"].export(),
-               "clock": entry["clock"].export(), "clock_cursor": _cursor(entry)}
+               "clock": entry["clock"].export(), "clock_cursor": _cursor(entry),
+               "review_schema": 1, "audit": entry.get("audit", [])}
         path = self.directory / f"{rid}.json"; tmp = path.with_suffix(".tmp")
         tmp.write_text(json.dumps(raw, ensure_ascii=False, allow_nan=False), encoding="utf-8")
         tmp.replace(path)
@@ -201,10 +206,121 @@ def _forecast(s, actor, hour):
     return 0.
 
 
-def _snapshot(entry, account):
+def _utc_now():
+    return datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+
+
+def _exposure(actor, hourly, ledger):
+    spot = sum(row["accounts"][actor]["meter_mwh"] - row["accounts"][actor]["contract_mwh"]
+               for row in ledger if actor in row["accounts"])
+    uncovered = sum(row["uncovered_mwh"] for row in hourly)
+    return {"realized_spot_mwh": round(spot, 6),
+            "planned_uncovered_mwh": round(uncovered, 6),
+            "hourly": [{k: row[k] for k in ("hour", "forecast_mwh", "contract_mwh", "planned_meter_mwh",
+                                               "uncovered_mwh", "open_quantity_mwh")}
+                       for row in hourly]}
+
+
+def _observation_ref(entry, account, actor, public, book, forecast, exposure, own_state):
+    """Issue an account-bound reference to exactly the information in this response.
+
+    The short-lived cache is deliberately in memory only. A restart therefore falls back
+    to a clearly labelled server reconstruction instead of implying the participant read it.
+    """
+    if actor is None:
+        return None
+    room = entry["room"]
+    observation = {"revision": room["revision"], "step": room["steps"],
+                   "public_world": public, "forecast": forecast, "book": book,
+                   "own_exposure": exposure, "own_state": own_state}
+    content = json.dumps({"room_id": room["id"], "username": account.get("username"), "actor": actor,
+                          "observation": observation}, sort_keys=True,
+                         ensure_ascii=False, separators=(",", ":"), allow_nan=False)
+    version = sha256(content.encode("utf-8")).hexdigest()[:24]
+    cache = entry.setdefault("_observation_cache", {})
+    cache[version] = {"username": account.get("username"), "actor": actor,
+                      "observation": deepcopy(observation)}
+    while len(cache) > 64:
+        del cache[next(iter(cache))]
+    return version
+
+
+def _action_observation(entry, account, actor, version):
+    cache = entry.setdefault("_observation_cache", {})
+    cached = cache.get(version) if isinstance(version, str) else None
+    if cached and cached["username"] == account.get("username") and cached["actor"] == actor:
+        return {"version": version, "source": "published_snapshot",
+                "proof_of_read": False, **deepcopy(cached["observation"])}
+    view = _snapshot(entry, account)
+    reconstructed = entry.get("_observation_cache", {}).get(view.get("observation_version"))
+    observation = deepcopy(reconstructed["observation"]) if reconstructed else {
+        "revision": entry["room"]["revision"], "step": entry["room"]["steps"]}
+    return {"version": view.get("observation_version"), "source": "server_reconstructed",
+            "proof_of_read": False, **observation}
+
+
+def _passive_observation(entry, username, actor, store):
+    account = {"username": username, "role": "member"}
+    cache = entry.setdefault("_observation_cache", {})
+    for version, cached in reversed(list(cache.items())):
+        obs = cached.get("observation", {})
+        if (cached.get("username") == username and cached.get("actor") == actor and
+                obs.get("revision") == entry["room"]["revision"] and obs.get("step") == entry["room"]["steps"]):
+            return {"version": version, "source": "published_snapshot", "proof_of_read": False,
+                    **deepcopy(obs)}
+    return _action_observation(entry, account, actor, None)
+
+
+def _own_result_metrics(entry, actor):
+    session, room = entry["session"], entry["room"]
+    ledger = [row["accounts"][actor] for row in session.ledger if actor in row["accounts"]]
+    cash = round(sum(row["cash_yuan"] for row in ledger), 6)
+    # Settlement rows use the east node as the common contract reference.
+    contract_effect = round(sum(row["accounts"][actor]["contract_cash_yuan"] -
+                                row["accounts"][actor]["contract_mwh"] * row["reference_price_yuan_per_mwh"]
+                                for row in session.ledger if actor in row["accounts"]), 6)
+    meter = round(sum(row["meter_mwh"] for row in ledger), 6)
+    contracts = round(sum(row["contract_mwh"] for row in ledger), 6)
+    result = {"cash_yuan": cash, "contract_effect_yuan": contract_effect,
+              "meter_mwh": meter, "realized_spot_mwh": round(meter - contracts, 6),
+              "plan": deepcopy(entry["plans"].get(actor, {}))}
+    if actor == "factory":
+        produced, remaining = session.world.state.produced, session.world.state.production_remaining
+        penalty = remaining * 800
+        result.update(produced=produced, remaining=remaining,
+                      undelivered_penalty_yuan=penalty,
+                      contribution_yuan=produced * 650 - cash - penalty)
+    return result
+
+
+def _contract_impacts(entry, actor, actual_cash):
+    session = entry["session"]
+    impacts = []
+    for trade in session.market.trades:
+        if actor not in (trade.buyer_id, trade.seller_id) or trade.delivery_day != session.delivery_day:
+            continue
+        sign = 1 if trade.buyer_id == actor else -1
+        hour = trade.period
+        rows = [session.ledger[i] for i, physical in enumerate(session.world.rows)
+                if physical["step"] // 4 == hour]
+        if not rows:
+            continue
+        reference = sum(row["reference_price_yuan_per_mwh"] for row in rows) / len(rows)
+        effect = sign * trade.quantity_mwh * (trade.price * 1000 - reference)
+        impacts.append({"trade_id": trade.id, "order_id": trade.buy_order_id if sign > 0 else trade.sell_order_id,
+                        "hour": hour, "side": "buy" if sign > 0 else "sell",
+                        "quantity_mwh": trade.quantity_mwh, "price_yuan_per_mwh": trade.price * 1000,
+                        "reference_price_yuan_per_mwh": round(reference, 6),
+                        "effect_yuan": round(effect, 6),
+                        "cash_without_this_contract_yuan": round(actual_cash - effect, 6),
+                        "interpretation": "Fixed actual physical path; not a whole-market counterfactual or optimal strategy."})
+    return impacts
+
+
+def _snapshot(entry, account, store=None):
     room, s = entry["room"], entry["session"]
     actor, admin = _actor(account, entry), account.get("role") in {"admin", "super_admin"}
-    if account.get("role") == "member" and actor is None and room["started"]:
+    if account.get("role") == "member" and actor is None and (room["started"] or room.get("practice")):
         raise ApiError(403, "not a participant in this room")
     claimed = {v: k for k, v in entry["claims"].items()}
     public = s.world.observe()
@@ -272,6 +388,7 @@ def _snapshot(entry, account):
     if actor == "hydro":
         own["resources"] = {"reservoir_m3": s.world.state.reservoir_m3,
                             "capacity_m3": s.world.reservoir_limit_m3}
+    exposure = _exposure(actor, hourly, s.ledger) if actor else None
     history = [{k: r[k] for k in ("step", "available_mw", "generation_mw", "prices_yuan_per_mwh", "flows_mw", "unserved_mw")} for r in s.world.rows]
     claimable = [a for a in ACTORS if a not in {"residents", "external"} and not (a == "thermal" and room["scripted_opponent"])]
     actors = [{"id": a, "name": _actor_name(a, room),
@@ -282,6 +399,11 @@ def _snapshot(entry, account):
            "room": {**room, "clock": entry["clock"].snapshot(), "completed": room["steps"] == 96}, "actors": actors, "public_world": public,
            "forecast": s.initial_forecast, "book": book, "own": own, "history": history,
            "disclaimer": "Synthetic teaching CfD; not V6 settlement. Cost dispatch is not strategic bidding."}
+    own_state = ({k: deepcopy(own[k]) for k in
+                  ("plan", "orders", "trades", "hourly", "totals", "resources", "production",
+                   "actions_used", "actions_remaining") if k in own} if actor else None)
+    out["observation_version"] = _observation_ref(entry, account, actor, public, book,
+                                                   s.initial_forecast, exposure, own_state)
     if room["steps"] == 96:
         own_result = {"cash_yuan": totals["cash_yuan"], "meter_mwh": totals["meter_mwh"]}
         if actor == "factory":
@@ -293,6 +415,35 @@ def _snapshot(entry, account):
         out["result"] = {"own": own_result,
                          "public_balance_yuan": s.report()["cash_balance_yuan"],
                          "counterfactual": (entry.get("counterfactual") or {}).get(actor) if actor else None}
+    if actor is not None or admin:
+        claimed_members = set(entry["claims"])
+        matching_child = next((candidate for candidate in (store.rooms.values() if store else [])
+                               if candidate["room"].get("parent_room_id") == room["id"]), None)
+        retry_eligible = bool(room["steps"] == 96 and not room.get("practice") and entry["claims"] and
+                              "battery" not in entry["claims"].values())
+        retry = {"allowed": bool(admin and retry_eligible),
+                 "state": "created" if matching_child else
+                         "available" if retry_eligible else "not_available",
+                 "room_id": matching_child["room"]["id"] if matching_child and account.get("username") in claimed_members or matching_child and admin else None,
+                 "parent_room_id": room.get("parent_room_id")}
+        own_events = [deepcopy(event) for event in entry.get("audit", [])
+                      if actor is not None and event.get("username") == account.get("username") and event.get("actor") == actor]
+        impacts = _contract_impacts(entry, actor, totals["cash_yuan"]) if actor is not None and room["steps"] == 96 else []
+        comparison = None
+        if room.get("practice") and room["steps"] == 96 and store:
+            parent = store.rooms.get(room.get("parent_room_id"))
+            if parent and actor in parent["claims"].values() and account.get("username") in parent["claims"]:
+                previous = _own_result_metrics(parent, actor)
+                current = _own_result_metrics(entry, actor)
+                comparison = {"parent_room_id": room["parent_room_id"], "previous": previous, "current": current,
+                              "difference_cash_yuan": round(current["cash_yuan"] - previous["cash_yuan"], 6),
+                              "interpretation": "Same seed and exogenous scenario; strategy replay comparison, not a fair competition score."}
+        review = {"schema_version": 1, "events": own_events, "contract_impacts": impacts,
+                  "exposure": {"realized_spot_mwh": exposure["realized_spot_mwh"],
+                               "planned_uncovered_mwh": exposure["planned_uncovered_mwh"],
+                               "hourly": exposure["hourly"]} if exposure else None,
+                  "retry": retry, "comparison": comparison}
+        out["review"] = review
     return out
 
 
@@ -335,11 +486,11 @@ def handle_request(method, parts, query, body, account, directory):
                     if not e:
                         if rid in store.unavailable: raise ApiError(503, "该房间记录无法在当前代码下恢复；原记录已保留，请使用原版本查看。")
                         raise ApiError(404, "room not found")
-                    return 200, _snapshot(e, account)
+                    return 200, _snapshot(e, account, store)
                 rid = next(reversed(store.rooms), None)
                 if rid is None:
                     return 200, {"account": _public_account(account), "room": None, "unavailable_rooms": sorted(store.unavailable) if account.get("role") in {"admin", "super_admin"} else []}
-                return 200, {**_snapshot(store.rooms[rid], account), "unavailable_rooms": sorted(store.unavailable) if account.get("role") in {"admin", "super_admin"} else []}
+                return 200, {**_snapshot(store.rooms[rid], account, store), "unavailable_rooms": sorted(store.unavailable) if account.get("role") in {"admin", "super_admin"} else []}
             if method == "POST" and parts == ["api", "world", "rooms"]:
                 _admin(account); _fields(body, {"delivery_day", "seed", "scenario", "scripted_opponent", "clock"})
                 if any(e["room"]["steps"] < 96 for e in store.rooms.values()): raise ApiError(409, "finish the current world room first")
@@ -351,26 +502,62 @@ def handle_request(method, parts, query, body, account, directory):
                 rid = token_hex(6); created_order = store.next_order
                 task = 480. if scenario == "light_load" else 1680.
                 e = {"room": {"id": rid, "created_order": created_order, "delivery_day": day.isoformat(), "seed": seed, "scenario": scenario,
-                    "revision": 0, "started": False, "closed": False, "steps": 0, "scripted_opponent": scripted},
+                    "revision": 0, "started": False, "closed": False, "steps": 0, "scripted_opponent": scripted,
+                    "practice": False, "parent_room_id": None},
                     "session": WorldTrainingSession(seed, day, task), "claims": {},
                     "plans": {"factory": {"factory_mw": task / 24}}, "counterfactual": None,
-                    "clock": TrainingClock.from_options(body.get("clock"))}
+                    "clock": TrainingClock.from_options(body.get("clock")), "audit": [], "_observation_cache": {}}
                 store.save(rid, e); store.rooms[rid] = e; store.next_order += 1
-                return 201, _snapshot(e, account)
+                return 201, _snapshot(e, account, store)
             if len(parts) not in (4, 5) or parts[:2] != ["api", "world"] or parts[2] != "rooms": raise ApiError(404, "not found")
             rid, action = parts[3], parts[4] if len(parts) == 5 else None
             e = store.rooms.get(rid)
             if not e:
                 if rid in store.unavailable: raise ApiError(503, "该房间记录无法在当前代码下恢复；原记录已保留，请使用原版本查看。")
                 raise ApiError(404, "room not found")
-            if method == "GET" and action is None: return 200, _snapshot(e, account)
+            if method == "GET" and action is None: return 200, _snapshot(e, account, store)
+            if method == "POST" and action == "retry":
+                _admin(account)
+                _fields(body, {"revision"})
+                if type(body.get("revision")) is not int or body["revision"] != e["room"]["revision"]:
+                    raise ApiError(409, "stale revision")
+                child = next((candidate for candidate in store.rooms.values()
+                              if candidate["room"].get("parent_room_id") == rid), None)
+                if child:
+                    return 200, _snapshot(child, account, store)
+                if (e["room"].get("practice") or e["room"]["steps"] != 96 or not e["claims"] or
+                        "battery" in e["claims"].values()):
+                    raise ApiError(409, "completed source room with claimed participants required")
+                if any(candidate["room"]["steps"] < 96 for candidate in store.rooms.values()):
+                    raise ApiError(409, "finish the current world room first")
+                source_room = e["room"]
+                child_id = token_hex(6)
+                task = e["session"].factory_task_units
+                options = {"mode": e["clock"].mode, "trading_seconds": e["clock"].trading_seconds,
+                           "delivery_seconds_per_step": e["clock"].delivery_seconds_per_step}
+                child = {"room": {"id": child_id, "created_order": store.next_order,
+                                   "delivery_day": source_room["delivery_day"], "seed": source_room["seed"],
+                                   "scenario": source_room["scenario"], "revision": 0, "started": False,
+                                   "closed": False, "steps": 0,
+                                   "scripted_opponent": source_room["scripted_opponent"],
+                                   "practice": True, "parent_room_id": rid},
+                         "session": WorldTrainingSession(source_room["seed"],
+                                                          date.fromisoformat(source_room["delivery_day"]), task),
+                         "claims": deepcopy(e["claims"]),
+                         "plans": {"factory": {"factory_mw": task / 24}},
+                         "counterfactual": None, "clock": TrainingClock.from_options(options),
+                         "audit": [], "_observation_cache": {}}
+                store.save(child_id, child)
+                store.rooms[child_id] = child
+                store.next_order += 1
+                return 201, _snapshot(child, account, store)
             if method != "POST" or action not in {"claim", "start", "orders", "cancel", "plan", "advance", "clock-pause", "clock-resume", "clock-step", "clock-end-trading"}: raise ApiError(404, "not found")
             if e["clock"].error and action != "clock-pause":
                 raise ApiError(503, "clock stopped after a processing error; inspect the saved room")
             if e["room"]["steps"] == 96: raise ApiError(409, "room is complete")
             allowed = {"claim": {"revision", "actor"}, "start": {"revision"},
-                       "orders": {"revision", "side", "hour", "quantity_mwh", "price_yuan_per_mwh"},
-                       "cancel": {"revision", "order_id"}, "plan": {"revision", "factory_mw", "battery_mw"},
+                       "orders": {"revision", "side", "hour", "quantity_mwh", "price_yuan_per_mwh", "observation_version"},
+                       "cancel": {"revision", "order_id", "observation_version"}, "plan": {"revision", "factory_mw", "battery_mw", "observation_version"},
                        "advance": {"revision", "steps"},
                        **{name: {"revision"} for name in ("clock-pause", "clock-resume", "clock-step", "clock-end-trading")}}
             if action not in allowed: raise ApiError(404, "not found")
@@ -380,8 +567,15 @@ def handle_request(method, parts, query, body, account, directory):
             c = deepcopy(e); room, s = c["room"], c["session"]
             previous_phase = c["clock"].phase
             previous_physical_step = room["steps"]
+            revision_before = room["revision"]
+            audit_enabled = action in {"orders", "cancel", "plan"} and actor is not None
+            audit_observation = (_action_observation(c, account, actor, body.get("observation_version"))
+                                 if audit_enabled else None)
+            trades_before = len(s.market.trades)
+            audit_detail = None
             if action == "claim":
                 if account.get("role") not in {"member", "admin", "super_admin"}: raise ApiError(403, "participant access required")
+                if room.get("practice"): raise ApiError(403, "practice room keeps its source participants")
                 if room["started"] or account["username"] in c["claims"]: raise ApiError(409, "claim unavailable")
                 a = body.get("actor"); available = [x for x in ACTORS if x not in {"residents", "external"} and not (x == "thermal" and room["scripted_opponent"])]
                 if a not in available or a in c["claims"].values(): raise ApiError(409, "actor unavailable")
@@ -406,20 +600,31 @@ def handle_request(method, parts, query, body, account, directory):
                                if o.agent_id == actor and o.period == h and o.status == "open")
                 if abs(net) + reserved + q > _forecast(s, actor, h) * 1.5 + 1e-9:
                     raise ApiError(400, "quantity exceeds remaining actor forecast bound")
-                s.order(actor, side, h, p / 1000., q)
+                order = s.order(actor, side, h, p / 1000., q)
+                audit_detail = {"order_id": order.id, "side": side, "hour": h,
+                                "quantity_mwh": q, "price_yuan_per_mwh": p}
             elif action == "cancel":
                 if c["clock"].phase != "trading" or s.closed: raise ApiError(409, "contract window is closed")
                 if actor is None: raise ApiError(403, "participant required")
-                s.cancel(actor, body.get("order_id"))
+                order_id = body.get("order_id")
+                old_order = s.market.orders.get(order_id)
+                s.cancel(actor, order_id)
+                audit_detail = {"order_id": order_id,
+                                "hour": old_order.period if old_order else None,
+                                "side": old_order.side if old_order else None,
+                                "quantity_mwh": old_order.quantity_mwh if old_order else None,
+                                "price_yuan_per_mwh": old_order.price * 1000 if old_order else None}
             elif action == "plan":
                 if not room["started"] or actor not in {"factory", "battery"}: raise ApiError(403, "factory or battery participant required")
                 keys = {"factory": {"factory_mw"}, "battery": {"battery_mw"}}[actor]
-                if set(body) - {"revision"} - keys: raise ApiError(400, "plan may only set own control")
+                if set(body) - {"revision", "observation_version"} - keys: raise ApiError(400, "plan may only set own control")
                 plan = c["plans"].setdefault(actor, {})
+                plan_before = deepcopy(plan)
                 for k in keys & set(body):
                     v = body[k]; lo, hi = (0, 84) if k == "factory_mw" else (-10, 10)
                     if type(v) not in (int, float) or not math.isfinite(v) or not lo <= v <= hi: raise ApiError(400, "invalid plan")
                     plan[k] = v
+                audit_detail = {"plan_before": plan_before, "plan_after": deepcopy(plan)}
             elif action == "advance":
                 _admin(account)
                 if c["clock"].error:
@@ -447,12 +652,75 @@ def handle_request(method, parts, query, body, account, directory):
                     c["clock"].phase != previous_phase or
                     room["steps"] != previous_physical_step):
                 room["revision"] += 1
+            if audit_enabled and audit_detail is not None:
+                post_view = _snapshot(c, account, store)
+                post_exposure = (post_view.get("review") or {}).get("exposure")
+                trade_delta = s.market.trades[trades_before:]
+                timestamp = _utc_now()
+                action_event = {"event_type": action[:-1] if action == "orders" else action,
+                                "id": token_hex(8), "occurred_at_utc": timestamp,
+                                "username": account.get("username"), "actor": actor,
+                                "revision_before": revision_before, "revision_after": room["revision"],
+                                **audit_detail,
+                                "trade_ids": [trade.id for trade in trade_delta],
+                                "observation_ref": {"version": audit_observation.get("version"),
+                                                    "source": audit_observation.get("source")},
+                                "observation": {k: deepcopy(v) for k, v in audit_observation.items()
+                                                if k not in {"version", "source", "proof_of_read"}},
+                                "proof_of_read": False,
+                                "exposure_before": deepcopy(audit_observation.get("own_exposure")),
+                                "exposure_after": deepcopy(post_exposure)}
+                c.setdefault("audit", []).append(action_event)
+                for trade in trade_delta:
+                    own_side = "buy" if trade.buyer_id == actor else "sell"
+                    c["audit"].append({"event_type": "trade", "id": token_hex(8),
+                                       "occurred_at_utc": _utc_now(),
+                                       "username": account.get("username"), "actor": actor,
+                                       "trade_id": trade.id,
+                                       "order_id": trade.buy_order_id if own_side == "buy" else trade.sell_order_id,
+                                       "hour": trade.period, "side": own_side,
+                                       "quantity_mwh": trade.quantity_mwh,
+                                       "price_yuan_per_mwh": trade.price * 1000,
+                                       "counterparty_actor": trade.seller_id if own_side == "buy" else trade.buyer_id,
+                                       "revision_before": revision_before,
+                                       "revision_after": room["revision"],
+                                       "observation_ref": {"version": audit_observation.get("version"),
+                                                           "source": audit_observation.get("source")},
+                                       "proof_of_read": False})
+                    claimed_by = {claimed_actor: username for username, claimed_actor in e["claims"].items()}
+                    for passive_actor in (trade.buyer_id, trade.seller_id):
+                        if passive_actor == actor or passive_actor not in claimed_by:
+                            continue
+                        passive_user = claimed_by[passive_actor]
+                        passive_obs = _passive_observation(e, passive_user, passive_actor, store)
+                        passive_account = {"username": passive_user, "role": "member"}
+                        passive_after = _snapshot(c, passive_account, store).get("review", {}).get("exposure")
+                        passive_side = "buy" if trade.buyer_id == passive_actor else "sell"
+                        c["audit"].append({"event_type": "trade", "id": token_hex(8),
+                                           "occurred_at_utc": _utc_now(), "username": passive_user,
+                                           "actor": passive_actor, "action_context": "passive_fill",
+                                           "trade_id": trade.id,
+                                           "order_id": trade.buy_order_id if passive_side == "buy" else trade.sell_order_id,
+                                           "hour": trade.period, "side": passive_side,
+                                           "quantity_mwh": trade.quantity_mwh,
+                                           "price_yuan_per_mwh": trade.price * 1000,
+                                           "counterparty_actor": actor,
+                                           "initiated_by_actor": actor,
+                                           "revision_before": revision_before,
+                                           "revision_after": room["revision"],
+                                           "observation_ref": {"version": passive_obs.get("version"),
+                                                               "source": passive_obs.get("source")},
+                                           "observation": {k: deepcopy(v) for k, v in passive_obs.items()
+                                                           if k not in {"version", "source", "proof_of_read"}},
+                                           "proof_of_read": False,
+                                           "exposure_before": deepcopy(passive_obs.get("own_exposure")),
+                                           "exposure_after": deepcopy(passive_after)})
             store.save(rid, c)
             # Economic requests do not extend an already running deadline.
             if action in {"start", "clock-resume", "clock-step"}:
                 c["clock"].published()
             store.rooms[rid] = c
-            return 200, _snapshot(c, account)
+            return 200, _snapshot(c, account, store)
     except ApiError as err: return err.status, {"error": err.message}
     except (ValueError, MarketError) as err: return 400, {"error": str(err)}
     except (RuntimeError, OSError) as err: return 503, {"error": type(err).__name__}
