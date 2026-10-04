@@ -9,6 +9,7 @@ from secrets import token_hex
 from threading import RLock
 
 from arena.core import MarketError
+from arena.training_clock import TrainingClock
 from .world_training import WorldTrainingSession
 from .world import ASSET_NODES
 
@@ -43,7 +44,26 @@ class Store:
             try:
                 self.rooms[raw["room"]["id"]] = {"room": raw["room"], "session": WorldTrainingSession.replay(raw["record"]),
                                                     "claims": raw["claims"], "plans": raw["plans"],
-                                                    "counterfactual": raw.get("counterfactual")}
+                                                    "counterfactual": raw.get("counterfactual"), "clock": TrainingClock.restore(raw["clock"])}
+                entry = self.rooms[raw["room"]["id"]]
+                if raw.get("clock_cursor") != _cursor(entry):
+                    del self.rooms[raw["room"]["id"]]
+                    raise ValueError("clock and economic cursor differ")
+                clock, room = entry["clock"], entry["room"]
+                session = entry["session"]
+                if (room["steps"] != session.world.state.step or
+                        room["steps"] != len(session.ledger) or
+                        (room["steps"] > 0 and not session.closed) or
+                        (not room["started"] and session.commands)):
+                    del self.rooms[raw["room"]["id"]]
+                    raise ValueError("room progress differs from replayed physical state")
+                valid = ((not room["started"] and clock.phase == "waiting" and room["steps"] == 0) or
+                         (room["started"] and clock.phase == "trading" and room["steps"] == 0 and not room["closed"]) or
+                         (room["started"] and clock.phase == "delivery" and room["steps"] < 96 and room["closed"]) or
+                         (clock.phase == "review" and room["steps"] == 96 and room["closed"]))
+                if not valid:
+                    del self.rooms[raw["room"]["id"]]
+                    raise ValueError("clock phase differs from physical cursor")
             except (OSError, ValueError, KeyError, TypeError, RuntimeError) as exc:
                 # Preserve the archive and reject this room. Never migrate or
                 # silently recompute it, and do not block unrelated rooms.
@@ -51,7 +71,8 @@ class Store:
 
     def save(self, rid, entry):
         raw = {"room": entry["room"], "claims": entry["claims"], "plans": entry["plans"],
-               "counterfactual": entry.get("counterfactual"), "record": entry["session"].export()}
+               "counterfactual": entry.get("counterfactual"), "record": entry["session"].export(),
+               "clock": entry["clock"].export(), "clock_cursor": _cursor(entry)}
         path = self.directory / f"{rid}.json"; tmp = path.with_suffix(".tmp")
         tmp.write_text(json.dumps(raw, ensure_ascii=False, allow_nan=False), encoding="utf-8")
         tmp.replace(path)
@@ -66,6 +87,95 @@ def _store(directory):
 
 def _fields(body, allowed):
     if not isinstance(body, dict) or set(body) - allowed: raise ApiError(400, "invalid or unknown fields")
+
+
+def _cursor(entry):
+    room = entry["room"]
+    return {"steps": room["steps"], "started": room["started"], "closed": room["closed"],
+            "commands": len(entry["session"].commands), "trade_step": entry["clock"].trade_step,
+            "physical_step": entry["session"].world.state.step}
+
+
+def _end_trading(entry):
+    clock = entry["clock"]
+    if clock.phase != "trading":
+        raise ApiError(409, "clock is not in trading preparation")
+    clock.sync("delivery", 20)
+    entry["room"]["closed"] = True
+
+
+def _delivery_step(entry):
+    room, s = entry["room"], entry["session"]
+    if room["steps"] >= 96:
+        raise ApiError(409, "room is complete")
+    h = s.world.state.step // 4
+    controls = {"factory_mw": entry["plans"].get("factory", {}).get("factory_mw", s.factory_task_units / 24),
+                "battery_mw": entry["plans"].get("battery", {}).get("battery_mw", 0.)}
+    if room["scenario"] == "cloudy" and 10 <= h < 16: controls["solar_multiplier"] = .25
+    if room["scenario"] == "outage" and 10 <= h < 16: controls["thermal_available"] = False
+    if room["scenario"] == "congested": controls["line_capacity_multiplier"] = .3
+    if room["scenario"] == "tight":
+        controls["line_capacity_multiplier"] = .3
+        if 10 <= h < 16: controls["thermal_available"] = False
+    s.advance(**controls)
+    room["steps"] += 1
+    room["closed"] = True
+    if room["steps"] == 96:
+        entry["clock"].sync("review", 20)
+        entry["counterfactual"] = {a: _counterfactual(entry, a) for a in set(entry["claims"].values())}
+
+
+def _clock_step(entry):
+    clock = entry["clock"]
+    if clock.phase == "trading":
+        step = clock.trade_step + 1
+        if step == 20:
+            _end_trading(entry)
+        else:
+            clock.sync("trading", step)
+    elif clock.phase == "delivery":
+        _delivery_step(entry)
+    else:
+        raise ApiError(409, "clock is not in an active phase")
+    clock.reset_interval()
+
+
+def _drain_clock(store, rid):
+    entry = store.rooms[rid]
+    if not entry["clock"].running:
+        return
+    candidate = deepcopy(entry)
+    if not candidate["clock"].due():
+        return
+    try:
+        previous_phase = candidate["clock"].phase
+        previous_physical_step = candidate["room"]["steps"]
+        _clock_step(candidate)
+        # A preparation tick changes only the operational clock. Keep the
+        # public revision stable so a participant's open order form stays
+        # valid across harmless countdown steps. Phase changes and physical
+        # delivery still invalidate stale observations.
+        if (candidate["clock"].phase != previous_phase or
+                candidate["room"]["steps"] != previous_physical_step):
+            candidate["room"]["revision"] += 1
+        store.save(rid, candidate)
+        candidate["clock"].published()
+        store.rooms[rid] = candidate
+    except Exception as exc:
+        # Candidate economics never become visible after a failed save/step.
+        entry["clock"].pause()
+        entry["clock"].error = type(exc).__name__
+
+
+def tick_clocks(directory):
+    """Server worker entry; do not load archived rooms merely to start clocks."""
+    key = str(Path(directory).resolve())
+    with _stores_lock:
+        store = _stores.get(key)
+    if store is not None:
+        with store.lock:
+            for rid in list(store.rooms):
+                _drain_clock(store, rid)
 
 
 def _admin(account):
@@ -169,7 +279,7 @@ def _snapshot(entry, account):
                "claimable": a in claimable, "claimed": a in claimed, "scripted": a == "thermal" and room["scripted_opponent"],
                "description": _actor_description(a, s.factory_task_units)} for a in ACTORS]
     out = {"account": _public_account(account),
-           "room": {**room, "completed": room["steps"] == 96}, "actors": actors, "public_world": public,
+           "room": {**room, "clock": entry["clock"].snapshot(), "completed": room["steps"] == 96}, "actors": actors, "public_world": public,
            "forecast": s.initial_forecast, "book": book, "own": own, "history": history,
            "disclaimer": "Synthetic teaching CfD; not V6 settlement. Cost dispatch is not strategic bidding."}
     if room["steps"] == 96:
@@ -215,6 +325,8 @@ def handle_request(method, parts, query, body, account, directory):
         if not isinstance(account, dict): raise ApiError(401, "authentication required")
         store = _store(directory)
         with store.lock:
+            for clock_rid in list(store.rooms):
+                _drain_clock(store, clock_rid)
             if method == "GET" and parts == ["api", "world"]:
                 rid = (query or {}).get("room_id")
                 if isinstance(rid, list): rid = rid[0] if rid else None
@@ -229,7 +341,7 @@ def handle_request(method, parts, query, body, account, directory):
                     return 200, {"account": _public_account(account), "room": None, "unavailable_rooms": sorted(store.unavailable) if account.get("role") in {"admin", "super_admin"} else []}
                 return 200, {**_snapshot(store.rooms[rid], account), "unavailable_rooms": sorted(store.unavailable) if account.get("role") in {"admin", "super_admin"} else []}
             if method == "POST" and parts == ["api", "world", "rooms"]:
-                _admin(account); _fields(body, {"delivery_day", "seed", "scenario", "scripted_opponent"})
+                _admin(account); _fields(body, {"delivery_day", "seed", "scenario", "scripted_opponent", "clock"})
                 if any(e["room"]["steps"] < 96 for e in store.rooms.values()): raise ApiError(409, "finish the current world room first")
                 day_value = body.get("delivery_day", "2026-10-03")
                 if not isinstance(day_value, str): raise ApiError(400, "invalid delivery day")
@@ -241,7 +353,8 @@ def handle_request(method, parts, query, body, account, directory):
                 e = {"room": {"id": rid, "created_order": created_order, "delivery_day": day.isoformat(), "seed": seed, "scenario": scenario,
                     "revision": 0, "started": False, "closed": False, "steps": 0, "scripted_opponent": scripted},
                     "session": WorldTrainingSession(seed, day, task), "claims": {},
-                    "plans": {"factory": {"factory_mw": task / 24}}, "counterfactual": None}
+                    "plans": {"factory": {"factory_mw": task / 24}}, "counterfactual": None,
+                    "clock": TrainingClock.from_options(body.get("clock"))}
                 store.save(rid, e); store.rooms[rid] = e; store.next_order += 1
                 return 201, _snapshot(e, account)
             if len(parts) not in (4, 5) or parts[:2] != ["api", "world"] or parts[2] != "rooms": raise ApiError(404, "not found")
@@ -251,17 +364,22 @@ def handle_request(method, parts, query, body, account, directory):
                 if rid in store.unavailable: raise ApiError(503, "该房间记录无法在当前代码下恢复；原记录已保留，请使用原版本查看。")
                 raise ApiError(404, "room not found")
             if method == "GET" and action is None: return 200, _snapshot(e, account)
-            if method != "POST" or action not in {"claim", "start", "orders", "cancel", "plan", "advance"}: raise ApiError(404, "not found")
+            if method != "POST" or action not in {"claim", "start", "orders", "cancel", "plan", "advance", "clock-pause", "clock-resume", "clock-step", "clock-end-trading"}: raise ApiError(404, "not found")
+            if e["clock"].error and action != "clock-pause":
+                raise ApiError(503, "clock stopped after a processing error; inspect the saved room")
             if e["room"]["steps"] == 96: raise ApiError(409, "room is complete")
             allowed = {"claim": {"revision", "actor"}, "start": {"revision"},
                        "orders": {"revision", "side", "hour", "quantity_mwh", "price_yuan_per_mwh"},
                        "cancel": {"revision", "order_id"}, "plan": {"revision", "factory_mw", "battery_mw"},
-                       "advance": {"revision", "steps"}}
+                       "advance": {"revision", "steps"},
+                       **{name: {"revision"} for name in ("clock-pause", "clock-resume", "clock-step", "clock-end-trading")}}
             if action not in allowed: raise ApiError(404, "not found")
             _fields(body, allowed[action])
             if type(body.get("revision")) is not int or body["revision"] != e["room"]["revision"]: raise ApiError(409, "stale revision")
             actor, admin = _actor(account, e), account.get("role") in {"admin", "super_admin"}
             c = deepcopy(e); room, s = c["room"], c["session"]
+            previous_phase = c["clock"].phase
+            previous_physical_step = room["steps"]
             if action == "claim":
                 if account.get("role") not in {"member", "admin", "super_admin"}: raise ApiError(403, "participant access required")
                 if room["started"] or account["username"] in c["claims"]: raise ApiError(409, "claim unavailable")
@@ -273,10 +391,11 @@ def handle_request(method, parts, query, body, account, directory):
                 if room["started"]: raise ApiError(409, "already started")
                 if not c["claims"]: raise ApiError(409, "claim a participant before starting")
                 room["started"] = True
+                c["clock"].begin()
                 if room["scripted_opponent"]:
                     for h in range(24): s.order("thermal", "sell", h, .284, 70.)
             elif action == "orders":
-                if not room["started"] or s.closed: raise ApiError(409, "trading is closed")
+                if not room["started"] or c["clock"].phase != "trading" or s.closed: raise ApiError(409, "trading is closed")
                 if actor is None: raise ApiError(403, "participant required")
                 h, q, p, side = body.get("hour"), body.get("quantity_mwh"), body.get("price_yuan_per_mwh"), body.get("side")
                 if type(h) is not int or not 0 <= h < 24 or type(q) not in (int, float) or not math.isfinite(q) or q <= 0 or type(p) not in (int, float) or not math.isfinite(p): raise ApiError(400, "invalid order")
@@ -289,7 +408,7 @@ def handle_request(method, parts, query, body, account, directory):
                     raise ApiError(400, "quantity exceeds remaining actor forecast bound")
                 s.order(actor, side, h, p / 1000., q)
             elif action == "cancel":
-                if s.closed: raise ApiError(409, "contract window is closed")
+                if c["clock"].phase != "trading" or s.closed: raise ApiError(409, "contract window is closed")
                 if actor is None: raise ApiError(403, "participant required")
                 s.cancel(actor, body.get("order_id"))
             elif action == "plan":
@@ -303,25 +422,35 @@ def handle_request(method, parts, query, body, account, directory):
                     plan[k] = v
             elif action == "advance":
                 _admin(account)
+                if c["clock"].error:
+                    raise ApiError(409, "clock stopped after a processing error; inspect the saved room")
                 n = body.get("steps")
                 remaining = 96 - room["steps"]
                 if not room["started"] or type(n) is not int or n not in {1, 4, 96} or (n != 96 and n > remaining): raise ApiError(400, "invalid advance size")
                 n = remaining if n == 96 else n
+                if c["clock"].running: raise ApiError(409, "pause the clock before manual advance")
+                if c["clock"].phase == "trading":
+                    _end_trading(c)
                 for _ in range(n):
-                    i = s.world.state.step; h = i // 4
-                    controls = {"factory_mw": c["plans"].get("factory", {}).get("factory_mw", s.factory_task_units / 24), "battery_mw": c["plans"].get("battery", {}).get("battery_mw", 0.)}
-                    if room["scenario"] == "cloudy" and 10 <= h < 16: controls["solar_multiplier"] = .25
-                    if room["scenario"] == "outage" and 10 <= h < 16: controls["thermal_available"] = False
-                    if room["scenario"] == "congested": controls["line_capacity_multiplier"] = .3
-                    if room["scenario"] == "tight":
-                        controls["line_capacity_multiplier"] = .3
-                        if 10 <= h < 16: controls["thermal_available"] = False
-                    s.advance(**controls); room["steps"] += 1
-                room["closed"] = s.closed
-                if room["steps"] == 96:
-                    c["counterfactual"] = {a: _counterfactual(c, a) for a in set(c["claims"].values())}
-            room["revision"] += 1
+                    _delivery_step(c)
+            elif action.startswith("clock-"):
+                _admin(account)
+                clock = c["clock"]
+                if action == "clock-pause": clock.pause()
+                elif action == "clock-resume": clock.resume()
+                else:
+                    if clock.running: raise ApiError(409, "pause the clock before manual advance")
+                    if clock.error: raise ApiError(409, "clock stopped after a processing error; inspect the saved room")
+                    if action == "clock-end-trading": _end_trading(c)
+                    else: _clock_step(c)
+            if (not action.startswith("clock-") or
+                    c["clock"].phase != previous_phase or
+                    room["steps"] != previous_physical_step):
+                room["revision"] += 1
             store.save(rid, c)
+            # Economic requests do not extend an already running deadline.
+            if action in {"start", "clock-resume", "clock-step"}:
+                c["clock"].published()
             store.rooms[rid] = c
             return 200, _snapshot(c, account)
     except ApiError as err: return err.status, {"error": err.message}

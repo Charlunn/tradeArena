@@ -3,6 +3,7 @@ const safe = (value) => String(value ?? '').replace(/[&<>"']/g, (ch) => ({'&':'&
 const fmt = (value, digits = 2) => Number(value ?? 0).toLocaleString('zh-CN', {minimumFractionDigits:digits,maximumFractionDigits:digits});
 const STORAGE = 'elec-trade-arena-room-v1';
 const state = {session:null, room:null, lobby:null, selectedDay:null, selectedPeriod:null, busy:false, polling:false};
+const isTradeOpen = room => !!room.started && !room.finished && !!room.earliest_delivery && (!room.clock || room.clock.phase === 'trading');
 let noticeTimer;
 
 function notice(message, error=false) {
@@ -87,8 +88,9 @@ function renderOwn(room) {
   const forecast = own.forecast_mwh[period], position = own.positions_mwh[period];
   const settled = seat.side === 'sell' ? -own.total_yuan : own.total_yuan;
   $('own-summary').innerHTML = `规模：${safe(own.size)}（相对权重 ${fmt(own.size_weight,2)}）。下一个交割日 ${safe(room.earliest_delivery || '暂无')}，${String(period).padStart(2,'0')}:00 预计${seat.side === 'buy' ? '购电' : '发电'} ${forecast == null ? '—' : fmt(forecast,3)} MWh，持仓 ${position == null ? '—' : fmt(position,3)} MWh。剩余挂撤单 ${own.actions_remaining} 次。已交割${seat.side === 'sell' ? '收入' : '电费'} ${fmt(Math.abs(settled) < .005 ? 0 : settled,2)} 元。`;
-  $('room-order-form').querySelector('button').disabled = !room.started || room.finished || !room.earliest_delivery;
-  $('own-orders').innerHTML = own.orders.length ? own.orders.slice(-20).reverse().map((order) => `<div class="order-row"><span>${safe(order.delivery_day)} ${String(order.period).padStart(2,'0')}:00 · ${order.side === 'buy' ? '买' : '卖'} ${fmt(order.price,4)} · 剩 ${fmt(order.remaining_mwh,3)}</span>${order.status === 'open' ? `<button class="secondary" data-cancel="${order.id}" type="button">撤单</button>` : `<span>${safe(order.status)}</span>`}</div>`).join('') : '<p class="note">尚无委托。</p>';
+  const tradeWindow=isTradeOpen(room);
+  $('room-order-form').querySelector('button').disabled = !tradeWindow;
+  $('own-orders').innerHTML = own.orders.length ? own.orders.slice(-20).reverse().map((order) => `<div class="order-row"><span>${safe(order.delivery_day)} ${String(order.period).padStart(2,'0')}:00 · ${order.side === 'buy' ? '买' : '卖'} ${fmt(order.price,4)} · 剩 ${fmt(order.remaining_mwh,3)}</span>${order.status === 'open' ? `<button class="secondary" data-cancel="${order.id}" type="button" ${tradeWindow?'':'disabled'}>撤单</button>` : `<span>${safe(order.status)}</span>`}</div>`).join('') : '<p class="note">尚无委托。</p>';
   $('room-portfolio').hidden = !own.portfolio_clients?.length;
   if (own.portfolio_clients?.length) $('room-portfolio').textContent = `代理 ${own.portfolio_clients.length} 家零售客户：${own.portfolio_clients.map((client) => client.name).join('、')}。批发购售电按组合负荷管理，客户不会重复出现在批发盘口。`;
   $('room-generator').hidden = own.kind !== 'generator';
@@ -128,9 +130,18 @@ function render(room) {
   $('room-id-label').textContent = state.session.id;
   $('room-day').textContent = room.trading_day;
   $('room-status').textContent = room.finished ? '本月比赛已结算' : room.started ? '比赛进行中 · 页面每3秒同步一次' : state.session.host ? '待开赛 · 请先在管理后台分配成员主体，再开赛。' : '待开赛 · 等待组织者启动比赛。';
+  const clockNode=$('room-clock-status');
+  if(room.clock){
+    const c=room.clock,phase=({waiting:'待开赛',preparation:'开赛准备',trading:'交易阶段',delivery:'交割阶段',review:'复盘与结算'})[c.phase]||'状态待核';
+    const rawSeconds=c.phase==='trading'?c.phase_remaining_seconds:c.remaining_seconds;
+    const remain=rawSeconds==null?'—':`${Math.floor(Math.max(0,Math.ceil(Number(rawSeconds)))/60)}分${String(Math.max(0,Math.ceil(Number(rawSeconds)))%60).padStart(2,'0')}秒`;
+    const timing=c.mode==='manual'?'手动单步，无自动计时':`${c.running?'仿真运行中':'已暂停'} · 阶段剩余 ${remain}`;
+    clockNode.textContent=`${phase} · ${timing} · 第 ${c.trade_step??0}/20 步 · 仿真时间 ${c.simulated_trading_time||'—'}${c.error?` · 错误：${c.error}`:''}`;
+    clockNode.hidden=false;
+  }else clockNode.hidden=true;
   $('room-my-trades').hidden = !room.own;
   $('room-bulk').hidden = !room.own;
-  $('room-bulk').disabled = !room.started || room.finished || !room.earliest_delivery;
+  $('room-bulk').disabled = !isTradeOpen(room);
   $('fusion-room-unit').value = room.own ? (room.seats.find(seat=>seat.id===room.own.seat_id)?.name || room.own.seat_id) : '全场盘口（观察）';
   const used=room.own?.actions_used ?? 0, remaining=room.own?.actions_remaining ?? 0;
   $('room-action-usage').textContent=room.own?`本月操作限制：${used+remaining}　已使用次数：${used}`:'组织者可查看全场盘口';
@@ -180,7 +191,7 @@ function renderFusionRoom(room) {
     const depth=(list,index,side)=>{const order=list[index];return `<td class="${side}">${order?`${fmt(order.price*1000,3)}<small>${fmt(order.remaining_mwh,3)}</small>`:'—'}</td>`;};
     const last=room.recent_trades.filter(trade=>trade.delivery_day===day&&trade.period===hour).at(-1);
     const open=(own?.orders||[]).filter(order=>order.market_type!=='auction'&&order.delivery_day===day&&order.period===hour&&order.status==='open');
-    const canTrade=!!own&&room.started&&!room.finished&&!!room.earliest_delivery;
+    const canTrade=!!own&&isTradeOpen(room);
     const unavailable=!own?'管理员不占用交易主体':!room.started?'比赛尚未开始':'当前不能交易';
     return `<tr><td><span class="period-tag">${String(hour).padStart(2,'0')}:00-${String(hour+1).padStart(2,'0')}:00</span></td><td>${last?fmt(last.price*1000,1):'—'}</td>${[0,1,2].map(i=>depth(bids,i,'bid')).join('')}${[0,1,2].map(i=>depth(asks,i,'ask')).join('')}<td>${own?fmt(own.positions_mwh?.[hour],3):'—'}</td><td>${own?fmt(open.reduce((sum,order)=>sum+order.remaining_mwh,0),3):'—'}</td><td>${own?fmt(own.available_buy_mwh?.[hour],3):'—'}</td><td>${own?fmt(own.available_sell_mwh?.[hour],3):'—'}</td><td class="trade-actions"><button class="quick-buy" type="button" data-room-trade="${hour}" aria-label="${hour} 时段快速交易" title="${canTrade?'快速交易':unavailable}" ${canTrade?'':'disabled'}>＋</button><button class="quick-cancel" type="button" data-room-cancel="${hour}" aria-label="${hour} 时段快速撤销" title="${canTrade?'快速撤销':unavailable}" ${canTrade?'':'disabled'}>−</button></td></tr>`;
   });
