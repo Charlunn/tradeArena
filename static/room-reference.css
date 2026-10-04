@@ -21,3 +21,81 @@
 .auction-entry input[type=number]{width:110px;height:32px;border:1px solid #dcdfe6;border-radius:3px;padding:0 8px;color:#1890ff}.auction-entry input[type=checkbox]{accent-color:#1890ff}.query-tabs select{height:32px;border:1px solid #dcdfe6;background:#fff;color:#606266}
 body.query-view{grid-template-rows:50px 36px 35px 0 auto}.nav-item{height:auto;min-height:40px;line-height:20px;padding-top:10px;padding-bottom:10px;overflow-wrap:anywhere}@media(max-width:850px){.nav-item{height:40px;line-height:20px;overflow-wrap:normal}}
 .statement-detail{padding:15px 20px 20px}.statement-detail .query-table-scroll{max-height:52vh}.statement-detail .modal-actions{margin-top:10px}.statement-detail .query-table{min-width:900px}.statement-detail .query-table th{height:55px}.statement-detail .query-pagination{padding:10px 0}
+
+/* Trading terminal: retain captured components and full depth; prioritize actions. */
+.topbar .badge{flex:none;white-space:nowrap}
+.topbar .account-menu{min-width:0}
+.topbar #account-name{max-width:180px;overflow:hidden;text-overflow:ellipsis}
+.shell{padding:14px 20px 24px}
+#fusion-room-panel{margin:0;padding:12px;box-shadow:none;border-radius:2px}
+.fusion-room-toolbar{height:auto;min-height:36px;flex-wrap:wrap;gap:8px}
+.fusion-room-toolbar label{gap:10px}
+.fusion-room-toolbar label>span{width:auto}
+.fusion-room-toolbar label input{width:220px}
+.fusion-room-toolbar .el-button{padding:8px 14px}
+.fusion-room-subline{height:auto;min-height:44px;gap:8px 16px;flex-wrap:wrap;padding:8px 0;font-size:12px}
+#room-clock-status{color:#435466;line-height:1.5;flex:1 1 320px}
+.toolbar-meta{font-size:12px;white-space:nowrap}
+.market-view-actions{display:flex;gap:8px;align-items:center}
+.fusion-room-subline .el-button{height:28px;padding:5px 10px;font-size:12px}
+#room-depth-toggle{display:none}
+.fusion-room-scroll{height:auto;max-height:calc(100vh - 280px);min-height:280px}
+.fusion-room-table{width:100%;min-width:1050px;font-size:13px}
+.fusion-room-table col{width:70px!important}
+.fusion-room-table col:first-child{width:104px!important}
+.fusion-room-table col:nth-child(n+9):nth-child(-n+12){width:84px!important}
+.fusion-room-table col:last-child{width:92px!important}
+.fusion-room-table th{height:50px;line-height:20px;padding:4px 8px}
+.fusion-room-table td{height:38px;line-height:20px;padding:2px 8px}
+.fusion-room-table small{font-size:12px;line-height:18px}
+.fusion-room-table th:last-child,.fusion-room-table td:last-child{position:sticky;right:0;background:#fff;box-shadow:-2px 0 5px #00000010}
+.fusion-room-table th:last-child{z-index:3;background:#fafafa}
+.fusion-room-table tr:hover td:last-child{background:#f5f7fa}
+.trade-actions button{height:28px;line-height:26px}
+.market-compact{display:none}
+@media(max-width:1200px) and (min-width:851px){
+  .fusion-room-toolbar label{width:auto}
+}
+@media(max-width:850px){
+  .topbar{height:64px;display:grid;grid-template-columns:minmax(0,1fr) auto minmax(65px,100px);grid-template-rows:36px 20px;gap:0 8px;padding:4px 10px}
+  .topbar .brand{overflow:hidden;text-overflow:ellipsis}
+  .topbar .badge{font-size:10px;justify-self:start}
+  .topbar .platform-disclaimer{grid-column:1/-1;grid-row:2;margin:0;font-size:10px;line-height:20px}
+  .topbar .account-menu{grid-column:3;grid-row:1;justify-self:end;max-width:100%}
+  .account-menu summary{padding:6px 0;min-width:0}
+  .account-menu-panel{top:32px}
+  .topbar #account-name{max-width:76px}
+  .system-sidebar nav{scrollbar-width:thin}
+  .nav-item{flex:none}
+  .shell{padding:8px}
+  #fusion-room-panel{padding:8px}
+  .fusion-room-toolbar{gap:6px}
+  .fusion-room-toolbar label{width:100%;font-size:12px}
+  .fusion-room-toolbar label input{flex:1;min-width:0;width:auto}
+  .fusion-room-toolbar .el-button{height:32px;padding:7px 10px;font-size:12px}
+  .fusion-room-subline{gap:6px;padding:8px 0;min-height:0}
+  #room-clock-status{flex-basis:100%;font-size:11px}
+  .toolbar-meta{font-size:11px}
+  .market-view-actions{margin-left:auto;gap:5px}
+  #room-depth-toggle{display:inline-block}
+  .fusion-room-subline .el-button{padding:5px 7px;font-size:11px}
+  .table-scroll-hint{font-size:10px;color:#606266;line-height:16px;margin:0 0 6px}
+  .fusion-room-scroll{max-height:65vh;min-height:250px}
+  .trade-actions button{width:30px;height:32px;line-height:30px;margin:0 1px}
+  #fusion-room-panel:not(.market-depth) .fusion-room-table{width:100%;min-width:0}
+  #fusion-room-panel:not(.market-depth) colgroup{display:none}
+  #fusion-room-panel:not(.market-depth) .fusion-room-table :is(th,td):nth-child(n+3):nth-child(-n+10),
+  #fusion-room-panel:not(.market-depth) .fusion-room-table :is(th,td):nth-child(12){display:none}
+  #fusion-room-panel:not(.market-depth) .market-full{display:none}
+  #fusion-room-panel:not(.market-depth) .market-compact{display:block}
+  #fusion-room-panel:not(.market-depth) .fusion-room-table :is(th,td){font-size:11px;padding:3px 2px;line-height:18px}
+  #fusion-room-panel:not(.market-depth) .fusion-room-table :is(th,td):first-child{width:25%}
+  #fusion-room-panel:not(.market-depth) .fusion-room-table :is(th,td):nth-child(2){width:32%}
+  #fusion-room-panel:not(.market-depth) .fusion-room-table :is(th,td):nth-child(11){width:22%}
+  #fusion-room-panel:not(.market-depth) .fusion-room-table :is(th,td):last-child{width:21%;position:static;box-shadow:none}
+  #fusion-room-panel:not(.market-depth) .fusion-room-table td{height:58px}
+  #fusion-room-panel:not(.market-depth) .period-tag{font-size:10px;padding:0 3px;height:24px;line-height:22px}
+  .last-price{font-size:10px;color:#606266}
+  .compact-book>span,.compact-capacity>span{display:block}
+  .compact-book b{font-weight:400}
+}
