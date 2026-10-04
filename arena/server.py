@@ -1000,51 +1000,56 @@ class ArenaHandler(BaseHTTPRequestHandler):
                         "mode", "available_fraction", "duration_points", "fraction", "orders", "order_ids") if key in body}}
                     prior_events = len(room.market.events)
                     result_order = None
-                    try:
+                    def mutate(candidate):
+                        nonlocal result_order
                         if action == "start":
-                            room.start()
+                            candidate.start()
                         elif action == "advance":
-                            room.advance_day()
-                            room.clock.reset_interval()
+                            candidate.advance_day()
+                            candidate.clock.reset_interval()
                         elif action == "tick":
-                            room.advance_tick()
-                            room.clock.reset_interval()
+                            candidate.advance_tick()
+                            candidate.clock.reset_interval()
                         elif action == "ai-round":
-                            room.ai_round()
+                            candidate.ai_round()
                         elif action == "orders":
-                            result_order = room.submit(seat_id, body["side"], date.fromisoformat(body["delivery_day"]),
-                                                       strict_int(body["period"]), strict_number(body["price"]),
-                                                       strict_number(body["quantity_mwh"]))
+                            result_order = candidate.submit(seat_id, body["side"], date.fromisoformat(body["delivery_day"]),
+                                                            strict_int(body["period"]), strict_number(body["price"]),
+                                                            strict_number(body["quantity_mwh"]))
                         elif action == "orders-batch":
-                            room.submit_batch(seat_id, body["orders"])
+                            candidate.submit_batch(seat_id, body["orders"])
                         elif action == "auction-submit":
-                            room.auction_submit(seat_id, body["orders"])
+                            candidate.auction_submit(seat_id, body["orders"])
                         elif action == "auction-cancel":
-                            room.auction_cancel(seat_id, body["order_ids"])
+                            candidate.auction_cancel(seat_id, body["order_ids"])
                         elif action == "auction-clear":
-                            room.auction_clear(date.fromisoformat(body["delivery_day"]))
+                            candidate.auction_clear(date.fromisoformat(body["delivery_day"]))
                         elif action == "cancel-period":
-                            room.cancel_period(seat_id, body["order_ids"])
+                            candidate.cancel_period(seat_id, body["order_ids"])
                         elif action == "cancel":
-                            room.cancel(seat_id, strict_int(body["order_id"]))
+                            candidate.cancel(seat_id, strict_int(body["order_id"]))
                         elif action == "production-plan":
-                            room.set_production_plan(seat_id, date.fromisoformat(body["delivery_day"]), body["mode"])
+                            candidate.set_production_plan(seat_id, date.fromisoformat(body["delivery_day"]), body["mode"])
                         elif action == "generation-plan":
-                            room.set_generation_plan(seat_id, date.fromisoformat(body["delivery_day"]),
-                                                     strict_number(body["available_fraction"]))
+                            candidate.set_generation_plan(seat_id, date.fromisoformat(body["delivery_day"]),
+                                                          strict_number(body["available_fraction"]))
                         else:
-                            room.curtail(seat_id, strict_int(body["duration_points"]), strict_number(body["fraction"]))
+                            candidate.curtail(seat_id, strict_int(body["duration_points"]), strict_number(body["fraction"]))
+                        candidate.trace(seat_id, "organizer" if is_host else "human", action,
+                                        observation, intent,
+                                        {"accepted": True, "order_id": result_order["id"] if result_order else None,
+                                         "market_event_index_after": len(candidate.market.events),
+                                         "new_market_events": len(candidate.market.events) - prior_events})
+                    try:
+                        # The original fusion terminal shares the same commit
+                        # boundary as the world workspaces. Failed persistence
+                        # must not publish an order, action charge or clock step.
+                        _clock_candidate(room, room_id, mutate, freeze_on_operation_error=False)
                     except (ValueError, MarketError, KeyError, TypeError, OverflowError) as error:
                         room.trace(seat_id, "organizer" if is_host else "human", action,
                                    observation, intent, {"accepted": False, "reason_code": str(error)})
                         save_room(room_id, room)
                         raise
-                    room.trace(seat_id, "organizer" if is_host else "human", action,
-                               observation, intent,
-                               {"accepted": True, "order_id": result_order["id"] if result_order else None,
-                                "market_event_index_after": len(room.market.events),
-                                "new_market_events": len(room.market.events) - prior_events})
-                    save_room(room_id, room)
                     if action == "start" and room.clock.running:
                         room.clock.published()
                     if action.startswith("auction-"):
