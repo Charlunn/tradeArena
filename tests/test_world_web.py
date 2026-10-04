@@ -8,6 +8,23 @@ from tests.unified_fixture import WorldAPITestCase
 
 
 class WorldWebTests(WorldAPITestCase):
+    def test_managed_start_requires_a_claim_without_publishing_physics(self):
+        rid, room = self.create_room(assignments={})
+        commands = deepcopy(room.commands)
+        status, _ = self.action(rid, "start")
+        self.assertEqual(status, 400)
+        self.assertFalse(room.started)
+        self.assertEqual(room.commands, commands)
+        self.assertEqual(room.physical.rows, [])
+        self.assertEqual(room.interval_ledger, [])
+        self.assertFalse(server.load_room(rid).started)
+        # The rejected start leaves self-selection available, then the same
+        # managed room can start normally with its claimed participant.
+        self.assertEqual(self.action(rid, "claim", {"actor": "vpp_001"}, self.selfie)[0], 200)
+        self.assertEqual(self.action(rid, "start")[0], 200)
+        self.assertTrue(room.started)
+        self.assertEqual(len(room.physical.rows), 40)
+
     def test_assigned_seats_are_account_scoped_and_private_state_is_projected(self):
         rid, room = self.create_room()
         status, alice = self.world(rid, account=self.alice)

@@ -561,6 +561,8 @@ def _change_room_clock(room: TrainingRoom, room_id: str, action: str) -> Trainin
 
 
 def _start_room_clock(room: TrainingRoom, room_id: str, observation: dict) -> TrainingRoom:
+    if room.managed and not any(seat.is_human for seat in room.seats.values()):
+        raise ValueError("请先为至少一名成员分配主体或完成自选，再开赛")
     def begin(candidate):
         candidate.start()
         candidate.trace(None, "organizer", "start", observation,

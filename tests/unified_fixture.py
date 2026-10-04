@@ -70,8 +70,8 @@ class WorldAPITestCase(unittest.TestCase):
 
     def create_room(self, *, seed=73, scenario="normal", clock=None,
                     npc_enabled=False, assignments=None):
-        assignments = assignments or {"alice": "load_cement_002",
-                                      "bob": "gen_hydro_001"}
+        if assignments is None:
+            assignments = {"alice": "load_cement_002", "bob": "gen_hydro_001"}
         rid = f"unit{len(server.ROOMS):08d}"
         start = date(2026, 10, 28)
         room = TrainingRoom(
