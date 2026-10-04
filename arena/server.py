@@ -848,7 +848,7 @@ class ArenaHandler(BaseHTTPRequestHandler):
         try:
             parts = self._parts()
             if parts[:2] == ["api", "world"]:
-                self._world_request("POST", parts, {}, self._body())
+                self._world_request("POST", parts, parse_qs(urlparse(self.path).query), self._body())
                 return
             body = self._body()
             if len(parts) == 3 and parts[:2] == ["api", "manage"]:
@@ -1365,6 +1365,9 @@ class ArenaHandler(BaseHTTPRequestHandler):
             ("manage",): ("manage.html", "text/html; charset=utf-8"),
             ("login",): ("login.html", "text/html; charset=utf-8"),
             ("world",): ("world.html", "text/html; charset=utf-8"),
+            ("world", "trade"): ("world-trade.html", "text/html; charset=utf-8"),
+            ("enterprise",): ("world-enterprise.html", "text/html; charset=utf-8"),
+            ("manage", "world"): ("world-organizer.html", "text/html; charset=utf-8"),
             ("static", "world.css"): ("world.css", "text/css; charset=utf-8"),
             ("static", "world.js"): ("world.js", "text/javascript; charset=utf-8"),
             ("static", "login.css"): ("login.css", "text/css; charset=utf-8"),

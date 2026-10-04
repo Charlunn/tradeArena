@@ -13,6 +13,7 @@ from arena.core import MarketError
 from arena.training_clock import TrainingClock
 from .world_training import WorldTrainingSession
 from .world import ASSET_NODES
+from . import views
 
 ACTORS = ("factory", "thermal", "hydro", "solar", "wind", "battery", "residents", "external")
 SCENARIOS = {"normal", "cloudy", "outage", "congested", "tight", "light_load"}
@@ -221,27 +222,35 @@ def _exposure(actor, hourly, ledger):
                        for row in hourly]}
 
 
-def _observation_ref(entry, account, actor, public, book, forecast, exposure, own_state):
-    """Issue an account-bound reference to exactly the information in this response.
+def _observation_fields(entry, snapshot):
+    observation = {"revision": entry["room"]["revision"], "step": entry["room"]["steps"]}
+    for key in ("public_world", "forecast", "book"):
+        if key in snapshot:
+            observation[key] = deepcopy(snapshot[key])
+    if "own" in snapshot:
+        observation["own_state"] = deepcopy(snapshot["own"])
+    exposure = snapshot.get("review", {}).get("exposure")
+    if exposure is not None:
+        observation["own_exposure"] = deepcopy(exposure)
+    return observation
 
-    The short-lived cache is deliberately in memory only. A restart therefore falls back
-    to a clearly labelled server reconstruction instead of implying the participant read it.
-    """
-    if actor is None:
+
+def _observation_ref(entry, account, actor, snapshot, cache=True):
+    """Account-bound reference to the public/own fields actually delivered."""
+    if actor is None or snapshot.get("view") == "organizer":
         return None
     room = entry["room"]
-    observation = {"revision": room["revision"], "step": room["steps"],
-                   "public_world": public, "forecast": forecast, "book": book,
-                   "own_exposure": exposure, "own_state": own_state}
+    observation = _observation_fields(entry, snapshot)
     content = json.dumps({"room_id": room["id"], "username": account.get("username"), "actor": actor,
                           "observation": observation}, sort_keys=True,
                          ensure_ascii=False, separators=(",", ":"), allow_nan=False)
     version = sha256(content.encode("utf-8")).hexdigest()[:24]
-    cache = entry.setdefault("_observation_cache", {})
-    cache[version] = {"username": account.get("username"), "actor": actor,
-                      "observation": deepcopy(observation)}
-    while len(cache) > 64:
-        del cache[next(iter(cache))]
+    if cache:
+        records = entry.setdefault("_observation_cache", {})
+        records[version] = {"username": account.get("username"), "actor": actor,
+                            "observation": deepcopy(observation)}
+        while len(records) > 64:
+            del records[next(iter(records))]
     return version
 
 
@@ -250,13 +259,11 @@ def _action_observation(entry, account, actor, version):
     cached = cache.get(version) if isinstance(version, str) else None
     if cached and cached["username"] == account.get("username") and cached["actor"] == actor:
         return {"version": version, "source": "published_snapshot",
-                "proof_of_read": False, **deepcopy(cached["observation"])}
-    view = _snapshot(entry, account)
-    reconstructed = entry.get("_observation_cache", {}).get(view.get("observation_version"))
-    observation = deepcopy(reconstructed["observation"]) if reconstructed else {
-        "revision": entry["room"]["revision"], "step": entry["room"]["steps"]}
-    return {"version": view.get("observation_version"), "source": "server_reconstructed",
-            "proof_of_read": False, **observation}
+                "proof_of_read": False, **views.sanitize_observation(cached["observation"], actor)}
+    view = _snapshot(entry, account, issue_observation=False)
+    observation = _observation_fields(entry, view)
+    return {"version": _observation_ref(entry, account, actor, view, cache=False),
+            "source": "server_reconstructed", "proof_of_read": False, **observation}
 
 
 def _passive_observation(entry, username, actor, store):
@@ -267,7 +274,7 @@ def _passive_observation(entry, username, actor, store):
         if (cached.get("username") == username and cached.get("actor") == actor and
                 obs.get("revision") == entry["room"]["revision"] and obs.get("step") == entry["room"]["steps"]):
             return {"version": version, "source": "published_snapshot", "proof_of_read": False,
-                    **deepcopy(obs)}
+                    **views.sanitize_observation(obs, actor)}
     return _action_observation(entry, account, actor, None)
 
 
@@ -317,14 +324,18 @@ def _contract_impacts(entry, actor, actual_cash):
     return impacts
 
 
-def _snapshot(entry, account, store=None):
+def _snapshot(entry, account, store=None, view=None, *, issue_observation=True):
     room, s = entry["room"], entry["session"]
     actor, admin = _actor(account, entry), account.get("role") in {"admin", "super_admin"}
-    if account.get("role") == "member" and actor is None and (room["started"] or room.get("practice")):
+    if view is not None and view not in views.VIEWS:
+        raise ApiError(400, "unknown world view")
+    if view == "organizer":
+        _admin(account)
+    if not admin and actor is None and (room["started"] or room.get("practice")):
         raise ApiError(403, "not a participant in this room")
     claimed = {v: k for k, v in entry["claims"].items()}
     public = s.world.observe()
-    if actor != "factory": public.pop("private_factory", None)
+    public = views.public_world(public, room["steps"])
     if room["scenario"] in {"outage", "tight"} and room["steps"] >= 41:
         notices = public.setdefault("public_notices", [])
         event = {"id": "teacher-thermal-outage", "kind": "thermal_outage", "effective_step": 40,
@@ -380,7 +391,7 @@ def _snapshot(entry, account, store=None):
            "plan": entry["plans"].get(actor, {}), "actions_used": s.market.actions_used(actor) if actor else 0,
            "actions_remaining": max(0, s.rules.max_monthly_actions - s.market.actions_used(actor)) if actor else 0,
            "orders": orders, "trades": trades, "hourly": hourly, "ledger": ledger, "totals": totals}
-    if actor == "factory": own["production"] = {"produced": s.world.state.produced, "remaining": s.world.state.production_remaining}
+    if actor == "factory": own["production"] = {"produced": s.world.state.produced, "remaining": s.world.state.production_remaining, "task_units": s.factory_task_units}
     if actor == "battery":
         own["resources"] = {"stored_mwh": s.world.state.battery_mwh,
                             "capacity_mwh": s.world.battery_limit_mwh,
@@ -389,21 +400,18 @@ def _snapshot(entry, account, store=None):
         own["resources"] = {"reservoir_m3": s.world.state.reservoir_m3,
                             "capacity_m3": s.world.reservoir_limit_m3}
     exposure = _exposure(actor, hourly, s.ledger) if actor else None
-    history = [{k: r[k] for k in ("step", "available_mw", "generation_mw", "prices_yuan_per_mwh", "flows_mw", "unserved_mw")} for r in s.world.rows]
+    history = views.aggregate_history(s.world.rows, room["steps"], s.world.dt)
     claimable = [a for a in ACTORS if a not in {"residents", "external"} and not (a == "thermal" and room["scripted_opponent"])]
     actors = [{"id": a, "name": _actor_name(a, room),
                "side": _side(a), "node": ASSET_NODES[a],
                "claimable": a in claimable, "claimed": a in claimed, "scripted": a == "thermal" and room["scripted_opponent"],
-               "description": _actor_description(a, s.factory_task_units)} for a in ACTORS]
+               "description": _actor_description(a)} for a in ACTORS]
     out = {"account": _public_account(account),
-           "room": {**room, "clock": entry["clock"].snapshot(), "completed": room["steps"] == 96}, "actors": actors, "public_world": public,
-           "forecast": s.initial_forecast, "book": book, "own": own, "history": history,
+           "room": {**views._pick(room, views.ROOM_FIELDS), "clock": entry["clock"].snapshot(), "completed": room["steps"] == 96, "rules_version": s.rules.version}, "actors": actors, "public_world": public,
+           "forecast": {**views.forecast(s.initial_forecast), "delivery_day": room["delivery_day"],
+                        "issued_time": f"{room['delivery_day']}T00:00:00+08:00"}, "book": book, "own": own, "history": history,
            "disclaimer": "Synthetic teaching CfD; not V6 settlement. Cost dispatch is not strategic bidding."}
-    own_state = ({k: deepcopy(own[k]) for k in
-                  ("plan", "orders", "trades", "hourly", "totals", "resources", "production",
-                   "actions_used", "actions_remaining") if k in own} if actor else None)
-    out["observation_version"] = _observation_ref(entry, account, actor, public, book,
-                                                   s.initial_forecast, exposure, own_state)
+    out["viewer"] = {"actor": actor, "name": own["name"], "side": own["side"], "organizer": admin}
     if room["steps"] == 96:
         own_result = {"cash_yuan": totals["cash_yuan"], "meter_mwh": totals["meter_mwh"]}
         if actor == "factory":
@@ -426,7 +434,7 @@ def _snapshot(entry, account, store=None):
                          "available" if retry_eligible else "not_available",
                  "room_id": matching_child["room"]["id"] if matching_child and account.get("username") in claimed_members or matching_child and admin else None,
                  "parent_room_id": room.get("parent_room_id")}
-        own_events = [deepcopy(event) for event in entry.get("audit", [])
+        own_events = [views.sanitize_event(event, actor) for event in entry.get("audit", [])
                       if actor is not None and event.get("username") == account.get("username") and event.get("actor") == actor]
         impacts = _contract_impacts(entry, actor, totals["cash_yuan"]) if actor is not None and room["steps"] == 96 else []
         comparison = None
@@ -444,6 +452,18 @@ def _snapshot(entry, account, store=None):
                                "hourly": exposure["hourly"]} if exposure else None,
                   "retry": retry, "comparison": comparison}
         out["review"] = review
+    # Privileged values are constructed only for an explicitly authorized view.
+    if view == "organizer":
+        out["organizer"] = {"config": {**deepcopy(room), "factory_task_units": s.factory_task_units,
+                                        "rules_version": s.rules.version},
+                            "state": asdict(s.world.state), "claims": deepcopy(entry["claims"]),
+                            "plans": deepcopy(entry["plans"]), "rows": deepcopy(s.world.rows),
+                            "ledger": deepcopy(s.ledger), "audit": deepcopy(entry.get("audit", [])),
+                            "result": s.report(), "retry": deepcopy(out.get("review", {}).get("retry"))}
+    else:
+        out = views.scrub_hidden(out)
+    out = views.project(out, view)
+    out["observation_version"] = _observation_ref(entry, account, actor, out) if issue_observation else None
     return out
 
 
@@ -459,8 +479,8 @@ def _actor_name(actor, room):
             "battery": "储能", "residents": "居民负荷", "external": "外部电源"}.get(actor, "合成资产")
 
 
-def _actor_description(actor, factory_task_units=1680.):
-    return {"factory": f"{factory_task_units:g}单位单日任务，1 MWh/单位；基准{factory_task_units / 24:g} MW，可计划0–84 MW。欠交罚损800元/单位。",
+def _actor_description(actor):
+    return {"factory": "合成工厂负荷；任务与生产计划仅向本企业公开。",
             "thermal": "东部合成火电，最大100 MW，可能故障；固定成本调度，不是战略现货报价。",
             "hydro": "中部合成水电，最大30 MW；发电消耗水库库存，入流与固定水头影响可供电量。",
             "solar": "西部100 MW合成光伏，发电随日照和云量变化，夜间无光伏发电。",
@@ -474,6 +494,12 @@ def handle_request(method, parts, query, body, account, directory):
     """Dispatch one authenticated request and return (HTTP status, JSON payload)."""
     try:
         if not isinstance(account, dict): raise ApiError(401, "authentication required")
+        requested_view = (query or {}).get("view")
+        if isinstance(requested_view, list):
+            requested_view = requested_view[0] if len(requested_view) == 1 else "invalid"
+        if requested_view is not None and (not isinstance(requested_view, str) or requested_view not in views.VIEWS):
+            raise ApiError(400, "unknown world view")
+        if requested_view == "organizer": _admin(account)
         store = _store(directory)
         with store.lock:
             for clock_rid in list(store.rooms):
@@ -486,11 +512,22 @@ def handle_request(method, parts, query, body, account, directory):
                     if not e:
                         if rid in store.unavailable: raise ApiError(503, "该房间记录无法在当前代码下恢复；原记录已保留，请使用原版本查看。")
                         raise ApiError(404, "room not found")
-                    return 200, _snapshot(e, account, store)
-                rid = next(reversed(store.rooms), None)
+                    return 200, _snapshot(e, account, store, requested_view)
+                candidates = list(reversed(store.rooms))
+                if account.get("role") in {"admin", "super_admin"}:
+                    rid = next(iter(candidates), None)
+                else:
+                    rid = next((candidate for candidate in candidates
+                                if _actor(account, store.rooms[candidate]) is not None), None)
+                    if rid is None:
+                        rid = next((candidate for candidate in candidates
+                                    if not store.rooms[candidate]["room"]["started"] and
+                                    not store.rooms[candidate]["room"].get("practice")), None)
+                    if rid is None and store.rooms:
+                        raise ApiError(403, "no accessible world room")
                 if rid is None:
                     return 200, {"account": _public_account(account), "room": None, "unavailable_rooms": sorted(store.unavailable) if account.get("role") in {"admin", "super_admin"} else []}
-                return 200, {**_snapshot(store.rooms[rid], account, store), "unavailable_rooms": sorted(store.unavailable) if account.get("role") in {"admin", "super_admin"} else []}
+                return 200, {**_snapshot(store.rooms[rid], account, store, requested_view), "unavailable_rooms": sorted(store.unavailable) if account.get("role") in {"admin", "super_admin"} else []}
             if method == "POST" and parts == ["api", "world", "rooms"]:
                 _admin(account); _fields(body, {"delivery_day", "seed", "scenario", "scripted_opponent", "clock"})
                 if any(e["room"]["steps"] < 96 for e in store.rooms.values()): raise ApiError(409, "finish the current world room first")
@@ -508,14 +545,14 @@ def handle_request(method, parts, query, body, account, directory):
                     "plans": {"factory": {"factory_mw": task / 24}}, "counterfactual": None,
                     "clock": TrainingClock.from_options(body.get("clock")), "audit": [], "_observation_cache": {}}
                 store.save(rid, e); store.rooms[rid] = e; store.next_order += 1
-                return 201, _snapshot(e, account, store)
+                return 201, _snapshot(e, account, store, requested_view)
             if len(parts) not in (4, 5) or parts[:2] != ["api", "world"] or parts[2] != "rooms": raise ApiError(404, "not found")
             rid, action = parts[3], parts[4] if len(parts) == 5 else None
             e = store.rooms.get(rid)
             if not e:
                 if rid in store.unavailable: raise ApiError(503, "该房间记录无法在当前代码下恢复；原记录已保留，请使用原版本查看。")
                 raise ApiError(404, "room not found")
-            if method == "GET" and action is None: return 200, _snapshot(e, account, store)
+            if method == "GET" and action is None: return 200, _snapshot(e, account, store, requested_view)
             if method == "POST" and action == "retry":
                 _admin(account)
                 _fields(body, {"revision"})
@@ -524,7 +561,7 @@ def handle_request(method, parts, query, body, account, directory):
                 child = next((candidate for candidate in store.rooms.values()
                               if candidate["room"].get("parent_room_id") == rid), None)
                 if child:
-                    return 200, _snapshot(child, account, store)
+                    return 200, _snapshot(child, account, store, requested_view)
                 if (e["room"].get("practice") or e["room"]["steps"] != 96 or not e["claims"] or
                         "battery" in e["claims"].values()):
                     raise ApiError(409, "completed source room with claimed participants required")
@@ -550,7 +587,7 @@ def handle_request(method, parts, query, body, account, directory):
                 store.save(child_id, child)
                 store.rooms[child_id] = child
                 store.next_order += 1
-                return 201, _snapshot(child, account, store)
+                return 201, _snapshot(child, account, store, requested_view)
             if method != "POST" or action not in {"claim", "start", "orders", "cancel", "plan", "advance", "clock-pause", "clock-resume", "clock-step", "clock-end-trading"}: raise ApiError(404, "not found")
             if e["clock"].error and action != "clock-pause":
                 raise ApiError(503, "clock stopped after a processing error; inspect the saved room")
@@ -653,7 +690,7 @@ def handle_request(method, parts, query, body, account, directory):
                     room["steps"] != previous_physical_step):
                 room["revision"] += 1
             if audit_enabled and audit_detail is not None:
-                post_view = _snapshot(c, account, store)
+                post_view = _snapshot(c, account, store, issue_observation=False)
                 post_exposure = (post_view.get("review") or {}).get("exposure")
                 trade_delta = s.market.trades[trades_before:]
                 timestamp = _utc_now()
@@ -694,7 +731,7 @@ def handle_request(method, parts, query, body, account, directory):
                         passive_user = claimed_by[passive_actor]
                         passive_obs = _passive_observation(e, passive_user, passive_actor, store)
                         passive_account = {"username": passive_user, "role": "member"}
-                        passive_after = _snapshot(c, passive_account, store).get("review", {}).get("exposure")
+                        passive_after = _snapshot(c, passive_account, store, issue_observation=False).get("review", {}).get("exposure")
                         passive_side = "buy" if trade.buyer_id == passive_actor else "sell"
                         c["audit"].append({"event_type": "trade", "id": token_hex(8),
                                            "occurred_at_utc": _utc_now(), "username": passive_user,
@@ -720,7 +757,7 @@ def handle_request(method, parts, query, body, account, directory):
             if action in {"start", "clock-resume", "clock-step"}:
                 c["clock"].published()
             store.rooms[rid] = c
-            return 200, _snapshot(c, account, store)
+            return 200, _snapshot(c, account, store, requested_view)
     except ApiError as err: return err.status, {"error": err.message}
     except (ValueError, MarketError) as err: return 400, {"error": str(err)}
     except (RuntimeError, OSError) as err: return 503, {"error": type(err).__name__}

@@ -135,6 +135,10 @@
       $('restore-panel').hidden=true;
       $('nav-room').removeAttribute('aria-disabled');
       $('who').textContent=overview.account.name;
+      const worldRoom=new URLSearchParams(location.search).get('world');
+      $('world-entry').href=(['admin','super_admin'].includes(overview.account.role)?'/manage/world':'/enterprise')+(worldRoom?'?room='+encodeURIComponent(worldRoom):'');
+      $('world-workspace-entry').href=$('world-entry').href;
+      $('world-workspace-entry').textContent=['admin','super_admin'].includes(overview.account.role)?'进入组织者世界管理':'进入企业工作台';
       if(['admin','super_admin'].includes(overview.account.role))renderAdmin();else renderMember();
       if($('message').textContent==='正在加载比赛状态…')message('');
     } catch(error) {

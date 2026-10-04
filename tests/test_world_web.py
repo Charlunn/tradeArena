@@ -39,7 +39,8 @@ class WorldWebTests(unittest.TestCase):
         self.assertIsNone(response["own"]["actor"])
         self.assertNotIn("private_factory", response["public_world"])
         _, factory_view = self.call("GET", ["api", "world", "rooms", rid], account=self.alice)
-        self.assertIn("private_factory", factory_view["public_world"])
+        self.assertNotIn("private_factory", factory_view["public_world"])
+        self.assertEqual(factory_view["own"]["production"]["task_units"], 1680)
         self.mutate(rid, "start", None, {}, self.admin)
         self.assertEqual(self.call("GET", ["api", "world", "rooms", rid], account=self.bob)[0], 403)
         self.assertEqual(self.call("POST", ["api", "world", "rooms", rid, "advance"],
