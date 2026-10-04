@@ -150,10 +150,21 @@ class PhysicalStateTests(unittest.TestCase):
         from unittest.mock import patch
         day = date(2026, 10, 28)
         room = TrainingRoom(load_rules_for_date(day), day, 13, token_hash('host'), token_hash('INVITE'))
-        with patch.object(room.scenario, 'grid_at', side_effect=AssertionError('future actual read')), \
-             patch.object(room.scenario, '_weather', side_effect=AssertionError('future weather read')):
-            forecast = room._forecast('gen_solar_001', date(2026, 10, 30), 12)
-        self.assertGreater(forecast, 0)
+        from copy import deepcopy
+        before_state=deepcopy(room.physical.generator_state)
+        before_rows=deepcopy(room.physical.rows)
+        # Guard the current authority's realized dispatch and stochastic streams,
+        # in addition to the compatibility reads used by the original terminal.
+        with patch.object(room.scenario,'grid_at',side_effect=AssertionError('future actual read')), \
+             patch.object(room.scenario,'prices',side_effect=AssertionError('future price read')), \
+             patch.object(room.physical,'propose',side_effect=AssertionError('future dispatch read')), \
+             patch.object(room.physical,'_rng',side_effect=AssertionError('future weather draw')):
+            forecasts={kind:room._forecast('gen_'+kind+'_001',date(2026,10,30),12)
+                       for kind in ('solar','wind','hydro','thermal')}
+        self.assertTrue(all(value>0 for value in forecasts.values()))
+        self.assertEqual(room.physical.step,0)
+        self.assertEqual(room.physical.generator_state,before_state)
+        self.assertEqual(room.physical.rows,before_rows)
 
     def test_physical_cache_invalidates_downstream_days(self):
         from arena.game import SyntheticScenario

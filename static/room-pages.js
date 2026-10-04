@@ -28,7 +28,7 @@
     setTimeout(()=>URL.revokeObjectURL(url),1000);
   }
   const nav = document.querySelector('.system-sidebar nav');
-  nav.innerHTML = Object.entries(pages).map(([id, [group, title]], i, all) => `${i === 0 || all[i-1][1][0] !== group ? `<div class="nav-group">${group}</div>` : ''}<a href="#${id}" class="nav-item" data-page="${id}">${title}</a>`).join('');
+  nav.innerHTML = Object.entries(pages).map(([id, [group, title]], i, all) => `${i === 0 || all[i-1][1][0] !== group ? `<div class="nav-group">${group}</div>` : ''}<a href="#${id}" class="nav-item" data-page="${id}">${title}</a>`).join('') + '<div class="nav-group">训练世界</div><a id="nav-enterprise" class="nav-item" href="/enterprise">企业工作台与公开信息</a>';
 
   function go(id) {
     const preserveCurve=['contracts','weighted'].includes(current)&&['contracts','weighted'].includes(id);

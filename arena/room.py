@@ -1,6 +1,6 @@
 """Shared, replayable training room for human and AI market participants."""
 
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from collections import defaultdict, OrderedDict
 from copy import copy, deepcopy
 from datetime import date, timedelta
@@ -16,12 +16,13 @@ from typing import Mapping
 from .agents import AdaptiveAgent, Observation, visible_book
 from .config import MarketRules
 from .core import Market, MarketError
-from .game import SyntheticScenario
+from .physical_world import PhysicalWorld, NODES
 from .generation import fleet_config
 from .presets import month_preset, scenario_controls as preset_controls
+from .monthly import MonthlyLevers
 from .production import ProductionModel, profiles
 from .roster import Participant, make_roster, roster_config, roster_snapshot, roster_summary
-from .settlement import IllustrativeTwoSettlement, V6VolumeDifferenceSettlement, SettlementResult
+from .settlement import IllustrativeTwoSettlement, V6VolumeDifferenceSettlement, SettlementResult, volume_difference_point
 from .spot_rules import load_spot_rules_for_date
 from .decision_data import new_record
 from .training_clock import TrainingClock
@@ -56,6 +57,42 @@ class RoomSeat:
         return self.token_digest is not None
 
 
+
+class _CommittedScenario:
+    """Compatibility reads of one authority; never generates an economic path."""
+    def __init__(self, physical):
+        from types import SimpleNamespace
+        self.physical = physical
+        self.controls = SimpleNamespace(**physical.controls)
+        self.generation_config = physical.fleet
+    def prices(self, day):
+        return [r["user_price_yuan_per_mwh"] / 1000 for r in self.physical.day_rows(day)]
+    def invalidate(self, day):
+        # Future plans affect only subsequent proposals; committed rows are immutable.
+        return None
+    def grid_at(self, day, point):
+        rows = self.physical.day_rows(day)
+        if point < 0 or point >= len(rows): return None
+        row = rows[point]
+        generation = defaultdict(float)
+        for key,mw in row["asset_generation_mw"].items():
+            asset = self.physical.assets[key]
+            if asset["kind"] != "external": generation[asset["kind"] + "_mw"] += mw
+        return {"served_fraction_by_zone":dict(row["served_fraction_by_zone"]),
+                "metered_generation":dict(generation),"generation":dict(generation),
+                "prices_yuan_per_mwh":dict(row["prices_yuan_per_mwh"]),
+                "flows_mw":dict(row["flows_mw"]), "angles_rad":dict(row["angles_rad"]),
+                "imports_mw":row["asset_generation_mw"]["physical_import"],
+                "unmet_balance_mw":sum(row["unserved_mw"].values()),
+                "unserved_by_zone_mw":dict(row["unserved_mw"]),
+                "demand_by_zone_mw":dict(row["requested_mw"]),
+                "west_to_central_mw":row["flows_mw"]["west-central"],
+                "east_to_central_mw":-row["flows_mw"]["central-east"],
+                "west_central_capacity_mw":row["lines"][0]["capacity_mw"],
+                "east_central_capacity_mw":row["lines"][1]["capacity_mw"],
+                "congestion":any(abs(row["flows_mw"][l["id"]]) >= l["capacity_mw"]-1e-7 for l in row["lines"]),
+                "surplus_by_zone_mw":dict(row["dump_mw"])}
+
 class TrainingRoom:
     def __init__(self, rules: MarketRules, start_day: date, seed: int,
                  host_digest: str, invite_digest: str,
@@ -66,9 +103,14 @@ class TrainingRoom:
                  roster_settings: dict | None = None,
                  month_preset_snapshot: dict | None = None,
                  spot_rules_snapshot: dict | None = None,
-                 clock_options: Mapping | None = None):
+                 clock_options: Mapping | None = None,
+                 training_end_day: date | None = None,
+                 horizon_days: int | None = None,
+                 physical_options: Mapping | None = None):
         if not 0 <= seed <= 2**32 - 1:
             raise ValueError("seed must fit in 32 bits")
+        if rules.periods_per_day != 24 or rules.points_per_period != 4:
+            raise ValueError("shared physical training requires 24 hours and 96 quarter-hour intervals")
         self.rules = rules
         self.managed = False
         self.observed_snapshots = OrderedDict()
@@ -82,11 +124,33 @@ class TrainingRoom:
         self.scenario_controls = preset_controls(start_day, dict(scenario_controls or {}))
         self.roster_settings = {**roster_config(), **(roster_settings or {})}
         scale = self.roster_settings["generation_scale"]
+        if type(scale) not in (int,float) or not isfinite(scale) or not 0 < scale <= 100:
+            raise ValueError("invalid network and generation scale")
         self.scenario_controls.setdefault("west_central_capacity_mw", 4.0 * scale)
         self.scenario_controls.setdefault("east_central_capacity_mw", 8.0 * scale)
+        levers = {key:value for key,value in self.scenario_controls.items()
+                  if key not in {"west_central_capacity_mw","east_central_capacity_mw","onsite_pv_capacity_mw","waste_heat_capacity_mw"}}
+        MonthlyLevers.from_dict(levers)
+        for key in ("west_central_capacity_mw","east_central_capacity_mw"):
+            value = self.scenario_controls[key]
+            if type(value) not in (int,float) or not isfinite(value) or not 0 <= value <= 1000:
+                raise ValueError("line capacities must be between 0 and 1000 MW")
         self.month_preset = month_preset_snapshot or month_preset(start_day)
         self.month_end = date(start_day.year + (start_day.month == 12),
                               start_day.month % 12 + 1, 1) - timedelta(days=1)
+        if horizon_days is not None and (type(horizon_days) is not int or not 1 <= horizon_days <= 31):
+            raise ValueError("horizon_days must be 1 through 31 delivery days")
+        if training_end_day is not None and not isinstance(training_end_day, date):
+            raise ValueError("invalid training end day")
+        self.horizon_days = horizon_days
+        self.training_end_day = training_end_day or (start_day + timedelta(days=rules.earliest_delivery_offset_days + horizon_days - 1) if horizon_days else self.month_end)
+        if not start_day <= self.training_end_day <= self.month_end:
+            raise ValueError("training end must be in the starting month")
+        self.month_end = self.training_end_day
+        self.physical_options = dict(physical_options or {})
+        self.npc_enabled = self.physical_options.get("npc_enabled", True)
+        if type(self.npc_enabled) is not bool:
+            raise ValueError("npc_enabled must be boolean")
         self.market = Market(rules, start_day)
         self.roster = make_roster(roster_saved)
         self.participants = {row.id: row for row in self.roster}
@@ -117,13 +181,18 @@ class TrainingRoom:
                 for key, value in generation_snapshot[kind].items():
                     if key.endswith("_mw") or key.endswith("_mwh") or key == "ramp_mw_per_point":
                         generation_snapshot[kind][key] = value * scale
-        self.scenario = SyntheticScenario(
-            seed, rules, self.scenario_controls, network_enabled=True,
-            generation_config=generation_snapshot,
-            additional_production=self.production,
-            additional_retailer_count=0, include_default_industrial_load=False,
-            network_scale=scale, generation_factors=self._generation_factors, start_day=start_day)
-        self.generation_snapshot = self.scenario.generation_config
+        if self.physical_options.get("scenario") == "light_load":
+            for model in self.production.values(): model.load_factor *= 480 / 1680
+        self.generation_snapshot = generation_snapshot
+        self.physical = PhysicalWorld(seed, start_day, self.roster, self.production,
+                                      generation_snapshot, self.scenario_controls, scale, self.physical_options,
+                                      (rules.spot_price_min*1000, rules.spot_price_max*1000))
+        self.scenario = _CommittedScenario(self.physical)
+        self.interval_ledger = []
+        self._contract_slots = {}
+        self._contract_index_revision = -1
+        self.opening_contract_counterparty = "opening_contract_external"
+        self._opening_contract_cache = {}
         self.settlement_policy = IllustrativeTwoSettlement()
         self.settlements: dict[str, list[SettlementResult]] = {key: [] for key in self.seats}
         self.public_spot: dict[str, list[float]] = {}
@@ -264,41 +333,20 @@ class TrainingRoom:
     def _open_day(self) -> None:
         # Room training begins at 10:00; no AI orders are inserted before access.
         self.current_point = 10 * self.rules.points_per_period
-        self.public_spot[self.trading_day.isoformat()] = self.scenario.prices(self.trading_day)[:self.current_point]
+        self.public_spot.setdefault(self.trading_day.isoformat(), [])
+        for point in range(self.current_point):
+            self._commit_interval(self.trading_day, point)
         self.last_ai_point = None
 
     def _require_open(self) -> None:
-        if not self.started or self.finished or self.current_point < 10 * self.rules.points_per_period:
+        if not self.started or self.finished or not 40 <= self.current_point < 60:
             raise ValueError("room is not open for trading")
 
     def _forecast(self, seat_id: str, day: date, period: int) -> float:
         row = self.participants[seat_id]
-        if seat_id in self.production:
-            return self.production[seat_id].forecast_hourly(day, period)
-        if row.kind in {"retailer", "vpp"}:
-            return round(sum(self.production[client].forecast_hourly(day, period)
-                             for client in row.client_ids), 4)
-        if row.kind == "generator":
-            # Forecast is a planning signal, never a lookup of realized dispatch.
-            # Separate seed stream and issued day prevent perfect future telemetry.
-            rng = _rng(self.seed, self.trading_day, day, row.id, "generation_forecast_v2")
-            capacity = self.generation_snapshot[row.archetype]["max_mw"]
-            total = self.generation_weights[row.archetype]
-            share = row.size_weight / total if total else 0.0
-            fraction = self.generation_plans.get((row.id, day), 1.0)
-            controls = self.scenario.controls
-            if row.archetype == "solar":
-                from math import sin, pi
-                daylight = max(0.0, sin(pi * (period + 0.5 - 6) / 12))
-                availability = min(1., max(0., .775 * controls.solar_resource + rng.uniform(-.12, .12))) * daylight
-            elif row.archetype == "wind":
-                availability = min(1., max(0., .60 * controls.wind_resource + rng.uniform(-.15, .15)))
-            elif row.archetype == "hydro":
-                availability = min(1., max(0., .55 * controls.hydro_inflow + rng.uniform(-.08, .08)))
-            else:
-                availability = .75
-            return round(capacity * share * fraction * availability, 4)
-        return 0.0
+        value = self.physical.forecast_hourly(row, day, period)
+        if row.kind == "generator": value *= self.generation_plans.get((row.id, day), 1.)
+        return round(value, 4)
 
     def _generation_factors(self, day: date) -> dict[str, float]:
         if day in self._generation_factors_cache:
@@ -324,7 +372,8 @@ class TrainingRoom:
             return 0.0
         if seat_id in self.production:
             return self.production[seat_id].baseline_hourly(day, period) * self.rules.initial_user_contract_ratio
-        return self._forecast(seat_id, day, period) * self.rules.initial_user_contract_ratio
+        return sum(self.production[client].baseline_hourly(day, period)
+                   for client in self.participants[seat_id].client_ids) * self.rules.initial_user_contract_ratio
 
     def _position(self, seat_id: str, day: date, period: int) -> float:
         return self._baseline(seat_id, day, period) + self.market.position_mwh(seat_id, day, period)
@@ -392,8 +441,7 @@ class TrainingRoom:
         if len({item["delivery_day"] for item in orders}) != 1 or len({item["period"] for item in orders}) != len(orders):
             raise ValueError("batch requires one delivery day and unique periods")
         staged = copy(self)
-        staged.market = copy(self.market)
-        staged.market.orders = deepcopy(self.market.orders)
+        staged.market = deepcopy(self.market)
         staged.market.trades = list(self.market.trades)
         staged.market.events = list(self.market.events)
         staged.market._actions = dict(self.market._actions)
@@ -420,6 +468,7 @@ class TrainingRoom:
 
     def cancel_period(self, seat_id: str, order_ids: list[int]) -> None:
         """Cancel selected orders within exactly one period for one action."""
+        self._require_open()
         if not self.started or self.finished:
             raise ValueError("room is not trading")
         if not isinstance(order_ids, list) or not order_ids or any(type(i) is not int for i in order_ids) or len(set(order_ids)) != len(order_ids):
@@ -442,8 +491,7 @@ class TrainingRoom:
         if len({o["delivery_day"] for o in orders}) != 1 or len({o["period"] for o in orders}) != len(orders):
             raise ValueError("batch requires one delivery day and unique periods")
         staged = copy(self)
-        staged.market = copy(self.market)
-        staged.market.orders = deepcopy(self.market.orders)
+        staged.market = deepcopy(self.market)
         staged.market.trades = list(self.market.trades)
         staged.market.events = list(self.market.events)
         staged.market._actions = dict(self.market._actions)
@@ -490,9 +538,13 @@ class TrainingRoom:
             raise ValueError("factory plan is unavailable")
         if day < self.trading_day + timedelta(days=self.rules.earliest_delivery_offset_days) or day > self.month_end:
             raise ValueError("production plan must target D+2 through month end")
-        if mode not in {"normal", "avoid_peak"}:
-            raise ValueError("room supports normal or avoid-peak plans")
-        self.production[seat_id].set_plan(day, mode)
+        if mode not in {"normal", "avoid_peak", "catch_up"}:
+            raise ValueError("unknown production plan")
+        if mode == "catch_up":
+            remaining = self.physical.production_state[seat_id]["remaining_units"]
+            self.production[seat_id].set_plan(day, mode, min(remaining, self.production[seat_id].recovery_capacity_mwh()))
+        else:
+            self.production[seat_id].set_plan(day, mode)
         self.scenario.invalidate(day)
         self.commands.append({"type": "production_plan", "seat_id": seat_id,
                               "delivery_day": day.isoformat(), "mode": mode})
@@ -610,7 +662,7 @@ class TrainingRoom:
         if day is None or not self.market.is_trading_day:
             return 0
         placed = 0
-        active = self._active_ai()
+        active = self._active_ai() if self.npc_enabled else set()
         history = tuple(self.public_spot.get(self.trading_day.isoformat(), []))
         for period in range(self.rules.periods_per_day):
             arrivals = sorted(active, key=lambda key: _rng(self.seed, self.trading_day, period,
@@ -673,25 +725,8 @@ class TrainingRoom:
         return self._ai_orders(self.ai_rounds_today)
 
     def _actual(self, seat_id: str, day: date) -> list[float]:
-        points = self.rules.periods_per_day * self.rules.points_per_period
         row = self.participants[seat_id]
-        if seat_id in self.production:
-            model = self.production[seat_id]
-            zone = model.profile["zone"]
-            return [round(value * self.scenario.grid_at(day, point)["served_fraction_by_zone"][zone], 6)
-                    for point, value in enumerate(model.actual_points(day))]
-        if row.kind in {"retailer", "vpp"}:
-            client_loads = [(self.production[client].profile["zone"],
-                             self.production[client].actual_points(day))
-                            for client in row.client_ids]
-            return [round(sum(values[point] * self.scenario.grid_at(day, point)
-                              ["served_fraction_by_zone"][zone]
-                              for zone, values in client_loads), 6)
-                    for point in range(points)]
-        unit = row.archetype + "_mw"
-        share = self._generation_share(row, day)
-        return [round(-self.scenario.grid_at(day, point)["metered_generation"][unit] *
-                      share / self.rules.points_per_period, 6) for point in range(points)]
+        return [self.physical.account_meter(interval, row) for interval in self.physical.day_rows(day)]
 
     def evaluation(self, seat_id: str) -> dict:
         rows = self.settlements[seat_id]
@@ -717,30 +752,20 @@ class TrainingRoom:
                 "note": "Synthetic production-loss proxy; compare like subjects, not a cross-role profit ranking."}
 
     def _settle(self, day: date, prices: list[float]) -> None:
+        rows = self.physical.day_rows(day)
+        if len(rows) != 96:
+            raise ValueError("daily settlement requires 96 committed physical intervals")
         for seat_id in self.seats:
-            if self.participants[seat_id].kind == "retail_customer":
-                continue
-            base = [self._baseline(seat_id, day, period)
-                    for period in range(self.rules.periods_per_day)]
             subject = self.participants[seat_id]
-            if self.spot_rules:
-                kind = ("exempt_generator" if subject.archetype == "hydro" else "generator"
-                        if subject.kind == "generator" else "user")
-                policy = V6VolumeDifferenceSettlement(self.spot_rules, kind)
-            else:
-                policy = self.settlement_policy
-            self.settlements[seat_id].append(policy.settle(
-                self.market, seat_id, day, prices, self._actual(seat_id, day),
-                base_contract_mwh=base,
-                base_contract_price=self.rules.initial_user_contract_price,
-                with_point_rows=self.seats[seat_id].is_human))
+            if subject.kind == "retail_customer": continue
+            self.settlements[seat_id].append(self._settlement_for(seat_id, day))
 
     def _tick(self) -> None:
         day = self.trading_day
+        self._commit_interval(day, self.current_point)
         prices = self.scenario.prices(day)
-        self.public_spot.setdefault(day.isoformat(), []).append(prices[self.current_point])
         self.current_point += 1
-        if self.current_point < len(prices):
+        if self.current_point < 96:
             interval = self.rules.points_per_period * 2
             if (self.current_point == 10 * self.rules.points_per_period + 1 or
                     self.current_point % interval == 0) and self.last_ai_point != self.current_point:
@@ -791,6 +816,9 @@ class TrainingRoom:
                 "start_day": self.start_day.isoformat(),
                 "trading_day": self.trading_day.isoformat(),
                 "month_end": self.month_end.isoformat(),
+                "training_end_day": self.training_end_day.isoformat(),
+                "physical_step": self.physical.step,
+                "authority": "shared-sequential-dc-v1",
                 "earliest_delivery": self.earliest_delivery.isoformat() if self.earliest_delivery else None,
                 "started": self.started, "finished": self.finished,
                 "clock": self.clock.snapshot(),
@@ -819,7 +847,7 @@ class TrainingRoom:
                 "latest_grid": (self.scenario.grid_at(self.trading_day, self.current_point - 1)
                                 if self.started and self.current_point > 0 else None)}
 
-    def snapshot(self, token: str, target_day: date | None = None) -> dict:
+    def snapshot(self, token: str, target_day: date | None = None, *, issue_observation: bool = True) -> dict:
         is_host, seat_id = self.authenticate(token)
         if target_day and (not self.earliest_delivery or
                            not self.earliest_delivery <= target_day <= self.month_end):
@@ -844,16 +872,7 @@ class TrainingRoom:
             seat = self.seats[seat_id]
             model = self.production.get(seat_id)
             target = target_day or self.earliest_delivery
-            telemetry = model.telemetry(self.trading_day, self.current_point) if model and self.started else None
-            if telemetry and telemetry["visible_points"]:
-                visible = telemetry["visible_points"]
-                delivered = self._actual(seat_id, self.trading_day)[:visible]
-                requested = model.actual_points(self.trading_day)[:visible]
-                unserved = max(0.0, sum(requested) - sum(delivered))
-                telemetry["observed_energy_mwh"] = round(sum(delivered), 3)
-                telemetry["observed_gross_mwh"] = round(telemetry["observed_gross_mwh"] - unserved, 3)
-                telemetry["observed_unserved_grid_mwh"] = round(unserved, 3)
-                telemetry["last_observed_mwh"] = delivered[-1]
+            telemetry = self._telemetry(seat_id) if model and self.started else None
             payload["own"] = {
                 "seat_id": seat_id, "name": seat.human_name, "side": seat.side,
                 "kind": seat.kind, "size": seat.size, "zone": seat.zone,
@@ -902,6 +921,7 @@ class TrainingRoom:
                     if seat.side in {"sell", "both"} else 0.0
                     for period in range(self.rules.periods_per_day)] if target else []),
                 "production": model.summary(target) if model and target else None,
+                "resources": self.physical.resources(seat_id),
                 "telemetry": telemetry,
                 "settlements": [{key: value for key, value in
                                  {**asdict(row), "delivery_day": row.delivery_day.isoformat()}.items()
@@ -912,7 +932,7 @@ class TrainingRoom:
                 "latest_point_rows": (list(self.settlements[seat_id][-1].point_rows)
                                       if self.settlements[seat_id] else []),
             }
-        if seat_id:
+        if seat_id and issue_observation:
             observed = {key: payload[key] for key in ("trading_day", "current_point", "market_event_index", "viewer", "book", "recent_trades", "latest_spot", "latest_grid", "own", "query_data")}
             raw = json.dumps(observed, sort_keys=True, ensure_ascii=False, allow_nan=False).encode()
             version = sha256(raw).hexdigest()
@@ -993,6 +1013,184 @@ class TrainingRoom:
                 "settlements": [{**asdict(row), "delivery_day": row.delivery_day.isoformat()}
                                 for row in self.settlements.get(seat_id, [])]}
 
+    @property
+    def battery_plans(self):
+        return dict(self.physical.battery_plans)
+
+    @property
+    def opening_contracts(self):
+        return deepcopy(self._opening_contract_cache)
+
+    def set_battery_plan(self, seat_id: str, power_mw: float) -> None:
+        if not self.started or self.finished:
+            raise ValueError("battery plan is unavailable")
+        self.physical.set_battery_plan(seat_id, power_mw)
+        self.commands.append({"type":"battery_plan", "seat_id":seat_id, "power_mw":float(power_mw)})
+
+    def _opening_contracts(self, day):
+        key = day.isoformat()
+        if key not in self._opening_contract_cache:
+            quantities = {p.id:[self._baseline(p.id,day,h) for h in range(24)]
+                          for p in self.roster if p.kind != "retail_customer" and p.side != "sell"}
+            quantities[self.opening_contract_counterparty] = [-sum(v[h] for v in quantities.values()) for h in range(24)]
+            self._opening_contract_cache[key] = quantities
+        return self._opening_contract_cache[key]
+
+    def _slot_contracts(self, day, hour):
+        if self._contract_index_revision != len(self.market.trades):
+            index = defaultdict(lambda: defaultdict(lambda:[0.,0.]))
+            for trade in self.market.trades:
+                slot = index[(trade.delivery_day,trade.period)]
+                for actor,sign in ((trade.buyer_id,1.),(trade.seller_id,-1.)):
+                    slot[actor][0] += sign*trade.quantity_mwh
+                    slot[actor][1] += sign*trade.quantity_mwh*trade.price*1000
+            self._contract_slots = dict(index)
+            self._contract_index_revision = len(self.market.trades)
+        return self._contract_slots.get((day,hour),{})
+
+    def _interval_account(self, seat_id, row, *, omit_trade=None):
+        day = date.fromisoformat(row["day"]); hour=row["point"]//4
+        opening=self._opening_contracts(day).get(seat_id,[0.]*24)[hour]
+        fusion,value=self._slot_contracts(day,hour).get(seat_id,(0.,0.))
+        if omit_trade and omit_trade.delivery_day == day and omit_trade.period == hour and seat_id in (omit_trade.buyer_id,omit_trade.seller_id):
+            sign=1. if seat_id==omit_trade.buyer_id else -1.
+            fusion-=sign*omit_trade.quantity_mwh; value-=sign*omit_trade.quantity_mwh*omit_trade.price*1000
+        contract=(opening+fusion)/4
+        contract_cash=(opening*self.rules.initial_user_contract_price*1000+value)/4
+        subject=self.participants.get(seat_id)
+        if subject is None:
+            meter=row["meters_mwh"].get(seat_id,0.)
+            price=row["prices_yuan_per_mwh"].get(self.physical.assets.get(seat_id,{}).get("node"),row["user_price_yuan_per_mwh"])
+            kind="exempt_generator"
+        else:
+            meter=self.physical.account_meter(row,subject)
+            price=row["prices_yuan_per_mwh"][subject.zone] if subject.kind=="generator" else row["user_price_yuan_per_mwh"]
+            kind="exempt_generator" if subject.archetype=="hydro" else "generator" if subject.kind=="generator" else "user"
+        calc=volume_difference_point(meter,contract,contract_cash,price/1000,self.spot_rules,kind,self.rules.initial_user_contract_price)
+        return {"step":row["step"],"day":row["day"],"point":row["point"],"meter_mwh":meter,
+                "contract_mwh":contract,"base_contract_mwh":opening/4,"fusion_contract_mwh":fusion/4,
+                "contract_cash_yuan":contract_cash,"spot_cash_yuan":calc["spot_energy_yuan"],
+                "recovery_charge_yuan":calc["recovery_charge_yuan"],"cash_yuan":calc["total_yuan"],
+                "physical_cash_yuan":meter*price,"contract_effect_yuan":contract_cash-contract*price,
+                "price_yuan_per_mwh":price,"reference_price_yuan_per_mwh":price,
+                "over_contract_exposure_mwh":calc["over_contract_exposure_mwh"],
+                "under_contract_exposure_mwh":calc["under_contract_exposure_mwh"]}
+
+    def _commit_interval(self, day, point):
+        row,state=self.physical.propose(day,point,self.generation_plans)
+        actors=[p.id for p in self.roster if p.kind != "retail_customer"]
+        actors += [self.opening_contract_counterparty,"physical_import"] + ["background:"+n for n in NODES] + ["dump:"+n for n in NODES]
+        meter=contract=contract_cash=physical_cash=contract_reference=recovery=cash=0.
+        for actor in actors:
+            account=self._interval_account(actor,row)
+            meter+=account["meter_mwh"]; contract+=account["contract_mwh"]; contract_cash+=account["contract_cash_yuan"]
+            physical_cash+=account["physical_cash_yuan"]; contract_reference+=account["contract_mwh"]*account["reference_price_yuan_per_mwh"]
+            recovery+=account["recovery_charge_yuan"]; cash+=account["cash_yuan"]
+        if abs(meter)>1e-6 or abs(contract)>1e-6 or abs(contract_cash)>1e-5:
+            raise ValueError("shared physical/paired contract ledger does not balance")
+        raw_cash=sum(q*row["raw_nodal_marginal_yuan_per_mwh"][self.physical.assets[k]["node"]] for k,q in row["meters_mwh"].items())
+        for node in NODES:
+            net_meter_mw=sum(q/.25 for key,q in row["meters_mwh"].items() if self.physical.assets[key]["node"]==node)
+            inflow_mw=sum(row["flows_mw"][line["id"]]*(float(line["target"]==node)-float(line["source"]==node)) for line in row["lines"])
+            if abs(net_meter_mw-inflow_mw)>1e-6:
+                raise ValueError("committed meters violate nodal energy balance")
+        if abs(raw_cash-row["network_congestion_rent_yuan"])>1e-5:
+            raise ValueError("physical nodal cash differs from DC congestion rent")
+        bounded_cash=sum(q*row["prices_yuan_per_mwh"][self.physical.assets[k]["node"]] for k,q in row["meters_mwh"].items())
+        pool=-cash
+        breakdown={"raw_network_congestion_yuan":-raw_cash,
+                   "settlement_floor_cap_adjustment_yuan":raw_cash-bounded_cash,
+                   "user_uniform_price_adjustment_yuan":bounded_cash-physical_cash,
+                   "financial_reference_basis_yuan":contract_reference,
+                   "recovery_pool_yuan":-recovery}
+        if abs(pool-sum(breakdown.values()))>1e-5:
+            raise ValueError("named clearing pool components do not reconcile")
+        ledger={"step":row["step"],"day":row["day"],"point":point,"account_cash_yuan":cash,
+                "clearing_pool_cash_yuan":pool,"clearing_pool_components":breakdown,
+                "network_congestion_rent_yuan":row["network_congestion_rent_yuan"],
+                "sum_meter_mwh":meter,"sum_contract_mwh":contract,"sum_contract_cash_yuan":contract_cash,
+                "recovery_charge_yuan":recovery,"cash_balance_yuan":cash+pool}
+        # Physics and its validated financial entry share one commit boundary.
+        self.physical.commit(row,state)
+        self.interval_ledger.append(ledger)
+        self.public_spot.setdefault(day.isoformat(),[]).append(row["user_price_yuan_per_mwh"]/1000)
+
+    def _settlement_for(self, seat_id, day, *, omit_trade=None):
+        subject=self.participants[seat_id]
+        base=[self._opening_contracts(day).get(seat_id,[0.]*24)[h] for h in range(24)]
+        rows=self.physical.day_rows(day)
+        prices=[r["prices_yuan_per_mwh"][subject.zone]/1000 if subject.kind=="generator" else r["user_price_yuan_per_mwh"]/1000 for r in rows]
+        actual=[self.physical.account_meter(r,subject) for r in rows]
+        market=self.market
+        if omit_trade:
+            market=copy(self.market); market.trades=[t for t in self.market.trades if t.id != omit_trade.id]
+        kind="exempt_generator" if subject.archetype=="hydro" else "generator" if subject.kind=="generator" else "user"
+        policy=V6VolumeDifferenceSettlement(self.spot_rules,kind) if self.spot_rules else self.settlement_policy
+        return policy.settle(market,seat_id,day,prices,actual,base_contract_mwh=base,
+                             base_contract_price=self.rules.initial_user_contract_price,with_point_rows=True)
+
+    def _telemetry(self, seat_id):
+        model=self.production[seat_id]; rows=self.physical.day_rows(self.trading_day)
+        delay=0 if model.telemetry_mode=="iot" else 16
+        visible=max(0,len(rows)-delay); visible_rows=rows[:visible]
+        metered=[r["meters_mwh"][seat_id] for r in visible_rows]
+        return {"mode":model.telemetry_mode,"delay_minutes":delay*15,"visible_points":visible,
+                "last_observed_mwh":metered[-1] if metered else None,"observed_energy_mwh":round(sum(metered),3),
+                "observed_gross_mwh":round(sum(r["produced_units"][seat_id] for r in visible_rows),3),
+                "observed_unserved_grid_mwh":round(sum(r["lost_output_mwh"][seat_id] for r in visible_rows),3),
+                "as_of_point":visible-1 if visible else None}
+
+    def world_snapshot(self, seat_id=None, organizer=False, *, include_records=False):
+        if seat_id is not None and seat_id not in self.participants: raise ValueError("unknown subject")
+        own=[self._interval_account(seat_id,r) for r in self.physical.rows] if seat_id else []
+        keys=("meter_mwh","contract_mwh","contract_cash_yuan","spot_cash_yuan","recovery_charge_yuan","cash_yuan","physical_cash_yuan","contract_effect_yuan")
+        totals={key:sum(row[key] for row in own) for key in keys}
+        totals["realized_spot_mwh"]=totals["meter_mwh"]-totals["contract_mwh"]
+        resources=self.physical.resources(seat_id) if seat_id else {}
+        output={"step":self.physical.step,
+                "time":f"{self.start_day+timedelta(days=self.physical.step//96)}T{(self.physical.step%96)//4:02d}:{(self.physical.step%4)*15:02d}:00+08:00",
+                "weather":{"cloud":self.physical.cloud,"wind_factor":self.physical.wind_factor},
+                "forecast":self.physical.forecast(),
+                "public_notices":[dict(e) for e in self.physical.events if e["published_step"]<=self.physical.step],
+                "history":[{"step":r["step"],"day":r["day"],"point":r["point"],
+                            "total_supply_mwh":-sum(min(q,0.) for q in r["meters_mwh"].values()),
+                            "total_demand_mwh":sum(max(q,0.) for q in r["meters_mwh"].values()),
+                            "total_requested_mwh":sum(r["requested_mw"].values())*.25,
+                            "unserved_mwh":sum(r["unserved_mw"].values())*.25,
+                            "prices_yuan_per_mwh":dict(r["prices_yuan_per_mwh"]),
+                            "raw_nodal_marginal_yuan_per_mwh":dict(r["raw_nodal_marginal_yuan_per_mwh"]),
+                            "user_price_yuan_per_mwh":r["user_price_yuan_per_mwh"]} for r in self.physical.rows],
+                "resources":resources,"own_ledger":own,"own_totals":totals,
+                "production":resources.get("production") or resources.get("portfolio_production"),
+                "assets":[dict(a) for a in self.physical.assets.values()],
+                "settlement_mode":"V6_volume_difference_with_synthetic_DC_prices",
+                "opening_contract_counterparty":self.opening_contract_counterparty,
+                "training_end_day":self.training_end_day.isoformat()}
+        if organizer:
+            output.update(physical_state={"step":self.physical.step,"generation":deepcopy(self.physical.generator_state),
+                                          "production":deepcopy(self.physical.production_state),"batteries":deepcopy(self.physical.batteries)},
+                          record_counts={"physical_rows":len(self.physical.rows),"interval_ledger":len(self.interval_ledger)})
+            if include_records:
+                output.update(rows=deepcopy(self.physical.rows),interval_ledger=deepcopy(self.interval_ledger),
+                              opening_contracts=deepcopy(self._opening_contract_cache))
+        return output
+
+    def contract_impacts(self, seat_id):
+        result=[]
+        for trade in self.market.trades:
+            if seat_id not in (trade.buyer_id,trade.seller_id): continue
+            rows=self.physical.day_rows(trade.delivery_day)
+            if len(rows)!=96: continue
+            actual=self._settlement_for(seat_id,trade.delivery_day)
+            without=self._settlement_for(seat_id,trade.delivery_day,omit_trade=trade)
+            result.append({"trade_id":trade.id,"delivery_day":trade.delivery_day.isoformat(),"hour":trade.period,
+                           "side":"buy" if trade.buyer_id==seat_id else "sell","quantity_mwh":trade.quantity_mwh,
+                           "price_yuan_per_mwh":trade.price*1000,"effect_yuan":round(actual.total_yuan-without.total_yuan,2),
+                           "recovery_effect_yuan":round(actual.recovery_charge_yuan-without.recovery_charge_yuan,2),
+                           "cash_without_this_contract_yuan":without.total_yuan,
+                           "interpretation":"Fixed committed meters and node/user reference prices; V6 recovery recomputed; not a market counterfactual or optimal strategy."})
+        return result
+
     def export(self, token: str) -> dict:
         is_host, _ = self.authenticate(token)
         if not is_host:
@@ -1005,6 +1203,12 @@ class TrainingRoom:
                                                   if key not in {"token_digest", "name"}}
                                                  for command in self.commands],
                 "events": list(self.market.events),
+                "training_end_day": self.training_end_day.isoformat(),
+                "horizon_days": self.horizon_days,
+                "physical_options": dict(self.physical_options),
+                "physical_rows": deepcopy(self.physical.rows),
+                "interval_ledger": deepcopy(self.interval_ledger),
+                "opening_contract_counterparty": self.opening_contract_counterparty,
                 "public_spot": self.public_spot,
                 "settlements": {seat_id: [{**asdict(row), "delivery_day": row.delivery_day.isoformat()}
                                          for row in rows]

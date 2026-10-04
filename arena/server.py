@@ -8,6 +8,7 @@ from hashlib import sha256
 from hmac import compare_digest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
+import sys
 from math import isfinite
 from pathlib import Path
 from secrets import token_hex, token_urlsafe
@@ -179,6 +180,8 @@ def training_export(room_id: str, room: TrainingRoom) -> dict:
             "commands": [{key: value for key, value in command.items()
                           if key not in {"token_digest", "name"}} for command in room.commands],
             "market_events": room.market.events, "public_spot": room.public_spot,
+            "physical_rows": room.physical.rows, "interval_ledger": room.interval_ledger,
+            "opening_contracts": room.opening_contracts, "training_end_day": room.month_end.isoformat(),
             "decisions": store.decisions(room_id), "expert_annotations": store.annotations(room_id),
             "subject_analysis": subject_analysis(room, store.summary(room_id)["by_seat"]),
             "posthoc_order_outcomes": order_outcomes,
@@ -235,12 +238,16 @@ def write_training_archive(room_id: str, room: TrainingRoom, output) -> None:
             "roster": roster_snapshot(room.roster),
             "generation_snapshot": room.generation_snapshot,
             "production_profile_snapshots": {key: model.profile for key, model in room.production.items()},
-            "public_spot": room.public_spot
+            "public_spot": room.public_spot,
+            "training_end_day": room.month_end.isoformat(), "physical_options": room.physical_options,
+            "opening_contracts": room.opening_contracts
         }, ensure_ascii=False, allow_nan=False))
         sources = {
             "commands.jsonl": ({key: value for key, value in command.items()
                                 if key not in {"token_digest", "name"}} for command in room.commands),
             "market_events.jsonl": iter(room.market.events),
+            "physical_rows.jsonl": iter(room.physical.rows),
+            "interval_ledger.jsonl": iter(room.interval_ledger),
             "trades.jsonl": ({**asdict(trade), "delivery_day": trade.delivery_day.isoformat()}
                              for trade in room.market.trades),
             "decisions.jsonl": store.iter_decisions(room_id),
@@ -347,6 +354,12 @@ def save_room(room_id: str, room: TrainingRoom, *, directory: Path | None = None
                "host_digest": room.host_digest, "invite_digest": room.invite_digest,
                "additional_host_digests": sorted(room.additional_host_digests),
                "managed": room.managed,
+               "training_end_day": room.month_end.isoformat(),
+               "horizon_days": room.horizon_days,
+               "physical_options": room.physical_options,
+               "practice": getattr(room, "practice", False),
+               "parent_room_id": getattr(room, "parent_room_id", None),
+               "practice_room_id": getattr(room, "practice_room_id", None),
                "scenario_controls": room.scenario_controls,
                "month_preset_snapshot": room.month_preset,
                "roster_settings": room.roster_settings,
@@ -403,7 +416,10 @@ def load_room(room_id: str, *, directory: Path | None = None,
                         payload.get("roster_snapshot"),
                         payload.get("roster_settings"),
                         payload.get("month_preset_snapshot"),
-                        payload.get("spot_rules", {}))
+                        payload.get("spot_rules", {}),
+                        training_end_day=date.fromisoformat(payload["training_end_day"]) if payload.get("training_end_day") else None,
+                        horizon_days=payload.get("horizon_days"),
+                        physical_options=payload.get("physical_options"))
     # Unmarked legacy rooms fail closed when account management is configured.
     room.managed = payload.get("managed", bool(management.read()["accounts"]))
     room.additional_host_digests = set(payload.get("additional_host_digests", []))
@@ -446,6 +462,8 @@ def load_room(room_id: str, *, directory: Path | None = None,
             room.set_generation_plan(command["seat_id"],
                                      date.fromisoformat(command["delivery_day"]),
                                      command["available_fraction"])
+        elif kind == "battery_plan":
+            room.set_battery_plan(command["seat_id"], command["power_mw"])
         elif kind == "curtail":
             room.curtail(command["seat_id"], command["duration_points"], command["fraction"])
         else:
@@ -467,6 +485,9 @@ def load_room(room_id: str, *, directory: Path | None = None,
         room.sync_clock()
     DecisionStore(directory / "decisions.sqlite3").append(payload.get("pending_decisions", []))
     room.room_id = room_id
+    room.practice = payload.get("practice", False)
+    room.parent_room_id = payload.get("parent_room_id")
+    room.practice_room_id = payload.get("practice_room_id")
     room.record_decisions = True
     return room
 
@@ -567,13 +588,6 @@ def _clock_worker(data_dir: Path) -> None:
                 except Exception as error:
                     room.clock.pause()
                     room.clock.error = room.clock.error or type(error).__name__
-        try:
-            from worldpilot.web import tick_clocks
-            tick_clocks(data_dir / "world")
-        except (ImportError, AttributeError):
-            pass
-        except Exception as error:
-            print(f"World clock failed: {type(error).__name__}", flush=True)
 
 
 def start_clock_scheduler(data_dir: Path) -> None:
@@ -668,11 +682,20 @@ class ArenaHandler(BaseHTTPRequestHandler):
         if room is not None and not room.managed:
             return
         for account in data["accounts"].values():
-            allowed = account.get("enabled", True) and (
-                account["role"] in {"admin", "super_admin"} or
-                (account["role"] == "member" and account.get("room_id") == room_id and account.get("seat_id")))
-            if allowed and compare_digest(MANAGEMENT.room_token(data, room_id, account["username"]), token):
+            if not account.get("enabled", True) or not compare_digest(
+                    MANAGEMENT.room_token(data, room_id, account["username"]), token):
+                continue
+            if account["role"] in {"admin", "super_admin"}:
                 return
+            digest = token_hash(token)
+            if room and any(s.token_digest and compare_digest(s.token_digest, digest) for s in room.seats.values()):
+                return
+            if not room:
+                path = ROOM_DATA / f"{room_id}.json"
+                if path.exists():
+                    saved = json.loads(path.read_text(encoding="utf-8"))
+                    if any(c.get("type") == "join" and c.get("token_digest") == digest for c in saved.get("commands", [])):
+                        return
         raise PermissionError("账号无权进入当前培训房间")
 
     def do_GET(self) -> None:
@@ -688,7 +711,10 @@ class ArenaHandler(BaseHTTPRequestHandler):
                 with ROOM_LOCK, MANAGEMENT_LOCK:
                     data = MANAGEMENT.read()
                     account = MANAGEMENT.authenticate(data, self._access_token())
-                    room_id = data["room_id"]
+                    room_id = query.get("room_id", [data["room_id"]])[0]
+                    if room_id:
+                        from .world_api import resolve
+                        resolve(__import__(__name__, fromlist=["ROOMS"]), room_id, account, data)
                     room = self._room(["api", "rooms", room_id]) if room_id else None
                     room_info = None
                     if room:
@@ -718,9 +744,11 @@ class ArenaHandler(BaseHTTPRequestHandler):
                         payload["seats"] = [{"id": s.id, "name": s.name, "kind": s.kind,
                                              "side": s.side, "available": s.claimable and not s.is_human}
                                             for s in room.seats.values() if s.claimable] if room else []
-                    elif room and account["room_id"] == room_id:
-                        if account["seat_id"]:
-                            seat = room.seats[account["seat_id"]]
+                    elif room:
+                        from .world_api import identity
+                        _, assigned_seat = identity(room, room_id, account, data)
+                        if assigned_seat:
+                            seat = room.seats[assigned_seat]
                             payload["seat"] = {"id": seat.id, "name": seat.name}
                             room_token = MANAGEMENT.room_token(data, room_id, account["username"])
                             digest = token_hash(room_token)
@@ -864,7 +892,9 @@ class ArenaHandler(BaseHTTPRequestHandler):
                 room = TrainingRoom(rules, start_day, seed,
                                     token_hash(host_token), token_hash(invite_code),
                                     body.get("scenario_controls"),
-                                    clock_options=body.get("clock"))
+                                    clock_options=body.get("clock"),
+                                    horizon_days=body.get("horizon_days"),
+                                    physical_options=body.get("physical_options"))
                 room_id = uuid4().hex[:12]
                 with ROOM_LOCK:
                     ROOMS[room_id] = room
@@ -1202,7 +1232,9 @@ class ArenaHandler(BaseHTTPRequestHandler):
                 host_token = MANAGEMENT.room_token(data, room_id, account["username"])
                 room = TrainingRoom(load_rules_for_date(start_day), start_day, seed,
                                     token_hash(host_token), token_hash(token_urlsafe(24)),
-                                    clock_options=body.get("clock"))
+                                    clock_options=body.get("clock"),
+                                    horizon_days=body.get("horizon_days"),
+                                    physical_options=body.get("physical_options"))
                 room.managed = True
                 ROOMS[room_id] = room
                 save_room(room_id, room)
@@ -1337,16 +1369,21 @@ class ArenaHandler(BaseHTTPRequestHandler):
             return
 
     def _world_request(self, method: str, parts: list[str], query: dict, body: dict | None) -> None:
-        # Authentication stays separate from physical calculations. World rooms
-        # have their own store and do not change standard room membership.
+        # All page projections address the original room repository and lock.
         with MANAGEMENT_LOCK:
             data = MANAGEMENT.read()
             account = MANAGEMENT.public_account(
                 MANAGEMENT.authenticate(data, self._access_token()))
         try:
-            from worldpilot.web import handle_request
+            from .world_api import handle_request
             status, payload = handle_request(method, parts, query, body, account,
-                                             MANAGEMENT.path.parent / "world")
+                                             server_module=sys.modules[__name__])
+        except PermissionError as exc:
+            self._json(403, {"error": str(exc)})
+            return
+        except FileNotFoundError as exc:
+            self._json(404, {"error": str(exc)})
+            return
         except ModuleNotFoundError:
             self._json(503, {"error": "虚拟青海需要现有可选物理求解依赖，请联系组织者配置。",
                              "code": "world_unavailable"})
@@ -1359,6 +1396,14 @@ class ArenaHandler(BaseHTTPRequestHandler):
         self._json(status, payload)
 
     def _static(self, parts: list[str]) -> None:
+        if parts == ["world", "trade"]:
+            from urllib.parse import urlencode
+            query = parse_qs(urlparse(self.path).query)
+            kept = {k: query[k][0] for k in ("room", "hour", "delivery_day") if query.get(k)}
+            self.send_response(302)
+            self.send_header("Location", "/room" + ("?" + urlencode(kept) if kept else ""))
+            self.end_headers()
+            return
         files = {
             (): (self.home_page, "text/html; charset=utf-8"),
             ("room",): ("room.html", "text/html; charset=utf-8"),

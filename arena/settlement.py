@@ -104,6 +104,34 @@ class IllustrativeTwoSettlement:
         )
 
 
+
+def volume_difference_point(meter, contract, contract_value, price, spot_rules, subject_type="user", base_contract_price=0.0):
+    """Canonical unrounded V6 interval calculation, shared by room and daily bills.
+
+    Inputs use MWh, yuan/kWh and yuan. Physical engines validate their own nodal
+    prices before calling this; this helper does not clip a dispatch result.
+    """
+    contract_price = contract_value / (contract * 1000) if abs(contract) > 1e-9 else base_contract_price
+    is_generator = subject_type != "user"
+    actual_q = -meter if is_generator else meter
+    contract_q = max(0.0, -contract if is_generator else contract)
+    if subject_type == "exempt_generator" or not spot_rules:
+        over_qty = under_qty = charge = 0.0
+    else:
+        key = "generator" if is_generator else "user"
+        over_spec = spot_rules["recovery"][key + "_over"]
+        under_spec = spot_rules["recovery"][key + "_under"]
+        over_qty = max(contract_q * (1-over_spec["k"])-actual_q, 0.0)
+        under_qty = max(actual_q-contract_q * (1+under_spec["k"]), 0.0)
+        over_spread = contract_price-price if is_generator else price-contract_price
+        under_spread = price-contract_price if is_generator else contract_price-price
+        charge = 1000*(over_qty*max(over_spread,0)*over_spec["lambda"] + under_qty*max(under_spread,0)*under_spec["lambda"])
+    deviation = (meter-contract)*price*1000
+    return {"contract_price_yuan_per_kwh":contract_price,"spot_energy_yuan":deviation,
+            "contract_adjustment_yuan":contract_value,"recovery_charge_yuan":charge,
+            "over_contract_exposure_mwh":over_qty,"under_contract_exposure_mwh":under_qty,
+            "total_yuan":deviation+contract_value+charge,"spot_only_yuan":meter*price*1000}
+
 class V6VolumeDifferenceSettlement(IllustrativeTwoSettlement):
     """V6 trial quantity difference and subject-level recovery before redistribution.
 
@@ -134,34 +162,30 @@ class V6VolumeDifferenceSettlement(IllustrativeTwoSettlement):
         under_mwh = 0.0
         rows = []
         spot_only = 0.0
+        # Legacy presentation rows round for display. Financial formulas must
+        # consume original quantities and prices, including the uniform user
+        # reference produced by the shared physical engine.
+        contracts = list(base_contract_mwh or [0.0] * market.rules.periods_per_day)
+        values = [q * base_contract_price * 1000 for q in contracts]
+        for trade in market.trades:
+            if trade.delivery_day != delivery_day or agent_id not in (trade.buyer_id, trade.seller_id): continue
+            sign = 1 if trade.buyer_id == agent_id else -1
+            contracts[trade.period] += sign * trade.quantity_mwh
+            values[trade.period] += sign * trade.quantity_mwh * trade.price * 1000
         for row in legacy.point_rows:
             point = row["point"]
             meter = net_consumption_mwh[point]
             price = spot_prices[point]
-            contract = row["net_contract_mwh"]
-            contract_value = row["contract_value_yuan"]
-            contract_price = (contract_value / (contract * 1000)
-                              if abs(contract) > 1e-9 else base_contract_price)
-            is_generator = self.subject_type != "user"
-            actual_q = -meter if is_generator else meter
-            contract_q = -contract if is_generator else contract
-            if contract_q < 0:
-                # Net reverse contracts are outside the recovery formula's
-                # nonnegative contracted energy domain.
-                contract_q = 0.0
-            if self.subject_type == "exempt_generator":
-                over_qty = under_qty = charge = 0.0
-            else:
-                key = "generator" if is_generator else "user"
-                over_spec = recovery[key + "_over"]
-                under_spec = recovery[key + "_under"]
-                over_qty = max(contract_q * (1 - over_spec["k"]) - actual_q, 0.0)
-                under_qty = max(actual_q - contract_q * (1 + under_spec["k"]), 0.0)
-                over_spread = (contract_price - price if is_generator else price - contract_price)
-                under_spread = (price - contract_price if is_generator else contract_price - price)
-                charge = 1000 * (over_qty * max(over_spread, 0) * over_spec["lambda"] +
-                                 under_qty * max(under_spread, 0) * under_spec["lambda"])
-            deviation = (meter - contract) * price * 1000
+            period = point // market.rules.points_per_period
+            contract = contracts[period] / market.rules.points_per_period
+            contract_value = values[period] / market.rules.points_per_period
+            calculation = volume_difference_point(meter, contract, contract_value, price,
+                                                  self.spot_rules, self.subject_type, base_contract_price)
+            contract_price = calculation["contract_price_yuan_per_kwh"]
+            over_qty = calculation["over_contract_exposure_mwh"]
+            under_qty = calculation["under_contract_exposure_mwh"]
+            charge = calculation["recovery_charge_yuan"]
+            deviation = calculation["spot_energy_yuan"]
             spot_only += meter * price * 1000
             contract_yuan += contract_value
             deviation_yuan += deviation
@@ -170,6 +194,9 @@ class V6VolumeDifferenceSettlement(IllustrativeTwoSettlement):
             under_mwh += under_qty
             if with_point_rows:
                 rows.append({**row,
+                             "spot_price_yuan_per_kwh": round(price, 9),
+                             "net_contract_mwh": round(contract, 9),
+                             "contract_value_yuan": round(contract_value, 9),
                              "settlement_mode": "volume_difference",
                              "contract_price_yuan_per_kwh": round(contract_price, 6),
                              "spot_energy_yuan": round(deviation, 4),

@@ -2,7 +2,10 @@ const $ = (id) => document.getElementById(id);
 const safe = (value) => String(value ?? '').replace(/[&<>"']/g, (ch) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
 const fmt = (value, digits = 2) => Number(value ?? 0).toLocaleString('zh-CN', {minimumFractionDigits:digits,maximumFractionDigits:digits});
 const STORAGE = 'elec-trade-arena-room-v1';
-const state = {session:null, room:null, lobby:null, selectedDay:null, selectedPeriod:null, busy:false, polling:false};
+const routeParams=new URLSearchParams(location.search);
+const requestedRoom=routeParams.get('room')||routeParams.get('room_id');
+const requestedHour=routeParams.has('hour')?Math.max(0,Math.min(23,Number(routeParams.get('hour'))||0)):null;
+const state = {session:null, room:null, lobby:null, selectedDay:routeParams.get('delivery_day')||null, selectedPeriod:requestedHour, busy:false, polling:false};
 function isScheduledTradingDay(room) {
   const rules = state.meta?.default_rules;
   // Apply only the public calendar rule that matches this room's version.
@@ -134,7 +137,12 @@ function render(room) {
     const laterActive = forecast.findIndex((quantity, period) => period >= 12 && quantity > 0.05);
     state.selectedPeriod = forecast[12] > 0.05 ? 12 : laterActive >= 0 ? laterActive : 12;
   }
+  const route=new URL(location.href);route.searchParams.set('room',state.session.id);route.searchParams.set('delivery_day',state.selectedDay);route.searchParams.set('hour',state.selectedPeriod);history.replaceState(null,'',route);
+  document.querySelectorAll('a[href="/room"]').forEach(link=>{link.href=`/room${route.search}`;});
+  const enterpriseNav=$('nav-enterprise');if(enterpriseNav)enterpriseNav.href=`/enterprise${route.search}`;
   $('room-id-label').textContent = state.session.id;
+  const worldLink=$('account-world');if(worldLink){worldLink.hidden=false;const target=new URLSearchParams({room:state.session.id,delivery_day:state.selectedDay,hour:String(state.selectedPeriod??12)});worldLink.href=`/enterprise?${target}`;}
+  const manageLink=$('account-manage');if(manageLink){const target=new URLSearchParams({world:state.session.id,delivery_day:state.selectedDay,hour:String(state.selectedPeriod??12)});manageLink.href=`/manage?${target}`;}
   $('room-day').textContent = room.trading_day;
   $('room-status').textContent = room.finished ? '本月比赛已结算' : room.started ? '比赛进行中 · 页面每3秒同步一次' : state.session.host ? '待开赛 · 请先在管理后台分配成员主体，再开赛。' : '待开赛 · 等待组织者启动比赛。';
   const clockNode=$('room-clock-status');
@@ -411,15 +419,20 @@ async function restoreRoomSession() {
   const managementToken=sessionStorage.getItem('arena-management-token');
   if (!managementToken) { location.replace('/login'); return; }
   try {
-    const response=await fetch('/api/manage/overview',{headers:{Authorization:`Bearer ${managementToken}`}});
+    let session;
+    try { session=JSON.parse(localStorage.getItem(STORAGE)||'null'); } catch {}
+    if(requestedRoom&&session?.id===requestedRoom){saveSession(session);try{state.meta=await api('/api/meta');}catch{state.meta=null;}await refresh();return;}
+    const overviewPath='/api/manage/overview'+(requestedRoom?`?room_id=${encodeURIComponent(requestedRoom)}`:'');
+    const response=await fetch(overviewPath,{headers:{Authorization:`Bearer ${managementToken}`}});
     if (response.status===401 || response.status===403) { location.replace('/login'); return; }
     const overview=await response.json();
     if(overview.code==='room_restoring'){location.replace('/manage?room=restoring');return;}
     if (!response.ok) throw new Error(overview.error || `请求失败 (${response.status})`);
     $('account-name').textContent=overview.account.name;
     $('account-manage').textContent=['admin','super_admin'].includes(overview.account.role)?'管理后台':'账号与席位';
-    const session=overview.room_session;
+    session=overview.room_session;
     if (!session?.id || !session?.token) { location.replace('/manage?room=missing'); return; }
+    if(requestedRoom&&session.id!==requestedRoom){notice('当前账号没有该训练房间的交易席位。',true);return;}
     saveSession(session);
     try { state.meta=await api('/api/meta'); } catch { state.meta=null; }
     await refresh();

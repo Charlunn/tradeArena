@@ -1,0 +1,350 @@
+"""The shared room's sequential three-node physical authority.
+
+Synthetic training assets, DC cost dispatch and explicit shortage. Forecasts use
+only issued weather; contractual positions never enter physical dispatch.
+"""
+from copy import deepcopy
+from datetime import timedelta
+from hashlib import sha256
+from math import exp, isfinite, pi, sin
+from random import Random
+
+NODES = ('west', 'central', 'east')
+VERSION = 'shared-sequential-dc-v1'
+WATER_MWH_PER_M3 = .00024525
+
+
+def dc_dispatch(generators, demand, injections, lines, shortage_cost=10000.):
+    """Generalized version of the pilot's DC LP, with commitment lower bounds.
+
+    A named dump sink permits physical minimum-output operation under surplus;
+    battery injection spill is distinct and never drains unused stored energy.
+    """
+    import numpy as np
+    from scipy.optimize import linprog
+    from scipy.sparse import lil_matrix
+    n = len(generators); f = n + 6; spill = f + len(lines); dump = spill + 3
+    count = dump + 3
+    objective = [g['cost'] for g in generators] + [shortage_cost] * 3 + [0.] * (count - n - 3)
+    bounds = [(g['minimum'], g['maximum']) for g in generators]
+    bounds += [(0., demand[node]) for node in NODES]
+    bounds += [(0., 0.), (None, None), (None, None)]
+    bounds += [(-line['capacity_mw'], line['capacity_mw']) for line in lines]
+    bounds += [(0., injections[node]) for node in NODES]
+    bounds += [(0., None)] * 3
+    a = lil_matrix((3 + len(lines), count), dtype=float); b = []
+    for i, node in enumerate(NODES):
+        for j, g in enumerate(generators):
+            if g['node'] == node: a[i, j] = 1.
+        a[i, n + i] = 1.; a[i, spill + i] = -1.; a[i, dump + i] = -1.
+        for j, line in enumerate(lines):
+            a[i, f+j] = float(line['target'] == node) - float(line['source'] == node)
+        b.append(demand[node] - injections[node])
+    for j, line in enumerate(lines):
+        a[3+j, f+j] = 1.
+        a[3+j, n+3+NODES.index(line['source'])] = -100 / line['reactance_pu']
+        a[3+j, n+3+NODES.index(line['target'])] = 100 / line['reactance_pu']
+        b.append(0.)
+    result = linprog(objective, A_eq=a.tocsr(), b_eq=b, bounds=bounds, method='highs')
+    if not result.success or not np.all(np.isfinite(result.x)) or not np.all(np.isfinite(result.eqlin.marginals)):
+        raise RuntimeError('shared DC dispatch failed')
+    x = result.x; residual = float(np.max(np.abs(a @ x - np.array(b))))
+    if residual > 1e-6 or any((lo is not None and v < lo-1e-6) or (hi is not None and v > hi+1e-6)
+                             for v, (lo, hi) in zip(x, bounds)):
+        raise RuntimeError('shared DC dispatch violates constraints')
+    return {'asset_generation_mw': {g['id']: float(x[i]) for i, g in enumerate(generators)},
+            'unserved_mw': dict(zip(NODES, map(float, x[n:n+3]))),
+            'angles_rad': dict(zip(NODES, map(float, x[n+3:n+6]))),
+            'flows_mw': {line['id']: float(x[f+i]) for i,line in enumerate(lines)},
+            'injection_spill_mw': dict(zip(NODES, map(float, x[spill:spill+3]))),
+            'dump_mw': dict(zip(NODES, map(float, x[dump:dump+3]))),
+            'prices_yuan_per_mwh': dict(zip(NODES, map(float, result.eqlin.marginals[:3]))),
+            'max_residual_mw': residual}
+
+
+class PhysicalWorld:
+    def __init__(self, seed, start_day, roster, production, fleet, controls, scale, options=None, price_bounds=(80.,650.)):
+        self.seed, self.start_day = seed, start_day
+        self.roster, self.production, self.fleet = roster, production, deepcopy(fleet)
+        self.controls, self.scale, self.options = controls, scale, dict(options or {})
+        self.price_bounds = price_bounds
+        scenario = self.options.get('scenario', 'normal')
+        if scenario not in {'normal','cloudy','outage','congested','tight','light_load'}:
+            raise ValueError('unknown physical scenario')
+        self.dt = .25; self.step = 0; self.cloud = .35; self.wind_factor = .4
+        self.rows = []; self.events = []; self._forecast_vintages = {}; self._production_cache = {}
+        self._day_rows = {}; self._daily_tasks = set()
+        weights = {k: sum(p.size_weight for p in roster if p.kind == 'generator' and p.archetype == k)
+                   for k in ('hydro','thermal','solar','wind')}
+        self.assets = {}
+        self.generator_state = {}
+        self.production_state = {key: {'task_units': 0., 'produced_units': 0., 'remaining_units': 0.}
+                                 for key in production}
+        self.batteries = {}; self.battery_plans = {}
+        for p in roster:
+            if p.kind == 'generator':
+                share = p.size_weight / weights[p.archetype]
+                conf = fleet[p.archetype]
+                asset = {'id':p.id, 'owner':p.id, 'node':p.zone, 'kind':p.archetype,
+                         'capacity_mw':conf['max_mw'] * share, 'share':share}
+                if p.archetype == 'hydro':
+                    daily = conf['daily_water_mwh'] * share
+                    asset.update(reservoir_capacity_m3=4*daily/WATER_MWH_PER_M3)
+                    state = {'reservoir_m3':2*daily/WATER_MWH_PER_M3, 'previous_mw':0.}
+                else:
+                    state = {'previous_mw':0., 'on':False, 'shutting_down':False, 'run_points':0,
+                             'down_points':conf.get('min_down_points', 0), 'starts':0, 'repair_step':0}
+                self.generator_state[p.id] = state
+                self.assets[p.id] = asset
+            elif p.profile_id:
+                self.assets[p.id] = {'id':p.id, 'owner':p.retailer_id or p.id, 'node':production[p.id].profile['zone'],
+                                     'kind':'factory', 'profile_id':p.profile_id,
+                                     'capacity_mw':production[p.id].profile['rated_mw'] * production[p.id].load_factor}
+            elif p.kind == 'vpp':
+                # Explicit storage assets, not a second copy of the VPP's clients.
+                cap = 4*p.size_weight; power = p.size_weight
+                self.batteries[p.id] = {'stored_mwh':cap/2, 'capacity_mwh':cap,
+                                        'power_mw':power, 'efficiency':.9}
+                key = 'battery:' + p.id
+                self.assets[key] = {'id':key,'owner':p.id,'node':p.zone,'kind':'battery',
+                                     'capacity_mw':power, 'capacity_mwh':cap}
+        self.lines = [
+            {'id':'west-central','source':'west','target':'central','capacity_mw':controls['west_central_capacity_mw'],'reactance_pu':.1},
+            {'id':'central-east','source':'central','target':'east','capacity_mw':controls['east_central_capacity_mw'],'reactance_pu':.12},
+            {'id':'west-east','source':'west','target':'east','capacity_mw':self.options.get('west_east_capacity_mw', .75*scale),'reactance_pu':.2}]
+        for line in self.lines:
+            if type(line['capacity_mw']) not in (int,float) or not isfinite(line['capacity_mw']) or not 0<=line['capacity_mw']<=1000:
+                raise ValueError('invalid three-node line capacity')
+        if any(a['node'] not in NODES for a in self.assets.values()):raise ValueError('asset must map to one of the three physical nodes')
+        self.assets['physical_import'] = {'id':'physical_import','owner':'physical_import','node':'central',
+                                         'kind':'external','capacity_mw':controls['import_capacity_factor']*scale}
+        for node in NODES:
+            self.assets['background:'+node] = {'id':'background:'+node,'owner':'background:'+node,'node':node,'kind':'residents'}
+            self.assets['dump:'+node] = {'id':'dump:'+node,'owner':'dump:'+node,'node':node,'kind':'dump'}
+
+    def _rng(self, event, step=None):
+        key = f'{VERSION}:{self.seed}:{self.step if step is None else step}:{event}'
+        return Random(int.from_bytes(sha256(key.encode()).digest()[:8], 'big'))
+
+    def forecast(self, points=96):
+        if type(points) is not int or not 1 <= points <= 3072: raise ValueError('invalid forecast horizon')
+        key = (self.step, points)
+        if key not in self._forecast_vintages:
+            rows = []
+            for lead in range(1,points+1):
+                hour = ((self.step+lead-1)%96+.5)/4
+                cloud = .35+(self.cloud-.35)*.96**lead
+                wind = .4+(self.wind_factor-.4)*.97**lead
+                rows.append({'step':self.step+lead-1,
+                             'solar_factor':max(0.,sin(pi*(hour-6)/12))*(1-cloud)*self.controls['solar_resource'],
+                             'wind_factor':wind*self.controls['wind_resource']})
+            self._forecast_vintages[key] = {'issued_step':self.step,'kind':'uncalibrated_conditional_mean','points':rows}
+            # Vintages referenced by published decision snapshots remain in those
+            # immutable snapshots. Bound the working cache for long training.
+            if len(self._forecast_vintages)>32: del self._forecast_vintages[next(iter(self._forecast_vintages))]
+        return deepcopy(self._forecast_vintages[key])
+
+    def forecast_hourly(self, participant, day, hour):
+        if participant.profile_id:
+            return self.production[participant.id].forecast_hourly(day,hour)
+        if participant.kind in {'retailer','vpp'}:
+            value = sum(self.production[c].forecast_hourly(day,hour) for c in participant.client_ids)
+            return value
+        a = self.assets.get(participant.id)
+        if not a: return 0.
+        absolute = (day-self.start_day).days*96+hour*4
+        lead = max(0,absolute-self.step)
+        if participant.archetype == 'solar':
+            cloud = .35+(self.cloud-.35)*.96**lead
+            fraction = max(0.,sin(pi*(hour+.5-6)/12))*(1-cloud)*self.controls['solar_resource']
+        elif participant.archetype == 'wind':
+            fraction = (.4+(self.wind_factor-.4)*.97**lead)*self.controls['wind_resource']
+        elif participant.archetype == 'hydro': fraction = min(1.,.55*self.controls['hydro_inflow'])
+        else: fraction = .75
+        return a['capacity_mw'] * min(1.,max(0.,fraction))
+
+    def set_battery_plan(self, owner, power):
+        b = self.batteries.get(owner)
+        if b is None or type(power) not in (int,float) or not isfinite(power) or abs(power)>b['power_mw']:
+            raise ValueError('battery setpoint exceeds owned power capability')
+        self.battery_plans[owner] = float(power)
+
+    def _breakdown(self, key, day, curtail=True):
+        m = self.production[key]
+        signature = (key,day,curtail,m.plans.get(day),m.recovery_targets.get(day),len(m.curtailments))
+        if signature not in self._production_cache:
+            self._production_cache[signature] = m.actual_breakdown(day, apply_curtail=curtail)
+        return self._production_cache[signature]
+
+    def propose(self, day, point, generation_plans):
+        """Calculate a candidate interval without committing physical state."""
+        if (day-self.start_day).days*96+point != self.step: raise ValueError('physical interval must advance sequentially')
+        cloud = max(0.,min(.95,.35+.96*(self.cloud-.35)+self._rng('weather').gauss(0,.06)))
+        wind = max(.02,min(.95,.4+.97*(self.wind_factor-.4)+.3*(cloud-self.cloud)+self._rng('wind').gauss(0,.035)))
+        hour = (point+.5)/4; scenario = self.options.get('scenario','normal')
+        solar_factor = max(0.,sin(pi*(hour-6)/12))*(1-cloud)*self.controls['solar_resource']
+        if scenario == 'cloudy' and 10 <= hour < 16: solar_factor *= .25
+        lines = deepcopy(self.lines)
+        if scenario in {'congested','tight'}:
+            for line in lines: line['capacity_mw'] *= .3
+        candidate_production = deepcopy(self.production_state)
+        added = {}
+        if day not in self._daily_tasks:
+            for key,m in self.production.items():
+                fixed,flex = m.hourly_parts(day, 'normal')
+                task = sum(fixed)+sum(flex)
+                candidate_production[key]['task_units'] += task
+                candidate_production[key]['remaining_units'] += task
+                added[key] = task
+        requested = {}; gross = {}; onsite = {}; full_gross = {}
+        demand = {node:0. for node in NODES}
+        for key,m in self.production.items():
+            actual = self._breakdown(key,day)
+            g = min(actual['gross_mwh'][point], candidate_production[key]['remaining_units'])
+            fraction = g / actual['gross_mwh'][point] if actual['gross_mwh'][point] else 0.
+            local = (actual['pv_mwh'][point]+actual['waste_heat_mwh'][point])*fraction
+            requested[key] = max(0.,g-local); gross[key]=g; onsite[key]=local
+            full_gross[key] = self._breakdown(key,day,False)['gross_mwh'][point]
+            demand[m.profile['zone']] += requested[key]/self.dt
+        peak=max(0.,sin(pi*(hour-16)/8))
+        background={'west':1.6,'central':2.+peak*1.2,'east':1.5}
+        for node in NODES:
+            background[node] *= self.scale*self.controls['load_factor']; demand[node] += background[node]
+        charge = {}; discharge = {}; injections = dict.fromkeys(NODES,0.)
+        candidate_batteries = deepcopy(self.batteries)
+        for owner,b in self.batteries.items():
+            plan = self.battery_plans.get(owner,0.)
+            charge[owner]=min(max(plan,0.),(b['capacity_mwh']-b['stored_mwh'])/(self.dt*b['efficiency']))
+            discharge[owner]=min(max(-plan,0.),b['stored_mwh']*b['efficiency']/self.dt)
+            node=self.assets['battery:'+owner]['node']; demand[node]+=charge[owner]; injections[node]+=discharge[owner]
+        candidate_generation=deepcopy(self.generator_state); specs=[]; water_flows={}; new_events=[]
+        if point == 40 and scenario in {'outage','tight','cloudy'}:
+            new_events.append({'id':f'teacher:{day}:{scenario}',
+                               'kind':'cloudy_supply' if scenario=='cloudy' else 'thermal_outage',
+                               'source':'teacher_scenario','effective_step':self.step,
+                               'published_step':self.step+1,'expected_return_step':self.step+24})
+        if point == 0 and scenario in {'congested','tight'}:
+            new_events.append({'id':f'teacher:lines:{day}','kind':'line_capacity_reduction',
+                               'source':'teacher_scenario','effective_step':self.step,'published_step':self.step+1})
+        residual=max(0.,sum(demand.values())-sum(injections.values()))
+        renewable=sum(a['capacity_mw']*(solar_factor if a['kind']=='solar' else wind*self.controls['wind_resource'])
+                      for a in self.assets.values() if a['kind'] in {'solar','wind'})
+        thermal_total=sum(a['capacity_mw'] for a in self.assets.values() if a['kind']=='thermal')
+        for key,a in self.assets.items():
+            if a['kind'] not in {'solar','wind','hydro','thermal'}: continue
+            kind=a['kind']; s=candidate_generation[key]; conf=self.fleet[kind]; share=a['share']
+            fraction=generation_plans.get((key,day),1.)
+            cap=a['capacity_mw']*fraction; minimum=0.
+            if kind=='solar': maximum=cap*min(1.,solar_factor); cost=0.
+            elif kind=='wind': maximum=cap*min(1.,wind*self.controls['wind_resource']); cost=10.
+            elif kind=='hydro':
+                inflow=conf['daily_water_mwh']*share*self.controls['hydro_inflow']/96/WATER_MWH_PER_M3
+                available=s['reservoir_m3']+inflow; spill=max(0.,available-a['reservoir_capacity_m3']); available-=spill
+                maximum=min(cap,available*WATER_MWH_PER_M3/self.dt,s['previous_mw']+conf['ramp_mw_per_point']*share)
+                minimum=min(maximum,max(0.,s['previous_mw']-conf['ramp_mw_per_point']*share))
+                water_flows[key]={'before_m3':s['reservoir_m3'],'inflow_m3':inflow,'spill_m3':spill,'available_m3':available}
+                cost=90.
+            else:
+                available = not (scenario in {'outage','tight'} and 10<=hour<16)
+                if self.step>=s['repair_step'] and self._rng('fault:'+key).random()<1-exp(-.002*self.dt):
+                    s['repair_step']=self.step+8
+                    new_events.append({'id':f'{key}:{self.step}','asset_id':key,'kind':'thermal_outage',
+                                       'effective_step':self.step,'published_step':self.step+1,'expected_return_step':s['repair_step']})
+                available = available and self.step>=s['repair_step']
+                target=max(0.,residual-renewable)*a['capacity_mw']/thermal_total if thermal_total else 0.
+                if available and not s['on'] and target>conf['min_mw']*share and s['down_points']>=conf['min_down_points']:
+                    s.update(on=True,shutting_down=False,run_points=0,starts=s['starts']+1)
+                if s['on'] and target<conf['min_mw']*share*.5 and s['run_points']>=conf['min_up_points']:
+                    s['shutting_down']=True
+                ramp=conf['ramp_mw_per_point']*share
+                if not available:
+                    # Forced outages override normal ramp and minimum-up requirements.
+                    maximum=minimum=0.; s.update(on=False,shutting_down=False,run_points=0)
+                elif not s['on']: maximum=0.
+                elif s['shutting_down']:
+                    maximum=minimum=max(0.,s['previous_mw']-ramp)
+                else:
+                    maximum=min(cap,s['previous_mw']+ramp)
+                    minimum=min(maximum,max(conf['min_mw']*share,s['previous_mw']-ramp))
+                cost=self.controls['coal_cost_yuan_per_mwh']
+            specs.append({'id':key,'node':a['node'],'minimum':minimum,'maximum':max(minimum,maximum),'cost':cost})
+        specs.append({'id':'physical_import','node':'central','minimum':0.,
+                      'maximum':self.assets['physical_import']['capacity_mw'],'cost':450.})
+        result=dc_dispatch(specs,demand,injections,lines)
+        raw_prices = dict(result['prices_yuan_per_mwh'])
+        result['raw_nodal_marginal_yuan_per_mwh'] = raw_prices
+        low, high = self.price_bounds
+        result['prices_yuan_per_mwh'] = {node:min(high,max(low,price)) for node,price in raw_prices.items()}
+        result['settlement_price_policy'] = {'kind':'configured_training_floor_cap','floor_yuan_per_mwh':low,'cap_yuan_per_mwh':high}
+        fractions={node:1-result['unserved_mw'][node]/demand[node] if demand[node] else 1. for node in NODES}
+        meters={key:-mw*self.dt for key,mw in result['asset_generation_mw'].items()}
+        produced={}; lost={}
+        for key,m in self.production.items():
+            delivered=requested[key]*fractions[m.profile['zone']]
+            meters[key]=delivered
+            produced[key]=onsite[key]+delivered
+            s=candidate_production[key]; s['remaining_units']=max(0.,s['remaining_units']-produced[key]); s['produced_units']+=produced[key]
+            lost[key]=max(0.,full_gross[key]-produced[key])
+        storage_flows={}
+        for owner,b in candidate_batteries.items():
+            node=self.assets['battery:'+owner]['node']; ch=charge[owner]*fractions[node]
+            injected=injections[node]; used_fraction=1-result['injection_spill_mw'][node]/injected if injected else 1.
+            dis=discharge[owner]*used_fraction
+            before=b['stored_mwh']; b['stored_mwh']=before+ch*self.dt*b['efficiency']-dis*self.dt/b['efficiency']
+            if not -1e-8<=b['stored_mwh']<=b['capacity_mwh']+1e-8: raise RuntimeError('battery inventory violation')
+            b['stored_mwh']=max(0.,min(b['capacity_mwh'],b['stored_mwh']))
+            meters['battery:'+owner]=(ch-dis)*self.dt
+            storage_flows[owner]={'before_mwh':before,'charge_mwh':ch*self.dt,'discharge_mwh':dis*self.dt,'after_mwh':b['stored_mwh'],'efficiency':b['efficiency']}
+        for key,s in candidate_generation.items():
+            mw=result['asset_generation_mw'][key]; s['previous_mw']=mw
+            if key in water_flows:
+                water=water_flows[key]; release=mw*self.dt/WATER_MWH_PER_M3
+                s['reservoir_m3']=max(0.,water['available_m3']-release)
+                water.update(release_m3=release,after_m3=s['reservoir_m3'])
+            elif self.assets[key]['kind']=='thermal':
+                if s['shutting_down'] and mw<=1e-9: s.update(on=False,shutting_down=False,run_points=0,down_points=0)
+                if s['on']: s['run_points']+=1; s['down_points']=0
+                else: s['down_points']+=1
+        for node in NODES:
+            meters['background:'+node]=background[node]*fractions[node]*self.dt
+            meters['dump:'+node]=result['dump_mw'][node]*self.dt
+        if abs(sum(meters.values()))>1e-6: raise RuntimeError('physical meters do not balance')
+        load_q=sum(max(0.,q) for key,q in meters.items() if self.assets[key]['kind'] not in {'dump'})
+        weighted=sum(max(0.,q)*result['prices_yuan_per_mwh'][self.assets[key]['node']]
+                     for key,q in meters.items() if self.assets[key]['kind'] not in {'dump'})
+        user_price=weighted/load_q if load_q else sum(result['prices_yuan_per_mwh'].values())/3
+        user_price=min(high,max(low,user_price))  # floating-point residue of a bounded weighted mean
+        rent=sum(result['flows_mw'][line['id']]*(raw_prices[line['target']]-raw_prices[line['source']])*self.dt for line in lines)
+        row={**result,'step':self.step,'day':day.isoformat(),'point':point,'cloud':cloud,'wind_factor':wind,
+             'meters_mwh':meters,'requested_mw':demand,'served_fraction_by_zone':fractions,'lines':lines,
+             'user_price_yuan_per_mwh':user_price,'network_congestion_rent_yuan':rent,
+             'water':water_flows,'storage':storage_flows,'produced_units':produced,'lost_output_mwh':lost,
+             'tasks_added_units':added,'generation_bounds':{g['id']:[g['minimum'],g['maximum']] for g in specs},
+             'thermal_state':{key:deepcopy(s) for key,s in candidate_generation.items() if self.assets[key]['kind']=='thermal'}}
+        return row, {'generation':candidate_generation,'production':candidate_production,'batteries':candidate_batteries,
+                     'cloud':cloud,'wind_factor':wind,'events':new_events,'day':day}
+
+    def commit(self,row,state):
+        if row['step'] != self.step: raise ValueError('stale physical candidate')
+        self.generator_state=state['generation']; self.production_state=state['production']; self.batteries=state['batteries']
+        self.cloud=state['cloud']; self.wind_factor=state['wind_factor']; self.events.extend(state['events'])
+        self._daily_tasks.add(state['day']); self.rows.append(row); self._day_rows.setdefault(row['day'],[]).append(row); self.step+=1
+        # Retain only the current day's immutable load preparation cache.
+        self._production_cache={key:value for key,value in self._production_cache.items() if key[1]==state['day']}
+
+    def day_rows(self, day): return self._day_rows.get(day.isoformat(),[])
+
+    def account_meter(self,row,participant):
+        if participant.kind in {'retailer','vpp'}:
+            return sum(row['meters_mwh'][c] for c in participant.client_ids)+row['meters_mwh'].get('battery:'+participant.id,0.)
+        return row['meters_mwh'].get(participant.id,0.)
+
+    def resources(self, owner):
+        result={}
+        if owner in self.batteries: result['battery']=deepcopy(self.batteries[owner]); result['battery']['planned_mw']=self.battery_plans.get(owner,0.)
+        if owner in self.generator_state and 'reservoir_m3' in self.generator_state[owner]:
+            result['hydro']={**deepcopy(self.generator_state[owner]),'capacity_m3':self.assets[owner]['reservoir_capacity_m3']}
+        if owner in self.production_state: result['production']=deepcopy(self.production_state[owner])
+        clients=next((p.client_ids for p in self.roster if p.id==owner),())
+        if clients: result['portfolio_production']={key:deepcopy(self.production_state[key]) for key in clients}
+        return result

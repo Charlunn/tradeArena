@@ -1,0 +1,297 @@
+"""Permission views and commands on the sole TrainingRoom repository."""
+from copy import deepcopy
+from dataclasses import asdict
+from datetime import date, timedelta
+from hmac import compare_digest
+from secrets import token_urlsafe
+from uuid import uuid4
+from .management import Management
+from .room import TrainingRoom, token_hash
+from .config import load_rules_for_date
+
+VIEWS = {"public", "trade", "enterprise", "organizer"}
+SCENARIOS = {"normal", "cloudy", "outage", "congested", "tight", "light_load"}
+
+
+def admin(account):
+    if account["role"] not in {"admin", "super_admin"}:
+        raise PermissionError("本账号没有组织者权限")
+
+
+def identity(room, rid, account, data):
+    token = Management.room_token(data, rid, account["username"])
+    if account["role"] in {"admin", "super_admin"}: return token, None
+    digest = token_hash(token)
+    seat = next((s.id for s in room.seats.values() if s.token_digest and compare_digest(s.token_digest, digest)), None)
+    # Password rotation changes the derived room token.  The authenticated
+    # management assignment remains authoritative for the current room.
+    assigned = account.get("seat_id")
+    if seat is None and account.get("room_id") == rid and assigned in room.seats and room.seats[assigned].is_human:
+        seat = assigned
+    if seat is None and (account.get("room_id") != rid or room.started):
+        raise PermissionError("本账号未加入指定房间")
+    return token, seat
+
+
+def resolve(server, rid, account, data):
+    if not isinstance(rid, str) or len(rid) != 12 or not rid.isalnum(): raise FileNotFoundError("房间不存在")
+    if rid not in server.ROOMS:
+        path = server.ROOM_DATA / (rid + ".json")
+        if not path.exists(): raise FileNotFoundError("房间不存在")
+        import json
+        raw = json.loads(path.read_text(encoding="utf-8"))
+        if account["role"] == "member" and account.get("room_id") != rid:
+            digest = token_hash(Management.room_token(data, rid, account["username"]))
+            if not any(c.get("type") == "join" and c.get("token_digest") == digest for c in raw.get("commands", [])):
+                raise PermissionError("本账号未加入指定房间")
+        raise server.RoomRestoring(server.request_room_restore(rid))
+    room = server.ROOMS[rid]; token, seat = identity(room, rid, account, data)
+    if seat and room.seats[seat].token_digest != token_hash(token):
+        def rotate(candidate):
+            digest = token_hash(token)
+            candidate.seats[seat].token_digest = digest
+            for command in candidate.commands:
+                if command.get("type") == "join" and command.get("seat_id") == seat:
+                    command["token_digest"] = digest
+        server._clock_candidate(room, rid, rotate, freeze_on_operation_error=False)
+    room.room_id, room.record_decisions = rid, True
+    return room
+
+
+def revision(room): return len(room.commands) + len(room.market.events)
+
+
+def metrics(room, seat):
+    w = room.world_snapshot(seat); result = dict(w.get("own_totals", {}))
+    result["realized_spot_mwh"] = sum(r["meter_mwh"] - r["contract_mwh"] for r in w.get("own_ledger", []))
+    result.update(w.get("production") or {})
+    return result
+
+
+def snapshot(server, rid, room, account, data, view, query):
+    token, seat = identity(room, rid, account, data)
+    value = query.get("delivery_day", [None]); value = value[0] if isinstance(value, list) else value
+    target = date.fromisoformat(value) if value else room.earliest_delivery or room.month_end
+    if not room.start_day <= target <= room.month_end: raise ValueError("交割日超出本场范围")
+    world = room.world_snapshot(seat)
+    world["last_prices"] = dict(room.physical.rows[-1]["prices_yuan_per_mwh"]) if room.physical.rows else None
+    # Issue the requested delivery-day weather projection from current knowledge,
+    # never from a simulated future trajectory or from another participant's plan.
+    target_step = (target - room.start_day).days * 96
+    if target_step >= room.physical.step:
+        horizon = target_step + 96 - room.physical.step
+        forecast = room.physical.forecast(horizon)
+        world["forecast"] = {**forecast, "delivery_day": target.isoformat(),
+                             "points": [p for p in forecast["points"] if target_step <= p["step"] < target_step + 96]}
+    else:
+        world["forecast"] = {"issued_step": room.physical.step, "kind": "past_day_no_new_forecast", "delivery_day": target.isoformat(), "points": []}
+    out = {"account": Management.public_account(account), "viewer": {"actor": seat, "name": room.seats[seat].name if seat else None},
+           "room": {"id": rid, "delivery_day": target.isoformat(), "start_day": room.start_day.isoformat(),
+                    "trading_day": room.trading_day.isoformat(), "training_end_day": room.month_end.isoformat(),
+                    "revision": revision(room), "started": room.started, "completed": room.finished,
+                    "closed": room.clock.phase != "trading", "steps": room.current_point,
+                    "total_physical_steps": ((room.month_end - room.start_day).days + 1) * 96,
+                    "committed_physical_steps": len(room.physical.rows), "clock": room.clock.snapshot(),
+                    "rules_version": room.rules.version, "scripted_opponent": room.npc_enabled,
+                    "practice": getattr(room, "practice", False), "parent_room_id": getattr(room, "parent_room_id", None)},
+           "public_world": {k: deepcopy(world.get(k)) for k in ("step", "time", "weather", "public_notices", "last_prices")},
+           "forecast": deepcopy(world.get("forecast", {})), "history": deepcopy(world.get("history", []))}
+    if view != "public":
+        out["actors"] = [{"id": s.id, "name": s.name, "node": s.zone, "side": s.side, "kind": s.kind,
+                          "archetype": s.archetype, "claimed": s.is_human,
+                          "claimable": s.claimable and not s.is_human and not room.started and account.get("mode") == "self"}
+                         for s in room.seats.values() if s.claimable]
+    if view in {"trade", "enterprise"} and seat:
+        terminal = room.snapshot(token, target if room.earliest_delivery and target >= room.earliest_delivery else None,
+                                 issue_observation=False)
+        own = terminal["own"]
+        out["own"] = {"actor": seat, "name": room.seats[seat].name, "side": room.seats[seat].side,
+                      "kind": room.seats[seat].kind, "archetype": room.seats[seat].archetype,
+                      "actions_used": own["actions_used"], "actions_remaining": own["actions_remaining"],
+                      "orders": deepcopy(own["orders"]), "trades": deepcopy(terminal["query_data"]["trades"])}
+        if view == "enterprise":
+            hourly = []
+            for h in range(24):
+                f = room._forecast(seat, target, h); position = room._position(seat, target, h)
+                planned = -f if room.seats[seat].side == "sell" else f
+                opens = [o for o in room.market.orders_for(target, h) if o.agent_id == seat and o.status == "open"]
+                hourly.append({"hour": h, "forecast_mwh": f, "planned_meter_mwh": planned, "contract_mwh": position,
+                               "uncovered_mwh": planned - position, "open_quantity_mwh": sum(o.remaining_mwh for o in opens),
+                               "available_buy_mwh": (own.get("available_buy_mwh") or [0.] * 24)[h],
+                               "available_sell_mwh": (own.get("available_sell_mwh") or [0.] * 24)[h]})
+            out["own"].update(hourly=hourly, ledger=deepcopy(world.get("own_ledger", [])),
+                              totals=deepcopy(world.get("own_totals", {})), resources=deepcopy(world.get("resources", {})),
+                              production=deepcopy(world.get("production")), production_summary=deepcopy(own.get("production")),
+                              plan={"mode": room.production[seat].plans.get(target, "normal") if seat in room.production else None,
+                                    "available_fraction": room.generation_plans.get((seat, target), 1.), "battery_mw": room.battery_plans.get(seat, 0)})
+            out["review"] = {"events": server.decision_store().decisions(rid, seat),
+                             "contract_impacts": room.contract_impacts(seat) if room.finished else [],
+                             "retry": {"state": "created" if getattr(room, "practice_room_id", None) else "available" if room.finished else "unavailable",
+                                       "room_id": getattr(room, "practice_room_id", None)}}
+            parent = getattr(room, "parent_room_id", None)
+            if room.finished and parent in server.ROOMS:
+                previous, current = metrics(server.ROOMS[parent], seat), metrics(room, seat)
+                out["review"]["comparison"] = {"parent_room_id": parent, "previous": previous, "current": current,
+                                                "difference_cash_yuan": current.get("cash_yuan", 0) - previous.get("cash_yuan", 0)}
+    if view == "organizer":
+        claims = {}
+        for a in data["accounts"].values():
+            if a["role"] != "member": continue
+            try: _, s = identity(room, rid, a, data)
+            except PermissionError: continue
+            if s: claims[a["username"]] = s
+        out["organizer"] = {"config": {"seed": room.seed, "scenario": room.physical_options,
+                                       "start_day": room.start_day.isoformat(), "end_day": room.month_end.isoformat()},
+                            "state": {"step": room.physical.step, "generation": deepcopy(room.physical.generator_state),
+                                      "production": deepcopy(room.physical.production_state), "batteries": deepcopy(room.physical.batteries)},
+                            "assets": world.get("assets"), "claims": claims,
+                            "rows": room.physical.rows[-4:], "ledger": room.interval_ledger[-4:],
+                            "row_count": len(room.physical.rows), "ledger_count": len(room.interval_ledger),
+                            "opening_contract_counterparty": room.opening_contract_counterparty,
+                            "audit": server.decision_store().decisions(rid),
+                            "retry": {"state": "created" if getattr(room, "practice_room_id", None) else "available" if room.finished else "unavailable",
+                                      "room_id": getattr(room, "practice_room_id", None)}}
+    if seat:
+        from hashlib import sha256
+        import json, zlib
+        raw = json.dumps(out, sort_keys=True, ensure_ascii=False, allow_nan=False).encode()
+        version = sha256(raw).hexdigest()
+        room.observed_snapshots[version] = (seat, zlib.compress(raw))
+        room.observed_snapshots.move_to_end(version)
+        while len(room.observed_snapshots) > 128: room.observed_snapshots.popitem(last=False)
+        out["observation_version"] = version
+    return out
+
+
+def create(server, data, account, body):
+    admin(account)
+    allowed = {"delivery_day", "seed", "scenario", "scripted_opponent", "horizon_days", "clock"}
+    if not isinstance(body, dict) or set(body) - allowed: raise ValueError("invalid or unknown fields")
+    if data.get("room_id") and not resolve(server, data["room_id"], account, data).finished: raise ValueError("当前房间尚未完成")
+    delivery = date.fromisoformat(body["delivery_day"]); rules = load_rules_for_date(delivery)
+    start = delivery - timedelta(days=rules.earliest_delivery_offset_days); scenario = body.get("scenario", "normal")
+    if scenario not in SCENARIOS: raise ValueError("invalid scenario")
+    rid = uuid4().hex[:12]; horizon = body.get("horizon_days", 1)
+    if type(body.get("scripted_opponent", True)) is not bool: raise ValueError("NPC开关须为布尔值")
+    if horizon == 1 and rules.trading_weekdays_only and start.weekday() >= 5:
+        raise ValueError("单交割日训练的起始交易日不能是休市日，请选择工作日交易日的D+2交割日期")
+    room = TrainingRoom(rules, start, server.strict_int(body.get("seed", 42)),
+                        token_hash(Management.room_token(data, rid, account["username"])), token_hash(token_urlsafe(24)),
+                        clock_options=body.get("clock"), horizon_days=server.strict_int(horizon) if horizon is not None else None,
+                        physical_options={"scenario": scenario, "npc_enabled": bool(body.get("scripted_opponent", True))})
+    room.managed, room.room_id, room.record_decisions = True, rid, True
+    server.save_room(rid, room); server.ROOMS[rid] = room; data["room_id"] = rid
+    for a in data["accounts"].values():
+        if a["role"] == "member": a["room_id"], a["seat_id"] = rid, None
+    server.MANAGEMENT.save(data)
+    return rid, room
+
+
+def practice(server, rid, room, data, account):
+    admin(account)
+    if not room.finished: raise ValueError("请先完成原局")
+    if getattr(room, "practice_room_id", None): raise ValueError("本题练习已创建")
+    new_id = uuid4().hex[:12]
+    clone = TrainingRoom(room.rules, room.start_day, room.seed,
+                         token_hash(Management.room_token(data, new_id, account["username"])), token_hash(token_urlsafe(24)),
+                         room.scenario_controls, {s: m.profile for s, m in room.production.items()}, room.generation_snapshot,
+                         [asdict(r) for r in room.roster], room.roster_settings, room.month_preset, room.spot_rules,
+                         {k: room.clock.export()[k] for k in ("mode", "trading_seconds", "delivery_seconds_per_step")},
+                         training_end_day=room.month_end, physical_options=room.physical_options)
+    clone.practice, clone.parent_room_id = True, rid; clone.managed, clone.room_id, clone.record_decisions = True, new_id, True
+    for a in data["accounts"].values():
+        if a["role"] != "member": continue
+        try: _, seat = identity(room, rid, a, data)
+        except PermissionError: continue
+        if seat:
+            clone.assign_seat(seat, a["name"], token_hash(Management.room_token(data, new_id, a["username"])), room.seats[seat].telemetry_mode)
+            a["room_id"], a["seat_id"] = new_id, seat
+    candidate = deepcopy(room); candidate.practice_room_id = new_id
+    files = [server.ROOM_DATA / (new_id + ".json"), server.ROOM_DATA / (rid + ".json"), server.MANAGEMENT.path]
+    backups = {p: p.read_bytes() if p.exists() else None for p in files}
+    try:
+        server.save_room(new_id, clone); server.save_room(rid, candidate)
+        data["room_id"] = new_id; server.MANAGEMENT.save(data)
+    except Exception:
+        for p, old in backups.items():
+            if old is None: p.unlink(missing_ok=True)
+            else:
+                tmp = p.with_suffix(".rollback.tmp"); tmp.write_bytes(old); tmp.replace(p)
+        raise
+    server.ROOMS[new_id] = clone
+    room.practice_room_id = new_id
+    return new_id, clone
+
+
+def act(server, rid, room, account, data, action, body):
+    fields = {"claim": {"actor"}, "orders": {"hour", "side", "quantity_mwh", "price_yuan_per_mwh", "delivery_day"},
+              "cancel": {"order_id"}, "plan": {"mode", "available_fraction", "battery_mw", "delivery_day"},
+              "advance": {"steps"}, "start": set(), "clock-pause": set(), "clock-resume": set(),
+              "clock-step": set(), "clock-end-trading": set(), "ai-round": set()}
+    if action not in fields or set(body) - fields[action] - {"revision", "observation_version"}:
+        raise ValueError("invalid or unknown fields")
+    token, seat = identity(room, rid, account, data)
+    if action == "claim":
+        if account["role"] != "member" or account.get("mode") != "self" or seat: raise PermissionError("请由组织者分配主体，或使用已开放自选的成员账号")
+        target = body["actor"]; room.assign_seat(target, account["name"], token_hash(token), "delayed")
+        account["room_id"], account["seat_id"] = rid, target; server.save_room(rid, room); server.MANAGEMENT.save(data); return
+    if action in {"start", "clock-pause", "clock-resume", "clock-step", "clock-end-trading", "advance", "ai-round"}:
+        admin(account)
+        if action == "start": server._start_room_clock(room, rid, room.clock_cursor())
+        elif action in {"clock-pause", "clock-resume"}: server._change_room_clock(room, rid, action.split("-")[-1])
+        elif action == "clock-end-trading": server._end_clock_trading(room, rid)
+        elif action == "clock-step":
+            if room.clock.running: raise ValueError("请先暂停时钟")
+            server._advance_clock_once(room, rid)
+        else:
+            if room.clock.running: raise ValueError("请先暂停时钟")
+            def progress(candidate):
+                if action == "ai-round": candidate.ai_round()
+                elif body.get("steps") == 1: candidate.advance_tick()
+                elif body.get("steps") == 96: candidate.advance_day()
+                else: raise ValueError("steps must be 1 or 96")
+                candidate.clock.reset_interval()
+            server._clock_candidate(room, rid, progress)
+        return
+    if not seat: raise PermissionError("请选择或分配本人主体")
+    target = date.fromisoformat(body.get("delivery_day", (room.earliest_delivery or room.month_end).isoformat()))
+    observation = room.client_observation(seat, body.get("observation_version"), room.decision_observation(seat, target, body.get("hour")))
+    def mutate(candidate):
+        if action == "orders": candidate.submit(seat, body["side"], target, server.strict_int(body["hour"]), server.strict_number(body["price_yuan_per_mwh"]) / 1000, server.strict_number(body["quantity_mwh"]))
+        elif action == "cancel": candidate.cancel(seat, server.strict_int(body["order_id"]))
+        elif action == "plan":
+            if "mode" in body: candidate.set_production_plan(seat, target, body["mode"])
+            elif "available_fraction" in body: candidate.set_generation_plan(seat, target, server.strict_number(body["available_fraction"]))
+            elif "battery_mw" in body: candidate.set_battery_plan(seat, server.strict_number(body["battery_mw"]))
+            else: raise ValueError("invalid plan")
+        else: raise ValueError("unknown action")
+        candidate.trace(seat, "human", action, observation, {k: v for k, v in body.items() if k not in {"revision", "observation_version"}}, {"accepted": True, "market_event_index_after": len(candidate.market.events)})
+    server._clock_candidate(room, rid, mutate, freeze_on_operation_error=False)
+
+
+def handle_request(method, parts, query, body, account, directory=None, *, server_module=None):
+    if server_module is None:
+        from . import server
+    else:
+        server = server_module
+    view = query.get("view", ["enterprise"]); view = view[0] if isinstance(view, list) and len(view) == 1 else view
+    if not isinstance(view, str) or view not in VIEWS: raise ValueError("unknown world view")
+    if view == "organizer": admin(account)
+    with server.ROOM_LOCK, server.MANAGEMENT_LOCK:
+        data = server.MANAGEMENT.read(); account = data["accounts"][account["username"]]
+        if parts == ["api", "world", "rooms"] and method == "POST":
+            rid, room = create(server, data, account, body); return 201, snapshot(server, rid, room, account, data, view, query)
+        value = query.get("room_id", [data.get("room_id")]); default = value[0] if isinstance(value, list) else value
+        rid = parts[3] if len(parts) >= 4 and parts[:3] == ["api", "world", "rooms"] else default
+        if not rid: return 200, {"account": Management.public_account(account), "room": None}
+        room = resolve(server, rid, account, data); server._drain_room_clock(rid, room)
+        action = parts[4] if len(parts) == 5 else None; status = 200
+        if method == "POST":
+            if not action or not isinstance(body, dict): raise ValueError("invalid room action")
+            if body.get("revision") != revision(room): return 409, {"error": "stale revision"}
+            if action == "retry":
+                if set(body) - {"revision"}: raise ValueError("invalid or unknown fields")
+                rid, room = practice(server, rid, room, data, account); status = 201
+            else: act(server, rid, room, account, data, action, body)
+        elif method != "GET" or action: raise ValueError("unknown request")
+        return status, snapshot(server, rid, room, account, data, view, query)
