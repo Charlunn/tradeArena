@@ -3,7 +3,14 @@ const safe = (value) => String(value ?? '').replace(/[&<>"']/g, (ch) => ({'&':'&
 const fmt = (value, digits = 2) => Number(value ?? 0).toLocaleString('zh-CN', {minimumFractionDigits:digits,maximumFractionDigits:digits});
 const STORAGE = 'elec-trade-arena-room-v1';
 const state = {session:null, room:null, lobby:null, selectedDay:null, selectedPeriod:null, busy:false, polling:false};
-const isTradeOpen = room => !!room.started && !room.finished && !!room.earliest_delivery && (!room.clock || room.clock.phase === 'trading');
+function isScheduledTradingDay(room) {
+  const rules = state.meta?.default_rules;
+  // Apply only the public calendar rule that matches this room's version.
+  if (!rules?.trading_weekdays_only || rules.version !== room.rules_version) return true;
+  const weekday = new Date(`${room.trading_day}T00:00:00Z`).getUTCDay();
+  return ![0, 6].includes(weekday);
+}
+const isTradeOpen = room => !!room.started && !room.finished && !!room.earliest_delivery && isScheduledTradingDay(room) && (!room.clock || room.clock.phase === 'trading');
 let noticeTimer;
 
 function notice(message, error=false) {
@@ -136,7 +143,8 @@ function render(room) {
     const rawSeconds=c.phase==='trading'?c.phase_remaining_seconds:c.remaining_seconds;
     const remain=rawSeconds==null?'—':`${Math.floor(Math.max(0,Math.ceil(Number(rawSeconds)))/60)}分${String(Math.max(0,Math.ceil(Number(rawSeconds)))%60).padStart(2,'0')}秒`;
     const timing=c.mode==='manual'?'手动（无自动计时）':`${c.running?'仿真运行中':'已暂停'} · 阶段剩余 ${remain}`;
-    clockNode.textContent=`${phase} · ${timing} · ${c.trade_step??0}/20 步 · 仿真 ${c.simulated_trading_time||'—'}${c.error?` · 错误：${c.error}`:''}`;
+    const marketPhase=c.phase==='trading'&&!isScheduledTradingDay(room)?'休市（非交易日）':phase;
+    clockNode.textContent=`${marketPhase} · ${timing} · ${c.trade_step??0}/20 步 · 仿真 ${c.simulated_trading_time||'—'}${c.error?` · 错误：${c.error}`:''}`;
     clockNode.hidden=false;
   }else clockNode.hidden=true;
   $('room-my-trades').hidden = !room.own;
@@ -191,7 +199,7 @@ function renderFusionRoom(room) {
     const last=room.recent_trades.filter(trade=>trade.delivery_day===day&&trade.period===hour).at(-1);
     const open=(own?.orders||[]).filter(order=>order.market_type!=='auction'&&order.delivery_day===day&&order.period===hour&&order.status==='open');
     const canTrade=!!own&&isTradeOpen(room);
-    const unavailable=!own?'管理员不占用交易主体':!room.started?'比赛尚未开始':'当前不能交易';
+    const unavailable=!own?'管理员不占用交易主体':!room.started?'比赛尚未开始':!isScheduledTradingDay(room)?'非交易日，当前休市':'当前不能交易';
     const compactQuote=(list,label,side)=>`<span class="${side}"><b>${label}</b> ${list[0]?`${fmt(list[0].price*1000,3)} / ${fmt(list[0].remaining_mwh,3)}`:'—'}</span>`;
     return `<tr><td><span class="period-tag">${String(hour).padStart(2,'0')}:00-${String(hour+1).padStart(2,'0')}:00</span><span class="market-compact last-price">最新 ${last?fmt(last.price*1000,1):'—'}</span></td><td><span class="market-full">${last?fmt(last.price*1000,1):'—'}</span><span class="market-compact compact-book">${compactQuote(bids,'买','bid')}${compactQuote(asks,'卖','ask')}</span></td>${[0,1,2].map(i=>depth(bids,i,'bid')).join('')}${[0,1,2].map(i=>depth(asks,i,'ask')).join('')}<td>${own?fmt(own.positions_mwh?.[hour],3):'—'}</td><td>${own?fmt(open.reduce((sum,order)=>sum+order.remaining_mwh,0),3):'—'}</td><td><span class="market-full">${own?fmt(own.available_buy_mwh?.[hour],3):'—'}</span><span class="market-compact compact-capacity"><span>买 ${own?fmt(own.available_buy_mwh?.[hour],3):'—'}</span><span>卖 ${own?fmt(own.available_sell_mwh?.[hour],3):'—'}</span></span></td><td>${own?fmt(own.available_sell_mwh?.[hour],3):'—'}</td><td class="trade-actions"><button class="quick-buy" type="button" data-room-trade="${hour}" aria-label="${hour} 时段快速交易" title="${canTrade?'快速交易':unavailable}" ${canTrade?'':'disabled'}>＋</button><button class="quick-cancel" type="button" data-room-cancel="${hour}" aria-label="${hour} 时段快速撤销" title="${canTrade?'快速撤销':unavailable}" ${canTrade?'':'disabled'}>−</button></td></tr>`;
   });
@@ -202,7 +210,7 @@ function closeFusionModal(){ $('fusion-room-modal').hidden=true; $('fusion-room-
 function showFusionModal(title,html,cancel=false){$('fusion-room-modal-title').textContent=title;$('fusion-room-modal-content').innerHTML=html;$('fusion-room-modal').classList.toggle('cancel',cancel);$('fusion-room-modal').hidden=false;}
 function openRoomTrade(hour){
   const room=state.room,own=room.own,day=state.selectedDay;
-  if(!own||!room.started||room.finished||state.busy)return;
+  if(!own||!isTradeOpen(room)||state.busy)return;
   const forecast=Number(own.forecast_mwh?.[hour]||0),position=Number(own.positions_mwh?.[hour]||0);
   const gap=Math.max(0,forecast-position),availableBuy=Number(own.available_buy_mwh?.[hour]||0),availableSell=Number(own.available_sell_mwh?.[hour]||0);
   const rules=state.meta?.default_rules;
