@@ -113,7 +113,7 @@ def snapshot(server, rid, room, account, data, view, query):
             hourly = []
             for h in range(24):
                 f = room._forecast(seat, target, h); position = room._position(seat, target, h)
-                planned = -f if room.seats[seat].side == "sell" else f
+                planned = room.planned_meter_hourly(seat, target, h)
                 opens = [o for o in room.market.orders_for(target, h) if o.agent_id == seat and o.status == "open"]
                 hourly.append({"hour": h, "forecast_mwh": f, "planned_meter_mwh": planned, "contract_mwh": position,
                                "uncovered_mwh": planned - position, "open_quantity_mwh": sum(o.remaining_mwh for o in opens),

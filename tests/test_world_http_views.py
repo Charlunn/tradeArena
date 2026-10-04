@@ -20,14 +20,14 @@ class WorldHttpViewTests(unittest.TestCase):
         self.thread=Thread(target=self.http.serve_forever,daemon=True); self.thread.start()
         self.base="http://127.0.0.1:"+str(self.http.server_port)
         self.admin=self.request("/api/manage/bootstrap",{"username":"teacher","password":"LocalOnly-Pr8-379a","name":"Teacher"})[1]["token"]
-        for user in ("buyer","seller"):
+        for user in ("buyer","seller","vpp"):
             self.request("/api/manage/member",{"username":user,"password":"LocalOnly-Pr8-379a","name":user},self.admin)
         payload=self.request("/api/manage/room",{"start_day":"2026-10-29","seed":42,"horizon_days":1,"physical_options":{"npc_enabled":False}},self.admin)[1]
         self.rid=payload["room"]["id"]; self.room=s.ROOMS[self.rid]
         self.buyer=next(p.id for p in self.room.roster if p.kind=="industrial")
         self.seller=next(p.id for p in self.room.roster if p.kind=="generator" and p.archetype=="hydro")
         self.tokens={}
-        for user,seat in (("buyer",self.buyer),("seller",self.seller)):
+        for user,seat in (("buyer",self.buyer),("seller",self.seller),("vpp","vpp_001")):
             self.request("/api/manage/assign",{"username":user,"seat_id":seat},self.admin)
             self.tokens[user]=self.request("/api/manage/login",{"username":user,"password":"LocalOnly-Pr8-379a"})[1]["token"]
         self.request("/api/manage/start",{},self.admin)
@@ -97,5 +97,27 @@ class WorldHttpViewTests(unittest.TestCase):
         observation=self.room.client_observation(self.buyer,trade["observation_version"],{})["client_snapshot"]
         self.assertEqual(observation,{k:v for k,v in trade.items() if k!="observation_version"})
         self.assertNotIn("resources",observation["own"])
+
+    def test_owned_battery_plan_changes_exposure_then_physical_meter_and_ledger(self):
+        before=self.view("enterprise","vpp")
+        stored=before["own"]["resources"]["battery"]["stored_mwh"]
+        status,planned=self.request("/api/world/rooms/"+self.rid+"/plan?view=enterprise",{
+            "revision":before["room"]["revision"],"battery_mw":1.},self.tokens["vpp"])
+        self.assertEqual(status,200,planned)
+        for original,hour in zip(before["own"]["hourly"],planned["own"]["hourly"]):
+            self.assertEqual(hour["forecast_mwh"],original["forecast_mwh"])
+            self.assertAlmostEqual(hour["planned_meter_mwh"]-original["planned_meter_mwh"],1.)
+            self.assertAlmostEqual(hour["uncovered_mwh"]-original["uncovered_mwh"],1.)
+            self.assertEqual(hour["available_buy_mwh"],original["available_buy_mwh"])
+        admin=self.view("organizer","teacher")
+        status,_=self.request("/api/world/rooms/"+self.rid+"/advance?view=organizer",{
+            "revision":admin["room"]["revision"],"steps":1},self.admin)
+        self.assertEqual(status,200)
+        after=self.view("enterprise","vpp")
+        self.assertAlmostEqual(after["own"]["resources"]["battery"]["stored_mwh"]-stored,.25*.9)
+        row=self.room.physical.rows[-1]
+        self.assertAlmostEqual(row["meters_mwh"]["battery:vpp_001"],.25)
+        expected=sum(row["meters_mwh"][c] for c in self.room.participants["vpp_001"].client_ids)+.25
+        self.assertAlmostEqual(after["own"]["ledger"][-1]["meter_mwh"],expected)
 
 if __name__=="__main__":unittest.main()
