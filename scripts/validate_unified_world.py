@@ -148,14 +148,21 @@ def main():
     zero_base.start()
     paired_opening = full._opening_contracts(DAY)
     zero_opening = zero_base._opening_contracts(DAY)
-    contract_only_delta = (full.physical.rows == zero_base.physical.rows and
+    # Frozen financial reference metadata travels with the commit for audit,
+    # but is not an input or result of physical dispatch. Compare every other
+    # field so a changed meter, resource, constraint or price still fails.
+    physical_prefix_equal = ([{k: v for k, v in row.items() if k != "settlement_references"}
+                              for row in full.physical.rows] ==
+                             [{k: v for k, v in row.items() if k != "settlement_references"}
+                              for row in zero_base.physical.rows])
+    contract_only_delta = (physical_prefix_equal and
                            sum(abs(q) for q in paired_opening[full.opening_contract_counterparty]) > 0 and
                            sum(abs(q) for q in zero_opening[zero_base.opening_contract_counterparty]) == 0 and
                            any(abs(q) > 1e-9 for q in paired_opening["load_cement_002"]) and
                            all(abs(q) < 1e-9 for q in zero_opening["load_cement_002"]))
     check(report, "80pct_vs_zero_contract_changes_finance_without_changing_physics",
           contract_only_delta,
-          {"physical_prefix_rows_equal": full.physical.rows == zero_base.physical.rows,
+          {"physical_prefix_rows_equal": physical_prefix_equal,
            "eighty_percent_user_h12_mwh": paired_opening["load_cement_002"][12],
            "zero_percent_user_h12_mwh": zero_opening["load_cement_002"][12],
            "eighty_percent_external_h12_mwh": paired_opening[full.opening_contract_counterparty][12],

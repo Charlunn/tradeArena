@@ -9,7 +9,7 @@ from hmac import compare_digest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import sys
-from math import isfinite
+from math import fsum, isfinite
 from pathlib import Path
 from secrets import token_hex, token_urlsafe
 from threading import Event, RLock, Thread
@@ -206,7 +206,8 @@ def subject_analysis(room: TrainingRoom, decision_counts: dict[str, int]) -> lis
              "orders": orders.get(seat.id, 0), "trades": trades.get(seat.id, 0),
              "training_evaluation": room.evaluation(seat.id),
              "traded_mwh": round(volumes.get(seat.id, 0.0), 3),
-             "simulated_settlement_yuan": round(sum(row.total_yuan for row in room.settlements[seat.id]), 2)}
+             "simulated_settlement_yuan": round(fsum(row.total_yuan for row in room.settlements[seat.id]) +
+                 fsum(row["adjustment_yuan"] for row in room.settlement_adjustments.get(seat.id, [])), 2)}
             for seat in room.seats.values()]
 
 

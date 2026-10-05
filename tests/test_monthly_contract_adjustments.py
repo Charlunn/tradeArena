@@ -51,6 +51,10 @@ class MonthlyContractAdjustments(unittest.TestCase):
         self.assertAlmostEqual(final['contract_price_yuan_per_kwh'], .1)
         self.assertAlmostEqual(final['original_cash_yuan'] + final['settlement_adjustment_yuan'], final['cash_yuan'])
         self.assertTrue(room.settlement_adjustments[actor])
+        analysis = next(row for row in server.subject_analysis(room, {}) if row['seat_id'] == actor)
+        expected_total = sum(row['total_yuan'] for row in room.display_settlements(actor))
+        self.assertAlmostEqual(analysis['simulated_settlement_yuan'], expected_total, places=2)
+        self.assertEqual(analysis['simulated_settlement_yuan'], analysis['training_evaluation']['settled_energy_yuan'])
         for entry in room.settlement_adjustments[actor]:
             self.assertAlmostEqual(entry['original_total_yuan'] + entry['adjustment_yuan'], entry['final_total_yuan'])
             for p in entry['point_rows']:
