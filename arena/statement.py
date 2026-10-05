@@ -11,6 +11,7 @@ def build_statement(settlements: list, rule_version: str, status: str,
     recovery = round(sum(item.recovery_charge_yuan for item in settlements), 2)
     v6 = bool(settlements) and all(item.settlement_mode == "volume_difference" for item in settlements)
     total = round(sum(item.total_yuan for item in settlements), 2)
+    pending_reference_points = sum(getattr(item, "pending_reference_points", 0) for item in settlements)
     point_reconciles = all(
         len(item.point_rows) > 0 and
         abs(sum(row["meter_mwh"] for row in item.point_rows) - item.actual_load_mwh) <= 0.002 and
@@ -28,6 +29,9 @@ def build_statement(settlements: list, rule_version: str, status: str,
         "spot_rule_version": spot_rule_version if v6 else None,
         "settlement_mode": "volume_difference" if v6 else "price_difference_illustration",
         "status": status,
+        "financial_status": "pending_reference" if pending_reference_points else "provisional",
+        "pending_reference_points": pending_reference_points,
+        "known_amount_only": bool(pending_reference_points),
         "queries": list(queries),
         "line_items": [
             {"code": "spot_energy", "label": "实时量差电费" if v6 else "实时电能量", "amount_yuan": spot,

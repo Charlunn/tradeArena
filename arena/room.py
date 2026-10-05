@@ -7,7 +7,8 @@ from datetime import date, timedelta
 from hashlib import sha256
 from hmac import compare_digest
 from itertools import count
-from math import floor, isfinite, sin, pi
+from math import floor, isfinite, sin, pi, fsum
+from decimal import Decimal, ROUND_HALF_UP
 from random import Random
 import json
 import zlib
@@ -15,6 +16,7 @@ from typing import Mapping
 
 from .agents import AdaptiveAgent, Observation, visible_book
 from .config import MarketRules
+from .contract_book import SyntheticContractBook
 from .core import Market, MarketError
 from .physical_world import PhysicalWorld, NODES
 from .generation import fleet_config
@@ -30,6 +32,11 @@ from .training_clock import TrainingClock
 
 def token_hash(token: str) -> str:
     return sha256(token.encode("utf-8")).hexdigest()
+
+
+def _money(value):
+    """Declared report policy: fsum raw floats, decimal half-up to cents."""
+    return float(Decimal(str(value)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
 
 
 def _rng(*parts: object) -> Random:
@@ -193,6 +200,10 @@ class TrainingRoom:
         self._contract_index_revision = -1
         self.opening_contract_counterparty = "opening_contract_external"
         self._opening_contract_cache = {}
+        self._contract_book = None
+        self.financial_finalized = False
+        self.settlement_adjustments = {}
+        self.monthly_adjustment_ledger = []
         self.settlement_policy = IllustrativeTwoSettlement()
         self.settlements: dict[str, list[SettlementResult]] = {key: [] for key in self.seats}
         self.public_spot: dict[str, list[float]] = {}
@@ -380,14 +391,28 @@ class TrainingRoom:
                 effective_total if effective_total > 0 else 0.0)
 
     def _baseline(self, seat_id: str, day: date, period: int) -> float:
-        if self.seats[seat_id].side == "sell":
-            return 0.0
-        if self.participants[seat_id].kind == "retail_customer":
-            return 0.0
+        return self.contract_book.terms(seat_id, day, period)[0]
+
+    def _initial_contract_forecast(self, seat_id, day, hour):
+        subject = self.participants[seat_id]
+        if subject.kind == "generator":
+            return self._forecast(seat_id, day, hour)
         if seat_id in self.production:
-            return self.production[seat_id].baseline_hourly(day, period) * self.rules.initial_user_contract_ratio
-        return sum(self.production[client].baseline_hourly(day, period)
-                   for client in self.participants[seat_id].client_ids) * self.rules.initial_user_contract_ratio
+            return self.production[seat_id].baseline_hourly(day, hour)
+        return sum(self.production[client].baseline_hourly(day, hour)
+                   for client in subject.client_ids)
+
+    @property
+    def contract_book(self):
+        if self._contract_book is None:
+            first = self.start_day.replace(day=1)
+            last = date(first.year + (first.month == 12), first.month % 12 + 1, 1) - timedelta(days=1)
+            self._contract_book = SyntheticContractBook(
+                self.roster, self.seed, first, last, self._initial_contract_forecast,
+                self.rules.initial_user_contract_ratio, self.rules.initial_user_contract_price,
+                self.rules.fusion_price_min, self.rules.fusion_price_max,
+                counterparty=self.opening_contract_counterparty)
+        return self._contract_book
 
     def _position(self, seat_id: str, day: date, period: int) -> float:
         return self._baseline(seat_id, day, period) + self.market.position_mwh(seat_id, day, period)
@@ -757,7 +782,8 @@ class TrainingRoom:
                 unserved = max(0., sum(model.actual_points(row.delivery_day)) - sum(self._actual(client, row.delivery_day)))
                 unserved_mwh += unserved
                 lost_output_value += (max(0., full - gross) + unserved) * model.profile["output_value_yuan_per_mwh"]
-        cost = sum(row.total_yuan for row in rows)
+        cost = fsum(row.total_yuan for row in rows) + fsum(
+            a["adjustment_yuan"] for a in self.settlement_adjustments.get(seat_id,[]))
         return {"settled_energy_yuan": round(cost, 2),
                 "absolute_imbalance_mwh": round(sum(row.over_contract_exposure_mwh + row.under_contract_exposure_mwh for row in rows), 6),
                 "unserved_mwh": round(unserved_mwh, 6),
@@ -790,6 +816,9 @@ class TrainingRoom:
         self._settle(day, prices)
         if day >= self.month_end:
             self.market.expire_open_orders()
+            calendar_last = date(day.year + (day.month == 12), day.month % 12 + 1, 1) - timedelta(days=1)
+            if day == calendar_last:
+                self._finalize_month()
             self.finished = True
             return
         self.market.advance_to(day + timedelta(days=1))
@@ -880,13 +909,15 @@ class TrainingRoom:
                 {"seat_id": key, "controller": seat.human_name or "AI",
                  "actions_used": self.market.actions_used(key),
                  "traded_mwh": round(volumes[key], 3),
-                 "settled_energy_yuan": round(sum(row.total_yuan for row in self.settlements[key]), 2)}
+                 "settled_energy_yuan": _money(fsum(row.total_yuan for row in self.settlements[key])+
+                     fsum(a["adjustment_yuan"] for a in self.settlement_adjustments.get(key,[])))}
                 for key, seat in self.seats.items() if key in visible]
         else:
             seat = self.seats[seat_id]
             model = self.production.get(seat_id)
             target = target_day or self.earliest_delivery
             telemetry = self._telemetry(seat_id) if model and self.started else None
+            daily_display = payload["query_data"]["settlements"]
             payload["own"] = {
                 "seat_id": seat_id, "name": seat.human_name, "side": seat.side,
                 "kind": seat.kind, "size": seat.size, "zone": seat.zone,
@@ -937,13 +968,12 @@ class TrainingRoom:
                 "production": model.summary(target) if model and target else None,
                 "resources": self.physical.resources(seat_id),
                 "telemetry": telemetry,
-                "settlements": [{key: value for key, value in
-                                 {**asdict(row), "delivery_day": row.delivery_day.isoformat()}.items()
-                                 if key != "point_rows"}
-                                for row in self.settlements[seat_id]],
-                "total_yuan": round(sum(row.total_yuan for row in self.settlements[seat_id]), 2),
+                "settlements": [{key:value for key,value in row.items() if key != "point_rows"}
+                                for row in daily_display],
+                "total_yuan": _money(fsum(row["total_yuan"] for row in daily_display)),
+                "settlement_adjustments": deepcopy(self.settlement_adjustments.get(seat_id,[])),
                 "training_evaluation": self.evaluation(seat_id),
-                "latest_point_rows": (list(self.settlements[seat_id][-1].point_rows)
+                "latest_point_rows": (daily_display[-1]["point_rows"]
                                       if self.settlements[seat_id] else []),
             }
         if seat_id and issue_observation:
@@ -993,7 +1023,7 @@ class TrainingRoom:
                     key = (day, period)
                     base = self._baseline(seat_id, day, period)
                     quantity = base + quantities[key]
-                    value = base * self.rules.initial_user_contract_price * 1000 + values[key]
+                    value = self.contract_book.terms(seat_id, day, period)[1] + values[key]
                     contracts.append({"delivery_day": day.isoformat(), "period": period,
                                       "quantity_mwh": round(quantity, 6),
                                       "price_yuan_per_mwh": (round(value / quantity, 6)
@@ -1024,8 +1054,7 @@ class TrainingRoom:
                 "realtime": [{"day": day, "prices": list(prices), "price_unit": "yuan/kWh"}
                              for day, prices in sorted(self.public_spot.items())],
                 "day_ahead": day_ahead,
-                "settlements": [{**asdict(row), "delivery_day": row.delivery_day.isoformat()}
-                                for row in self.settlements.get(seat_id, [])]}
+                "settlements": self.display_settlements(seat_id)}
 
     @property
     def battery_plans(self):
@@ -1044,10 +1073,7 @@ class TrainingRoom:
     def _opening_contracts(self, day):
         key = day.isoformat()
         if key not in self._opening_contract_cache:
-            quantities = {p.id:[self._baseline(p.id,day,h) for h in range(24)]
-                          for p in self.roster if p.kind != "retail_customer" and p.side != "sell"}
-            quantities[self.opening_contract_counterparty] = [-sum(v[h] for v in quantities.values()) for h in range(24)]
-            self._opening_contract_cache[key] = quantities
+            self._opening_contract_cache[key] = self.contract_book.day_quantities(day)
         return self._opening_contract_cache[key]
 
     def _slot_contracts(self, day, hour):
@@ -1062,7 +1088,7 @@ class TrainingRoom:
             self._contract_index_revision = len(self.market.trades)
         return self._contract_slots.get((day,hour),{})
 
-    def _interval_account(self, seat_id, row, *, omit_trade=None):
+    def _interval_account(self, seat_id, row, *, omit_trade=None, final=None):
         day = date.fromisoformat(row["day"]); hour=row["point"]//4
         opening=self._opening_contracts(day).get(seat_id,[0.]*24)[hour]
         fusion,value=self._slot_contracts(day,hour).get(seat_id,(0.,0.))
@@ -1070,7 +1096,7 @@ class TrainingRoom:
             sign=1. if seat_id==omit_trade.buyer_id else -1.
             fusion-=sign*omit_trade.quantity_mwh; value-=sign*omit_trade.quantity_mwh*omit_trade.price*1000
         contract=(opening+fusion)/4
-        contract_cash=(opening*self.rules.initial_user_contract_price*1000+value)/4
+        contract_cash=(self.contract_book.terms(seat_id,day,hour)[1]+value)/4
         subject=self.participants.get(seat_id)
         if subject is None:
             meter=row["meters_mwh"].get(seat_id,0.)
@@ -1080,23 +1106,57 @@ class TrainingRoom:
             meter=self.physical.account_meter(row,subject)
             price=row["prices_yuan_per_mwh"][subject.zone] if subject.kind=="generator" else row["user_price_yuan_per_mwh"]
             kind="exempt_generator" if subject.archetype=="hydro" else "generator" if subject.kind=="generator" else "user"
-        calc=volume_difference_point(meter,contract,contract_cash,price/1000,self.spot_rules,kind,self.rules.initial_user_contract_price)
-        return {"step":row["step"],"day":row["day"],"point":row["point"],"meter_mwh":meter,
+        use_final = self.financial_finalized if final is None else final
+        group = subject.archetype if subject and subject.kind == "generator" else "user"
+        reference = row.get("settlement_references", {}).get(group)
+        if subject and (use_final or omit_trade):
+            known = self.market.trades if use_final else self.market.trades[:reference["as_of_trade_count"]]
+            reference = self.contract_book.reference(subject,day,hour,known,final=use_final,omit_trade=omit_trade)
+        calc=volume_difference_point(meter,contract,contract_cash,price/1000,self.spot_rules,kind,
+             fallback_reference=reference,min_contract_price=0.,
+             max_contract_price=self.rules.fusion_price_max,reference_phase="final" if use_final else "provisional")
+        account = {"step":row["step"],"day":row["day"],"point":row["point"],"meter_mwh":meter,
                 "contract_mwh":contract,"base_contract_mwh":opening/4,"fusion_contract_mwh":fusion/4,
                 "contract_cash_yuan":contract_cash,"spot_cash_yuan":calc["spot_energy_yuan"],
                 "recovery_charge_yuan":calc["recovery_charge_yuan"],"cash_yuan":calc["total_yuan"],
                 "physical_cash_yuan":meter*price,"contract_effect_yuan":contract_cash-contract*price,
                 "price_yuan_per_mwh":price,"reference_price_yuan_per_mwh":price,
                 "over_contract_exposure_mwh":calc["over_contract_exposure_mwh"],
-                "under_contract_exposure_mwh":calc["under_contract_exposure_mwh"]}
+                "under_contract_exposure_mwh":calc["under_contract_exposure_mwh"],
+                "contract_price_yuan_per_kwh":calc["contract_price_yuan_per_kwh"],
+                "contract_price_source":calc["contract_price_source"],
+                "settlement_status":calc["settlement_status"],"recovery_pending":calc["recovery_pending"],
+                "reference_scope":(reference or {}).get("scope"),
+                "reference_version":(reference or {}).get("version"),
+                "as_of_trade_count":(reference or {}).get("as_of_trade_count",0)}
+        if use_final and omit_trade is None:
+            original = self._interval_account(seat_id,row,final=False)
+            account.update(original_cash_yuan=original["cash_yuan"],
+                original_recovery_yuan=original["recovery_charge_yuan"],
+                original_recovery_pending=original["recovery_pending"],
+                original_reference_version=original["reference_version"],
+                settlement_adjustment_yuan=account["cash_yuan"]-original["cash_yuan"])
+        else:
+            account.update(original_cash_yuan=account["cash_yuan"],
+                           settlement_adjustment_yuan=0.)
+        return account
 
     def _commit_interval(self, day, point):
         row,state=self.physical.propose(day,point,self.generation_plans)
+        # Reference metadata is frozen with the original interval. Later monthly
+        # contracts cannot silently rewrite this provisional financial entry.
+        row["settlement_references"] = {}
+        for subject in self.roster:
+            if subject.kind == "retail_customer": continue
+            group = subject.archetype if subject.kind == "generator" else "user"
+            if group not in row["settlement_references"]:
+                row["settlement_references"][group] = self.contract_book.reference(
+                    subject,day,point//4,self.market.trades)
         actors=[p.id for p in self.roster if p.kind != "retail_customer"]
         actors += [self.opening_contract_counterparty,"physical_import"] + ["background:"+n for n in NODES] + ["dump:"+n for n in NODES]
         meter=contract=contract_cash=physical_cash=contract_reference=recovery=cash=0.
         for actor in actors:
-            account=self._interval_account(actor,row)
+            account=self._interval_account(actor,row,final=False)
             meter+=account["meter_mwh"]; contract+=account["contract_mwh"]; contract_cash+=account["contract_cash_yuan"]
             physical_cash+=account["physical_cash_yuan"]; contract_reference+=account["contract_mwh"]*account["reference_price_yuan_per_mwh"]
             recovery+=account["recovery_charge_yuan"]; cash+=account["cash_yuan"]
@@ -1129,19 +1189,73 @@ class TrainingRoom:
         self.interval_ledger.append(ledger)
         self.public_spot.setdefault(day.isoformat(),[]).append(row["user_price_yuan_per_mwh"]/1000)
 
-    def _settlement_for(self, seat_id, day, *, omit_trade=None):
-        subject=self.participants[seat_id]
-        base=[self._opening_contracts(day).get(seat_id,[0.]*24)[h] for h in range(24)]
-        rows=self.physical.day_rows(day)
-        prices=[r["prices_yuan_per_mwh"][subject.zone]/1000 if subject.kind=="generator" else r["user_price_yuan_per_mwh"]/1000 for r in rows]
-        actual=[self.physical.account_meter(r,subject) for r in rows]
-        market=self.market
-        if omit_trade:
-            market=copy(self.market); market.trades=[t for t in self.market.trades if t.id != omit_trade.id]
-        kind="exempt_generator" if subject.archetype=="hydro" else "generator" if subject.kind=="generator" else "user"
-        policy=V6VolumeDifferenceSettlement(self.spot_rules,kind) if self.spot_rules else self.settlement_policy
-        return policy.settle(market,seat_id,day,prices,actual,base_contract_mwh=base,
-                             base_contract_price=self.rules.initial_user_contract_price,with_point_rows=True)
+    def _settlement_for(self, seat_id, day, *, omit_trade=None, final=None):
+        accounts = [self._interval_account(seat_id,r,omit_trade=omit_trade,final=final)
+                    for r in self.physical.day_rows(day)]
+        def total(key): return fsum(a[key] for a in accounts)
+        pending = sum(a["recovery_pending"] for a in accounts)
+        phase = self.financial_finalized if final is None else final
+        point_rows = tuple({**a,"period":a["point"]//4,
+            "net_contract_mwh":a["contract_mwh"],"contract_value_yuan":a["contract_cash_yuan"],
+            "spot_price_yuan_per_kwh":a["price_yuan_per_mwh"]/1000,
+            "spot_energy_yuan":a["spot_cash_yuan"],"contract_adjustment_yuan":a["contract_cash_yuan"],
+            "total_yuan":a["cash_yuan"],"settlement_mode":"volume_difference"} for a in accounts)
+        return SettlementResult(seat_id,day,_money(total("spot_cash_yuan")),
+            _money(total("contract_cash_yuan")),_money(total("cash_yuan")),
+            round(total("meter_mwh"),3),round(total("contract_mwh"),3),
+            round(total("over_contract_exposure_mwh"),3),round(total("under_contract_exposure_mwh"),3),
+            point_rows,_money(total("recovery_charge_yuan")),"volume_difference",_money(total("physical_cash_yuan")),
+            settlement_status="pending_reference" if pending else "final" if phase else "provisional",
+            pending_reference_points=pending)
+
+    def _finalize_month(self):
+        if self.financial_finalized: return
+        per_point = defaultdict(lambda: [0.,0])
+        for actor, bills in self.settlements.items():
+            if not bills: continue
+            adjustments = []
+            for bill in bills:
+                final = self._settlement_for(actor,bill.delivery_day,final=True)
+                points = []
+                for a in final.point_rows:
+                    delta = a["settlement_adjustment_yuan"]
+                    per_point[a["step"]][0] += delta
+                    per_point[a["step"]][1] += int(a["recovery_pending"])
+                    if abs(delta)>1e-10 or (a.get("original_recovery_pending") and not a["recovery_pending"]):
+                        points.append({"point":a["point"],"original_entry_id":f'{actor}:{a["day"]}:{a["point"]}',
+                            "original_cash_yuan":a["original_cash_yuan"],"final_cash_yuan":a["cash_yuan"],
+                            "adjustment_yuan":delta,"original_recovery_yuan":a["original_recovery_yuan"],
+                            "final_recovery_yuan":a["recovery_charge_yuan"],
+                            "old_reference_version":a["original_reference_version"],
+                            "new_reference_version":a["reference_version"],"settlement_status":a["settlement_status"]})
+                if points:
+                    raw = fsum(p["adjustment_yuan"] for p in points)
+                    display_delta = _money(final.total_yuan-bill.total_yuan)
+                    adjustments.append({"id":f'month-adjust:{actor}:{bill.delivery_day}',"actor":actor,
+                        "delivery_day":bill.delivery_day.isoformat(),"original_total_yuan":bill.total_yuan,
+                        "adjustment_yuan":display_delta,"raw_adjustment_yuan":raw,
+                        "rounding_adjustment_yuan":_money(display_delta-_money(raw)),
+                        "final_total_yuan":final.total_yuan,"point_rows":points,
+                        "reason":"final_calendar_month_contract_reference","as_of_trade_count":len(self.market.trades)})
+            if adjustments: self.settlement_adjustments[actor] = adjustments
+        self.monthly_adjustment_ledger = [{"step":r["step"],"day":r["day"],"point":r["point"],
+            "account_adjustment_yuan":per_point[r["step"]][0],
+            "clearing_pool_adjustment_yuan":-per_point[r["step"]][0],
+            "pending_reference_accounts":per_point[r["step"]][1],"cash_balance_yuan":0.,
+            "sum_meter_mwh":0.,"sum_contract_mwh":0.,"sum_contract_cash_yuan":0.,
+            "clearing_pool_components":{"recovery_reference_adjustment_yuan":-per_point[r["step"]][0]},
+            "as_of_trade_count":len(self.market.trades),"id":f'month-adjust-pool:{r["step"]}'}
+            for r in self.physical.rows]
+        self.financial_finalized = True
+
+    def display_settlements(self, seat_id):
+        output = []
+        for original in self.settlements.get(seat_id,[]):
+            value = self._settlement_for(seat_id,original.delivery_day) if self.financial_finalized else original
+            output.append({**asdict(value),"delivery_day":original.delivery_day.isoformat(),
+                "original_total_yuan":original.total_yuan,
+                "monthly_adjustment_yuan":_money(value.total_yuan-original.total_yuan)})
+        return output
 
     def _telemetry(self, seat_id):
         model=self.production[seat_id]; rows=self.physical.day_rows(self.trading_day)
@@ -1157,9 +1271,12 @@ class TrainingRoom:
     def world_snapshot(self, seat_id=None, organizer=False, *, include_records=False):
         if seat_id is not None and seat_id not in self.participants: raise ValueError("unknown subject")
         own=[self._interval_account(seat_id,r) for r in self.physical.rows] if seat_id else []
-        keys=("meter_mwh","contract_mwh","contract_cash_yuan","spot_cash_yuan","recovery_charge_yuan","cash_yuan","physical_cash_yuan","contract_effect_yuan")
-        totals={key:sum(row[key] for row in own) for key in keys}
+        keys=("meter_mwh","contract_mwh","contract_cash_yuan","spot_cash_yuan","recovery_charge_yuan","cash_yuan","physical_cash_yuan","contract_effect_yuan","original_cash_yuan","settlement_adjustment_yuan")
+        totals={key:fsum(row[key] for row in own) for key in keys}
         totals["realized_spot_mwh"]=totals["meter_mwh"]-totals["contract_mwh"]
+        pending = sum(row["recovery_pending"] for row in own)
+        totals.update(pending_reference_points=pending,
+            settlement_status="pending_reference" if pending else "final" if self.financial_finalized else "provisional")
         resources=self.physical.resources(seat_id) if seat_id else {}
         output={"step":self.physical.step,
                 "time":f"{self.start_day+timedelta(days=self.physical.step//96)}T{(self.physical.step%96)//4:02d}:{(self.physical.step%4)*15:02d}:00+08:00",
@@ -1179,14 +1296,29 @@ class TrainingRoom:
                 "assets":[dict(a) for a in self.physical.assets.values()],
                 "settlement_mode":"V6_volume_difference_with_synthetic_DC_prices",
                 "opening_contract_counterparty":self.opening_contract_counterparty,
-                "training_end_day":self.training_end_day.isoformat()}
+                "training_end_day":self.training_end_day.isoformat(),
+                "own_settlement_adjustments":deepcopy(self.settlement_adjustments.get(seat_id,[])),
+                "own_initial_contracts":[deepcopy(r) for r in self.contract_book.records if r["actor_id"]==seat_id],
+                "financial_status":{"phase":totals["settlement_status"],"pending_reference_points":pending,
+                    "known_amount_only":bool(pending),"calendar_month_finalized":self.financial_finalized,
+                    "reference_policy":"confirmed_gross_directional_quantity_weighted_v1",
+                    "rounding_policy":"fsum_binary_components_then_decimal_half_up_cents",
+                    "initial_contracts":"confirmed_synthetic_initial_portfolio_not_observed_distribution"}}
         if organizer:
             output.update(physical_state={"step":self.physical.step,"generation":deepcopy(self.physical.generator_state),
                                           "production":deepcopy(self.physical.production_state),"batteries":deepcopy(self.physical.batteries)},
                           record_counts={"physical_rows":len(self.physical.rows),"interval_ledger":len(self.interval_ledger)})
+            output.update(initial_contracts={"manifest":self.contract_book.manifest,
+                          "record_count":len(self.contract_book.records)},
+                          settlement_adjustments={"actor_count":len(self.settlement_adjustments),
+                              "record_count":sum(len(v) for v in self.settlement_adjustments.values())},
+                          monthly_adjustment_ledger=deepcopy(self.monthly_adjustment_ledger[-4:]))
             if include_records:
                 output.update(rows=deepcopy(self.physical.rows),interval_ledger=deepcopy(self.interval_ledger),
-                              opening_contracts=deepcopy(self._opening_contract_cache))
+                              opening_contracts=deepcopy(self._opening_contract_cache),
+                              initial_contracts=deepcopy(self.contract_book.records),
+                              settlement_adjustments=deepcopy(self.settlement_adjustments),
+                              monthly_adjustment_ledger=deepcopy(self.monthly_adjustment_ledger))
         return output
 
     def contract_impacts(self, seat_id):
@@ -1223,6 +1355,10 @@ class TrainingRoom:
                 "physical_rows": deepcopy(self.physical.rows),
                 "interval_ledger": deepcopy(self.interval_ledger),
                 "opening_contract_counterparty": self.opening_contract_counterparty,
+                "initial_contracts": deepcopy(self.contract_book.records),
+                "settlement_adjustments": deepcopy(self.settlement_adjustments),
+                "monthly_adjustment_ledger": deepcopy(self.monthly_adjustment_ledger),
+                "financial_finalized": self.financial_finalized,
                 "public_spot": self.public_spot,
                 "settlements": {seat_id: [{**asdict(row), "delivery_day": row.delivery_day.isoformat()}
                                          for row in rows]

@@ -27,10 +27,12 @@ class RoomQueryTests(TestCase):
         self.assertEqual(len(query["trades"]), 66)
         contract = next(row for row in query["contracts"]
                         if row["delivery_day"] == day.isoformat() and row["period"] == 0)
-        base = room._baseline(seat, day, 0)
+        opening = next(r for r in room.contract_book.records
+                       if r["actor_id"] == seat and r["delivery_day"] == day.isoformat())
+        base = opening["quantity_mwh"][0]
         self.assertAlmostEqual(contract["quantity_mwh"], base + .55, places=6)
         self.assertAlmostEqual(contract["price_yuan_per_mwh"],
-                               (base * room.rules.initial_user_contract_price + .65 * .2 - .1 * .3)
+                               (base * opening["price_yuan_per_kwh"][0] + .65 * .2 - .1 * .3)
                                * 1000 / (base + .55), places=6)
         host = room.snapshot("host")["query_data"]
         self.assertEqual(host["contracts"], [])
@@ -57,5 +59,4 @@ class RoomQueryTests(TestCase):
         self.assertEqual(query["day_ahead"][0], first["day_ahead"][0])
         self.assertEqual(len(query["settlements"]), 1)
         self.assertEqual(len(query["settlements"][0]["point_rows"]), room.rules.periods_per_day * room.rules.points_per_period)
-
 

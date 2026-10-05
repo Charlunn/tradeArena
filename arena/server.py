@@ -225,8 +225,11 @@ def write_training_archive(room_id: str, room: TrainingRoom, output) -> None:
         archive.writestr("manifest.json", json.dumps({
             "schema_version": DECISION_SCHEMA_VERSION, "engine_version": ENGINE_VERSION, "engine_fingerprint": ENGINE_FINGERPRINT, "taxonomy_version": TAXONOMY_VERSION,
             "room_id": room_id, "exported_at": utc_now(), "source": "synthetic_training_room",
+            "financial_schema_version": 1,
+            "financial_versions": "immutable_provisional_plus_monthly_adjustment",
             "observation_semantics": "server_reconstructed_pre_action",
-            "posthoc_files": ["order_outcomes.jsonl", "settlements.jsonl"],
+            "posthoc_files": ["order_outcomes.jsonl", "settlements.jsonl", "final_settlements.jsonl",
+                              "settlement_adjustments.jsonl", "monthly_adjustment_ledger.jsonl"],
             "legacy_note": "Older commands have no reconstructed decision observation",
             "policy_note": "AI is a deterministic heuristic, not a trained model"
         }, ensure_ascii=False))
@@ -240,7 +243,11 @@ def write_training_archive(room_id: str, room: TrainingRoom, output) -> None:
             "production_profile_snapshots": {key: model.profile for key, model in room.production.items()},
             "public_spot": room.public_spot,
             "training_end_day": room.month_end.isoformat(), "physical_options": room.physical_options,
-            "opening_contracts": room.opening_contracts
+            "opening_contracts": room.opening_contracts,
+            "initial_contract_manifest": room.contract_book.manifest,
+            "financial_finalized": room.financial_finalized,
+            "reference_policy": "confirmed_gross_directional_quantity_weighted_v1",
+            "rounding_policy": "fsum_binary_components_then_decimal_half_up_cents"
         }, ensure_ascii=False, allow_nan=False))
         sources = {
             "commands.jsonl": ({key: value for key, value in command.items()
@@ -248,6 +255,11 @@ def write_training_archive(room_id: str, room: TrainingRoom, output) -> None:
             "market_events.jsonl": iter(room.market.events),
             "physical_rows.jsonl": iter(room.physical.rows),
             "interval_ledger.jsonl": iter(room.interval_ledger),
+            "initial_contracts.jsonl": iter(room.contract_book.records),
+            "settlement_adjustments.jsonl": (row for rows in room.settlement_adjustments.values() for row in rows),
+            "monthly_adjustment_ledger.jsonl": iter(room.monthly_adjustment_ledger),
+            "final_settlements.jsonl": ({"seat_id": seat_id, **row}
+                                    for seat_id in room.settlements for row in room.display_settlements(seat_id)),
             "trades.jsonl": ({**asdict(trade), "delivery_day": trade.delivery_day.isoformat()}
                              for trade in room.market.trades),
             "decisions.jsonl": store.iter_decisions(room_id),

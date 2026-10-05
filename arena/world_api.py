@@ -73,7 +73,9 @@ def snapshot(server, rid, room, account, data, view, query):
     value = query.get("delivery_day", [None]); value = value[0] if isinstance(value, list) else value
     target = date.fromisoformat(value) if value else room.earliest_delivery or room.month_end
     if not room.start_day <= target <= room.month_end: raise ValueError("交割日超出本场范围")
-    world = room.world_snapshot(seat)
+    # The organizer view needs only the teacher-safe book manifest and adjustment
+    # counts. Member and public views must never receive those room-wide fields.
+    world = room.world_snapshot(seat, organizer=(view == "organizer"))
     world["last_prices"] = dict(room.physical.rows[-1]["prices_yuan_per_mwh"]) if room.physical.rows else None
     # Issue the requested delivery-day weather projection from current knowledge,
     # never from a simulated future trajectory or from another participant's plan.
@@ -121,6 +123,9 @@ def snapshot(server, rid, room, account, data, view, query):
                                "available_sell_mwh": (own.get("available_sell_mwh") or [0.] * 24)[h]})
             out["own"].update(hourly=hourly, ledger=deepcopy(world.get("own_ledger", [])),
                               totals=deepcopy(world.get("own_totals", {})), resources=deepcopy(world.get("resources", {})),
+                              settlement_adjustments=deepcopy(world.get("own_settlement_adjustments", [])),
+                              initial_contracts=deepcopy(world.get("own_initial_contracts", [])),
+                              financial_status=deepcopy(world.get("financial_status", {})),
                               production=deepcopy(world.get("production")), production_summary=deepcopy(own.get("production")),
                               plan={"mode": room.production[seat].plans.get(target, "normal") if seat in room.production else None,
                                     "available_fraction": room.generation_plans.get((seat, target), 1.), "battery_mw": room.battery_plans.get(seat, 0)})
@@ -148,6 +153,8 @@ def snapshot(server, rid, room, account, data, view, query):
                             "rows": room.physical.rows[-4:], "ledger": room.interval_ledger[-4:],
                             "row_count": len(room.physical.rows), "ledger_count": len(room.interval_ledger),
                             "opening_contract_counterparty": room.opening_contract_counterparty,
+                            "initial_contracts": deepcopy(world.get("initial_contracts", [])),
+                            "settlement_adjustments": deepcopy(world.get("settlement_adjustments", [])),
                             "audit": server.decision_store().decisions(rid),
                             "retry": {"state": "created" if getattr(room, "practice_room_id", None) else "available" if room.finished else "unavailable",
                                       "room_id": getattr(room, "practice_room_id", None)}}

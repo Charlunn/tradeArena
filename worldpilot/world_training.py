@@ -23,7 +23,7 @@ def runtime_manifest():
     import numpy
     root=Path(__file__).resolve().parent.parent
     names=('arena/core.py','arena/config.py','arena/room.py','arena/physical_world.py',
-           'arena/production.py','arena/generation.py','arena/settlement.py','worldpilot/world_training.py')
+           'arena/production.py','arena/generation.py','arena/settlement.py','arena/contract_book.py','worldpilot/world_training.py')
     return {'python':platform.python_version(),'scipy':scipy.__version__,'numpy':numpy.__version__,
             'solver':'scipy.optimize.linprog/highs',
             'sources':{name:sha256((root/name).read_bytes()).hexdigest() for name in names}}
@@ -31,6 +31,8 @@ def runtime_manifest():
 
 def _digest(room):
     data={'events':room.market.events,'rows':room.physical.rows,'ledger':room.interval_ledger,
+          'monthly_adjustment_ledger':room.monthly_adjustment_ledger,
+          'settlement_adjustments':room.settlement_adjustments,
           'state':room.world_snapshot(organizer=True)['physical_state']}
     return sha256(json.dumps(data,sort_keys=True,separators=(',',':'),allow_nan=False).encode()).hexdigest()
 
