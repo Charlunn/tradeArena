@@ -2,11 +2,15 @@
 from copy import deepcopy
 from dataclasses import replace
 from datetime import timedelta
+from decimal import Decimal
+from io import BytesIO
 import json
+from math import fsum
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
+from zipfile import ZipFile
 
 from test_shared_physical import tiny_room
 from arena import server
@@ -77,6 +81,78 @@ class MonthlyContractAdjustments(unittest.TestCase):
         self.assertFalse(room.financial_finalized)
         self.assertEqual(room.monthly_adjustment_ledger, [])
         self.assertNotEqual(room.world_snapshot('load_cement_002')['financial_status']['phase'], 'final')
+
+    def test_teacher_json_exports_nonzero_adjustments_and_matches_archive(self):
+        room = self.empty_opening_room()
+        room.start()
+        actor = 'load_cement_002'
+        day = room.start_day + timedelta(days=2)
+        # Hour8 has already been physically committed before the10am trade.
+        # Its later monthly reference produces a nonzero recovery correction.
+        room.submit('gen_thermal_001', 'sell', day, 8, .284, .01)
+        room.submit(actor, 'buy', day, 8, .284, .01)
+        room.advance_day()
+        original = deepcopy(room.settlements[actor][0])
+        with TemporaryDirectory() as directory, patch.object(server, 'ROOM_DATA', Path(directory)):
+            provisional = server.training_export('jsonadjust01', room)
+            self.assertFalse(provisional['financial_finalized'])
+            self.assertEqual(provisional['financial_status']['phase'], 'pending_reference')
+            self.assertEqual(provisional['settlement_adjustments'], {})
+            self.assertEqual(provisional['monthly_adjustment_ledger'], [])
+            while not room.finished:
+                room.advance_day()
+            exported = json.loads(json.dumps(server.training_export('jsonadjust01', room), allow_nan=False))
+            buffer = BytesIO()
+            server.write_training_archive('jsonadjust01', room, buffer)
+        self.assertEqual(room.settlements[actor][0], original)
+        self.assertTrue(exported['financial_finalized'])
+        # Finalizing the calendar cannot resolve generator days without samples.
+        self.assertEqual(exported['financial_status']['phase'], 'pending_reference')
+        self.assertTrue(exported['financial_status']['known_amount_only'])
+        self.assertGreater(exported['financial_status']['pending_reference_account_points'], 0)
+        self.assertEqual(exported['financial_versions'], 'immutable_provisional_plus_monthly_adjustment')
+        self.assertIn('Immutable original', exported['posthoc_settlements_note'])
+        with ZipFile(buffer) as archive:
+            manifest = json.loads(archive.read('manifest.json'))
+            configuration = json.loads(archive.read('configuration.json'))
+            adjustments = [json.loads(line) for line in archive.open('settlement_adjustments.jsonl')]
+            originals = [json.loads(line) for line in archive.open('settlements.jsonl')]
+            analyses = [json.loads(line) for line in archive.open('subject_analysis.jsonl')]
+            pool = [json.loads(line) for line in archive.open('monthly_adjustment_ledger.jsonl')]
+        self.assertEqual(exported['initial_contract_manifest'], configuration['initial_contract_manifest'])
+        self.assertEqual(exported['financial_schema_version'], manifest['financial_schema_version'])
+        self.assertEqual(exported['financial_versions'], manifest['financial_versions'])
+        self.assertEqual(exported['financial_finalized'], configuration['financial_finalized'])
+        self.assertEqual(exported['reference_policy'], configuration['reference_policy'])
+        self.assertEqual(exported['rounding_policy'], configuration['rounding_policy'])
+        self.assertEqual(exported['monthly_adjustment_ledger'], pool)
+        self.assertEqual(exported['financial_status']['pending_reference_account_points'],
+                         sum(row['pending_reference_accounts'] for row in pool))
+        self.assertEqual(exported['subject_analysis'], analyses)
+        for seat, bills in exported['posthoc_settlements'].items():
+            # JSON groups originals by seat; ZIP adds that key to each row.
+            self.assertEqual(bills, [{key: value for key, value in row.items() if key != 'seat_id'}
+                                     for row in originals if row['seat_id'] == seat])
+            changes = exported['settlement_adjustments'].get(seat, [])
+            self.assertEqual(changes, [row for row in adjustments if row['actor'] == seat])
+            total = sum((Decimal(str(row['total_yuan'])) for row in bills), Decimal(0))
+            total += sum((Decimal(str(row['adjustment_yuan'])) for row in changes), Decimal(0))
+            analysis = next(row for row in exported['subject_analysis'] if row['seat_id'] == seat)
+            self.assertEqual(total, Decimal(str(analysis['simulated_settlement_yuan'])))
+        self.assertNotEqual(fsum(row['adjustment_yuan'] for row in exported['settlement_adjustments'][actor]), 0.)
+        generator = 'gen_thermal_001'
+        pending_point = next(row for row in room.settlements[generator][0].point_rows
+                             if row['recovery_pending'])
+        final_point = room._interval_account(generator, room.physical.rows[pending_point['step']], final=True)
+        self.assertTrue(final_point['recovery_pending'])
+        self.assertIsNone(final_point['contract_price_yuan_per_kwh'])
+        original_point = exported['posthoc_settlements'][generator][0]['point_rows'][pending_point['point']]
+        self.assertTrue(original_point['recovery_pending'])
+        self.assertIsNone(original_point['contract_price_yuan_per_kwh'])
+        self.assertFalse(any(point['point'] == pending_point['point']
+                             for change in exported['settlement_adjustments'].get(generator, [])
+                             if change['delivery_day'] == pending_point['day']
+                             for point in change['point_rows']))
 
     def test_production_restart_rebuilds_original_and_adjustment_identically(self):
         room = tiny_room()

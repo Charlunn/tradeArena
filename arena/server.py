@@ -153,6 +153,9 @@ def decision_store() -> DecisionStore:
 
 def training_export(room_id: str, room: TrainingRoom) -> dict:
     store = decision_store()
+    pending = (sum(row["pending_reference_accounts"] for row in room.monthly_adjustment_ledger)
+               if room.financial_finalized else
+               sum(row.pending_reference_points for rows in room.settlements.values() for row in rows))
     trade_ids_by_order: dict[int, list[int]] = {}
     for trade in room.market.trades:
         trade_ids_by_order.setdefault(trade.buy_order_id, []).append(trade.id)
@@ -170,6 +173,20 @@ def training_export(room_id: str, room: TrainingRoom) -> dict:
                          "capture_note": "Decision evidence starts when this feature is enabled; older room history cannot be reconstructed as observations.",
                          "observation_note": "Client-referenced server snapshot when available, otherwise explicitly marked server reconstruction; not proof of human attention. Never join future outcomes into policy inputs.",
                          "actor_note": "AI means deterministic heuristic policy, not a trained model."},
+            "financial_schema_version": 1,
+            "financial_versions": "immutable_provisional_plus_monthly_adjustment",
+            "financial_finalized": room.financial_finalized,
+            "financial_status": {
+                "phase": "pending_reference" if pending else "final" if room.financial_finalized else "provisional",
+                "pending_reference_account_points": pending,
+                "known_amount_only": bool(pending),
+                "scope": "completed_daily_statements"},
+            "posthoc_settlements_note": "Immutable original daily statements; add settlement_adjustments.adjustment_yuan to reconstruct subject_analysis.simulated_settlement_yuan. Calendar-month finalization does not manufacture missing reference samples.",
+            "reference_policy": "confirmed_gross_directional_quantity_weighted_v1",
+            "rounding_policy": "fsum_binary_components_then_decimal_half_up_cents",
+            "initial_contract_manifest": deepcopy(room.contract_book.manifest),
+            "settlement_adjustments": deepcopy(room.settlement_adjustments),
+            "monthly_adjustment_ledger": deepcopy(room.monthly_adjustment_ledger),
             "rules": asdict(room.rules), "spot_rules": room.spot_rules,
             "start_day": room.start_day.isoformat(),
             "seed": room.seed, "scenario_controls": room.scenario_controls,
