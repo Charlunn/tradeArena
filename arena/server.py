@@ -277,7 +277,8 @@ def write_training_archive(room_id: str, room: TrainingRoom, output) -> None:
                                   for seat_id, rows in room.settlements.items() for row in rows),
         }
         for name, rows in sources.items():
-            with archive.open(name, "w") as member:
+            # Full-month point statements can exceed 2 GiB before compression.
+            with archive.open(name, "w", force_zip64=True) as member:
                 for row in rows:
                     member.write(encode(row))
 
