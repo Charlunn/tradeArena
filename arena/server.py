@@ -3,7 +3,7 @@
 import argparse
 from copy import deepcopy
 from dataclasses import asdict
-from datetime import date
+from datetime import date, timedelta
 from hashlib import sha256
 from hmac import compare_digest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -760,6 +760,7 @@ class ArenaHandler(BaseHTTPRequestHandler):
                                      "earliest_delivery": room.earliest_delivery.isoformat() if room.earliest_delivery else None,
                                      "participants": sum(seat.is_human for seat in room.seats.values()),
                                      "subjects": len(room.seats), "rules_version": room.rules.version,
+                                     "scenario": room.physical_options.get("scenario", "normal"), "npc_enabled": room.npc_enabled,
                                      "clock": room.clock.snapshot()}
                     payload = {"account": MANAGEMENT.public_account(account), "room": room_info,
                                "seat": None, "room_session": None}
@@ -1268,6 +1269,20 @@ class ArenaHandler(BaseHTTPRequestHandler):
                     if not old.finished:
                         raise ValueError("当前比赛尚未结束")
                 start_day = date.fromisoformat(body["start_day"])
+                rules = load_rules_for_date(start_day)
+                end = date.fromisoformat(body["training_end_day"]) if body.get("training_end_day") else None
+                if end is not None and end < start_day + timedelta(days=rules.earliest_delivery_offset_days):
+                    raise ValueError("最后训练交割日不得早于首个D+2交割日")
+                if body.get("horizon_days") == 1 and end is None and rules.trading_weekdays_only and start_day.weekday() >= 5:
+                    raise ValueError("单交割日训练的起始交易日不能是休市日")
+                options = body.get("physical_options", {})
+                if not isinstance(options, dict) or set(options) - {"scenario", "npc_enabled"}:
+                    raise ValueError("合成情景设置无效")
+                from .world_api import SCENARIOS
+                if not isinstance(options.get("scenario", "normal"), str) or options.get("scenario", "normal") not in SCENARIOS:
+                    raise ValueError("未知合成情景")
+                if type(options.get("npc_enabled", True)) is not bool:
+                    raise ValueError("NPC开关须为布尔值")
                 seed = strict_int(body.get("seed", 42))
                 room_id = uuid4().hex[:12]
                 host_token = MANAGEMENT.room_token(data, room_id, account["username"])
