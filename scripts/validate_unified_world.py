@@ -16,6 +16,7 @@ import hashlib
 import json
 from pathlib import Path
 import sys
+import subprocess
 import tempfile
 
 REPO = Path(__file__).resolve().parents[1]
@@ -116,7 +117,7 @@ def main():
     parser.add_argument('--output-dir', type=Path, default=OUT)
     OUT = parser.parse_args().output_dir
     OUT.mkdir(parents=True, exist_ok=True)
-    report = {"baseline_commit": "5d57b5b", "seed": SEED, "delivery_days": [],
+    report = {"actual_commit": subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=REPO, text=True).strip(), "historical_baseline_commit": "5d57b5b", "seed": SEED, "delivery_days": [],
               "checks": {}, "failures": [], "full_default_1350": {},
               "default_scenario_pairs": {}, "minimal_line_oracle": {}, "calendar_month": {},
               "npc_trade_multiday": {}, "legacy_split_baseline": {}}

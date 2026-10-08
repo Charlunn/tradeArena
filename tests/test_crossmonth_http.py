@@ -66,11 +66,22 @@ class CrossMonthHttpTests(unittest.TestCase):
         self.assertEqual(nov1["room"]["trading_day"],"2026-11-01")
         self.assertEqual(nov1["room"]["earliest_delivery"],"2026-11-03")
         self.assertFalse(nov1["room"]["completed"])
+        self.assertFalse(nov1["room"]["is_trading_day"])
+        self.assertTrue(nov1["room"]["closed"])
+        room_view = self.request("/api/rooms/"+self.rid, token=roomtokens["buyer"])
+        self.assertEqual(room_view[0], 200, room_view[1])
+        self.assertFalse(room_view[1]["is_trading_day"])
+        closed = self.view(tokens["buyer"], "2026-11-03")
+        self.assertEqual(self.request("/api/world/rooms/"+self.rid+"/orders?view=trade&delivery_day=2026-11-03",
+            {"revision":closed["room"]["revision"], "delivery_day":"2026-11-03", "hour":0,
+             "side":"buy", "price_yuan_per_mwh":180, "quantity_mwh":.001}, tokens["buyer"])[0], 400)
         self.assertEqual(nov1["room"]["current_month_end"],"2026-11-05")
         self.assertEqual(self.view(tokens["buyer"])["own"]["actions_used"],0)
         old=deepcopy(api.ROOMS[self.rid].physical.rows[:288])
         old_adjust=deepcopy(api.ROOMS[self.rid].monthly_adjustment_ledger)
-        self.advance()
+        monday = self.advance()
+        self.assertTrue(monday["room"]["is_trading_day"])
+        self.assertFalse(monday["room"]["closed"])
         for day in ("2026-11-04","2026-11-05"):
             for user,side in (("buyer","buy"),("seller","sell")):
                 current=self.view(tokens[user],day)

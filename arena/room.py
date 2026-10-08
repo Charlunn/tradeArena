@@ -231,6 +231,7 @@ class TrainingRoom:
 
     def clock_cursor(self) -> dict:
         return {"trading_day": self.trading_day.isoformat(),
+                "is_trading_day": not self.rules.trading_weekdays_only or self.trading_day.weekday() < 5,
                 "current_point": self.current_point, "started": self.started,
                 "finished": self.finished}
 
@@ -252,7 +253,8 @@ class TrainingRoom:
                            key=lambda row: (-row["price"], row["id"]))[:10] +
                     sorted((row for row in book if row["side"] == "sell"),
                            key=lambda row: (row["price"], row["id"]))[:10])
-        return {"trading_day": self.trading_day.isoformat(), "point": self.current_point,
+        return {"trading_day": self.trading_day.isoformat(),
+                "is_trading_day": not self.rules.trading_weekdays_only or self.trading_day.weekday() < 5, "point": self.current_point,
                 "delivery_day": day.isoformat() if day else None, "period": period,
                 "rules_version": self.rules.version,
                 "market_event_index": len(self.market.events),
@@ -874,6 +876,7 @@ class TrainingRoom:
                 "roster_summary": self.roster_summary,
                 "start_day": self.start_day.isoformat(),
                 "trading_day": self.trading_day.isoformat(),
+                "is_trading_day": not self.rules.trading_weekdays_only or self.trading_day.weekday() < 5,
                 "month_end": self.month_end.isoformat(),
                 "training_end_day": self.training_end_day.isoformat(),
                 "physical_step": self.physical.step,

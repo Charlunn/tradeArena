@@ -93,7 +93,8 @@ def snapshot(server, rid, room, account, data, view, query):
                     "month_end": room.month_end.isoformat(), "current_month_end": room.month_end.isoformat(),
                     "earliest_delivery": room.earliest_delivery.isoformat() if room.earliest_delivery else None,
                     "revision": revision(room), "started": room.started, "completed": room.finished,
-                    "closed": room.clock.phase != "trading", "steps": room.current_point,
+                    "is_trading_day": not room.rules.trading_weekdays_only or room.trading_day.weekday() < 5,
+                    "closed": room.clock.phase != "trading" or (room.rules.trading_weekdays_only and room.trading_day.weekday() >= 5), "steps": room.current_point,
                     "total_physical_steps": ((room.training_end_day - room.start_day).days + 1) * 96,
                     "committed_physical_steps": len(room.physical.rows), "clock": room.clock.snapshot(),
                     "rules_version": room.rules.version, "scripted_opponent": room.npc_enabled,
@@ -130,6 +131,8 @@ def snapshot(server, rid, room, account, data, view, query):
                               financial_status=deepcopy(world.get("financial_status", {})),
                               production=deepcopy(world.get("production")), production_summary=deepcopy(own.get("production")),
                               plan={"mode": room.production[seat].plans.get(target, "normal") if seat in room.production else None,
+                                    "can_shift_load": (0 < room.production[seat].profile["flex_hours"] < 24 and room.production[seat].profile["fixed_share"] < 1 and room.production[seat].load_factor > 0) if seat in room.production else None,
+                                    "recovery_capacity_mwh": room.production[seat].recovery_capacity_mwh() if seat in room.production else None,
                                     "available_fraction": room.generation_plans.get((seat, target), 1.), "battery_mw": room.battery_plans.get(seat, 0)})
             out["review"] = {"events": server.decision_store().decisions(rid, seat),
                              "contract_impacts": room.contract_impacts(seat) if room.finished else [],
