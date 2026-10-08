@@ -2,7 +2,7 @@
 
 import argparse
 from copy import deepcopy
-from dataclasses import asdict
+from dataclasses import asdict, dataclass, replace
 from datetime import date, timedelta
 from hashlib import sha256
 from hmac import compare_digest
@@ -15,6 +15,8 @@ from secrets import token_hex, token_urlsafe
 from threading import Event, RLock, Thread
 from queue import Full, Queue
 from tempfile import TemporaryFile
+from time import monotonic
+from types import SimpleNamespace
 from urllib.parse import parse_qs, urlparse
 from uuid import uuid4
 from zipfile import ZipFile, ZIP_DEFLATED
@@ -64,6 +66,10 @@ class RoomRestoreFailed(Exception):
 
 class RoomRestoreBusy(Exception):
     pass
+
+
+class RoomCommitError(OSError):
+    """Economic candidate was not published because its durable save failed."""
 
 
 def request_room_restore(room_id: str) -> dict:
@@ -151,8 +157,147 @@ def decision_store() -> DecisionStore:
     return DecisionStore(ROOM_DATA / "decisions.sqlite3")
 
 
-def training_export(room_id: str, room: TrainingRoom) -> dict:
-    store = decision_store()
+class _ImmutableDict(dict):
+    def _immutable(self, *args, **kwargs):
+        raise TypeError("committed economic record is immutable")
+    __setitem__ = __delitem__ = __ior__ = clear = pop = popitem = setdefault = update = _immutable
+    def __deepcopy__(self, memo):
+        return self
+
+
+class _ImmutableList(list):
+    def _immutable(self, *args, **kwargs):
+        raise TypeError("committed economic record is immutable")
+    __setitem__ = __delitem__ = __iadd__ = __imul__ = append = clear = extend = insert = pop = remove = reverse = sort = _immutable
+    def __deepcopy__(self, memo):
+        return self
+
+
+class _ImmutableTuple(tuple):
+    def __deepcopy__(self, memo):
+        return self
+
+
+def _immutable_record(value):
+    if isinstance(value, (_ImmutableDict, _ImmutableList, _ImmutableTuple)):
+        return value
+    if isinstance(value, dict):
+        return _ImmutableDict({key: _immutable_record(item) for key, item in value.items()})
+    if isinstance(value, list):
+        return _ImmutableList(_immutable_record(item) for item in value)
+    if isinstance(value, tuple):
+        return _ImmutableTuple(_immutable_record(item) for item in value)
+    return value
+
+
+def _prepare_export_records(room):
+    """Enforce the existing append-only ledger contract at the save boundary.
+
+    Physics writes reference metadata before PhysicalWorld.commit; commit only
+    appends rows. _commit_interval appends ledger rows, _settle appends frozen
+    SettlementResult, and _finalize_month appends separate adjustments. None of
+    these paths rewrites earlier records. Commands, orders, plans, reference
+    caches and finalization metadata remain mutable and are never shared.
+    """
+    counts = getattr(room, "_export_record_counts", {})
+    for key, rows in (("physical", room.physical.rows), ("interval", room.interval_ledger),
+                      ("monthly", room.monthly_adjustment_ledger)):
+        for index in range(counts.get(key, 0), len(rows)):
+            rows[index] = _immutable_record(rows[index])
+            if key == "physical":
+                row = rows[index]
+                room.physical._day_rows[row['day']][row['point']] = row
+        counts[key] = len(rows)
+    for seat_id, rows in room.settlements.items():
+        key = "settlements:" + seat_id
+        for index in range(counts.get(key, 0), len(rows)):
+            rows[index] = replace(rows[index], point_rows=_immutable_record(rows[index].point_rows))
+        counts[key] = len(rows)
+    for seat_id, rows in room.settlement_adjustments.items():
+        key = "adjustments:" + seat_id
+        for index in range(counts.get(key, 0), len(rows)):
+            rows[index] = _immutable_record(rows[index])
+        counts[key] = len(rows)
+    room._export_record_counts = counts
+
+
+@dataclass(frozen=True)
+class TrainingExportSnapshot:
+    room: TrainingRoom
+    store: DecisionStore
+    boundary: dict
+    pending: tuple
+
+    def decisions(self):
+        pending = {row["id"]: row for row in self.pending}
+        for row in self.store.iter_decisions(self.boundary["room_id"],
+                rowid_cutoff=self.boundary["decision_rowid"]):
+            pending.pop(row["id"], None)
+            yield row
+        for row in pending.values():
+            yield {**row, "index_source": "committed_pending"}
+
+    def annotations(self):
+        return self.store.annotations(self.boundary["room_id"],
+            rowid_cutoff=self.boundary["decision_rowid"],
+            id_cutoff=self.boundary["annotation_id"])
+
+    def summary(self):
+        result = {"total": 0, "by_controller": {}, "by_kind": {}, "by_seat": {},
+                  "expert_annotations": len(self.annotations())}
+        for row in self.decisions():
+            result["total"] += 1
+            for group, key in (("by_controller", "controller"), ("by_kind", "kind"), ("by_seat", "seat_id")):
+                if row[key] is not None:
+                    counts = result[group]
+                    counts[row[key]] = counts.get(row[key], 0) + 1
+        return result
+
+
+def capture_training_export(room_id: str, room: TrainingRoom) -> TrainingExportSnapshot:
+    """Capture economic state only, under the same lock as commit and annotation.
+
+    Explicit projection avoids copying any room/seat authentication or observed
+    session state. Every mutable economic field is deep detached; only enforced
+    immutable committed records and contract-book opening data can be shared.
+    """
+    with ROOM_LOCK, MANAGEMENT_LOCK:
+        started = monotonic()
+        _prepare_export_records(room)
+        room.contract_book  # Materialize before copying its economic caches.
+        names = ("rules", "spot_rules", "start_day", "seed", "scenario_controls",
+            "roster_settings", "month_preset", "training_end_day", "horizon_days",
+            "physical_options", "market", "roster", "participants", "production",
+            "generation_snapshot", "generation_plans", "generation_weights",
+            "_generation_factors_cache", "physical", "interval_ledger",
+            "opening_contract_counterparty", "_opening_contract_cache", "_contract_book",
+            "finalized_months", "settlement_adjustments", "monthly_adjustment_ledger",
+            "settlement_policy", "settlements", "public_spot", "current_point",
+            "started", "finished", "_contract_slots", "_contract_index_revision")
+        projection = {key: getattr(room, key) for key in names}
+        projection["commands"] = [{key: command[key] for key in command
+            if key not in {"token_digest", "name"}} for command in room.commands]
+        human_seats = {command["seat_id"] for command in projection["commands"]
+                       if command["type"] == "join"}
+        projection["seats"] = {key: SimpleNamespace(id=seat.id, name=seat.name,
+            kind=seat.kind, size=seat.size, is_human=key in human_seats)
+            for key, seat in room.seats.items()}
+        frozen = TrainingRoom.__new__(TrainingRoom)
+        frozen.__dict__.update(deepcopy(projection))
+        pending = tuple(deepcopy(room.pending_decisions))
+        store = decision_store()
+        prefix = store.capture_prefix(room_id)
+        boundary = {"room_id": room_id, "captured_at": utc_now(), **prefix,
+            "commands": len(frozen.commands), "market_events": len(frozen.market.events),
+            "trades": len(frozen.market.trades), "physical_rows": len(frozen.physical.rows),
+            "point": frozen.current_point, "pending_decisions": len(pending),
+            "capture_seconds": round(monotonic() - started, 6)}
+        return TrainingExportSnapshot(frozen, store, boundary, pending)
+
+
+def training_export(room_id: str, room: TrainingRoom | TrainingExportSnapshot) -> dict:
+    snapshot = room if isinstance(room, TrainingExportSnapshot) else capture_training_export(room_id, room)
+    room = snapshot.room
     months = room.financial_months()
     pending = sum(row["pending_reference_points"] for row in months)
     trade_ids_by_order: dict[int, list[int]] = {}
@@ -169,6 +314,7 @@ def training_export(room_id: str, room: TrainingRoom) -> dict:
     return {"manifest": {"schema_version": DECISION_SCHEMA_VERSION, "engine_version": ENGINE_VERSION, "engine_fingerprint": ENGINE_FINGERPRINT,
                          "taxonomy_version": TAXONOMY_VERSION, "room_id": room_id,
                          "exported_at": utc_now(), "source": "synthetic_training_room",
+                         "capture_boundary": snapshot.boundary,
                          "capture_note": "Decision evidence starts when this feature is enabled; older room history cannot be reconstructed as observations.",
                          "observation_note": "Client-referenced server snapshot when available, otherwise explicitly marked server reconstruction; not proof of human attention. Never join future outcomes into policy inputs.",
                          "actor_note": "AI means deterministic heuristic policy, not a trained model."},
@@ -199,8 +345,8 @@ def training_export(room_id: str, room: TrainingRoom) -> dict:
             "market_events": room.market.events, "public_spot": room.public_spot,
             "physical_rows": room.physical.rows, "interval_ledger": room.interval_ledger,
             "opening_contracts": room.opening_contracts, "training_end_day": room.training_end_day.isoformat(),
-            "decisions": store.decisions(room_id), "expert_annotations": store.annotations(room_id),
-            "subject_analysis": subject_analysis(room, store.summary(room_id)["by_seat"]),
+            "decisions": list(snapshot.decisions()), "expert_annotations": snapshot.annotations(),
+            "subject_analysis": subject_analysis(room, snapshot.summary()["by_seat"]),
             "posthoc_order_outcomes": order_outcomes,
             "posthoc_settlements": {seat_id: [{**asdict(row), "delivery_day": row.delivery_day.isoformat()}
                                             for row in rows]
@@ -228,9 +374,10 @@ def subject_analysis(room: TrainingRoom, decision_counts: dict[str, int]) -> lis
             for seat in room.seats.values()]
 
 
-def write_training_archive(room_id: str, room: TrainingRoom, output) -> None:
+def write_training_archive(room_id: str, room: TrainingRoom | TrainingExportSnapshot, output) -> None:
     """Write a compressed training bundle without loading all decisions in RAM."""
-    store = decision_store()
+    snapshot = room if isinstance(room, TrainingExportSnapshot) else capture_training_export(room_id, room)
+    room = snapshot.room
     trade_ids_by_order: dict[int, list[int]] = {}
     for trade in room.market.trades:
         trade_ids_by_order.setdefault(trade.buy_order_id, []).append(trade.id)
@@ -243,6 +390,7 @@ def write_training_archive(room_id: str, room: TrainingRoom, output) -> None:
         archive.writestr("manifest.json", json.dumps({
             "schema_version": DECISION_SCHEMA_VERSION, "engine_version": ENGINE_VERSION, "engine_fingerprint": ENGINE_FINGERPRINT, "taxonomy_version": TAXONOMY_VERSION,
             "room_id": room_id, "exported_at": utc_now(), "source": "synthetic_training_room",
+            "capture_boundary": snapshot.boundary,
             "financial_schema_version": 1,
             "financial_versions": "immutable_provisional_plus_monthly_adjustment",
             "observation_semantics": "server_reconstructed_pre_action",
@@ -281,9 +429,9 @@ def write_training_archive(room_id: str, room: TrainingRoom, output) -> None:
                                     for seat_id in room.settlements for row in room.display_settlements(seat_id)),
             "trades.jsonl": ({**asdict(trade), "delivery_day": trade.delivery_day.isoformat()}
                              for trade in room.market.trades),
-            "decisions.jsonl": store.iter_decisions(room_id),
-            "expert_annotations.jsonl": iter(store.annotations(room_id)),
-            "subject_analysis.jsonl": iter(subject_analysis(room, store.summary(room_id)["by_seat"])),
+            "decisions.jsonl": snapshot.decisions(),
+            "expert_annotations.jsonl": iter(snapshot.annotations()),
+            "subject_analysis.jsonl": iter(subject_analysis(room, snapshot.summary()["by_seat"])),
             "order_outcomes.jsonl": ({"order_id": order.id, "seat_id": order.agent_id,
                                       "status": order.status,
                                       "filled_mwh": round(order.quantity_mwh - order.remaining_mwh, 6),
@@ -377,6 +525,7 @@ def load_match(match_id: str) -> GameSession:
 
 
 def save_room(room_id: str, room: TrainingRoom, *, directory: Path | None = None) -> None:
+    _prepare_export_records(room)
     directory = ROOM_DATA if directory is None else directory
     directory.mkdir(parents=True, exist_ok=True)
     payload = {"schema_version": 2, "engine_version": ENGINE_VERSION,
@@ -500,6 +649,7 @@ def load_room(room_id: str, *, directory: Path | None = None,
             room.curtail(command["seat_id"], command["duration_points"], command["fraction"])
         else:
             raise ValueError("unknown saved room command")
+        _prepare_export_records(room)
         if progress:
             progress(index, len(commands))
     saved_cursor = payload.get("clock_cursor")
@@ -545,7 +695,7 @@ def _clock_candidate(room: TrainingRoom, room_id: str, operation, *,
     except Exception as error:
         room.clock.pause()
         room.clock.error = type(error).__name__
-        raise
+        raise RoomCommitError(type(error).__name__) from error
     if candidate.clock.running:
         candidate.clock.published()
     # Preserve object identity for request handlers and other readers while
@@ -635,7 +785,53 @@ def start_clock_scheduler(data_dir: Path) -> None:
 class ArenaHandler(BaseHTTPRequestHandler):
     home_page = "index.html"
 
+    def handle_one_request(self):
+        self._response_started = False
+        self._transport_failed = False
+        self._transport_error = None
+        try:
+            super().handle_one_request()
+        except OSError as error:
+            # Covers final buffered flush. Errors before response construction
+            # retain their original category (for example archive file I/O).
+            if self._response_started:
+                self._transport_failure(error)
+            else:
+                raise
+
+    def send_response(self, code, message=None):
+        if getattr(self, "_response_started", False):
+            raise RuntimeError("response already started")
+        self._response_started = True
+        super().send_response(code, message)
+
+    def _transport_failure(self, error):
+        self._transport_error = error
+        self._transport_failed = True
+        self.close_connection = True
+        # Do not log exception text, URL queries, headers or request bodies.
+        action = urlparse(self.path).path.rsplit("/", 1)[-1]
+        print(f"response transport interrupted: {type(error).__name__}; action={action}", flush=True)
+
+    def end_headers(self):
+        try:
+            super().end_headers()
+        except OSError as error:
+            self._transport_failure(error)
+
+    def _write(self, data):
+        if getattr(self, "_transport_failed", False):
+            return False
+        try:
+            self.wfile.write(data)
+            return True
+        except OSError as error:
+            self._transport_failure(error)
+            return False
+
     def _json(self, status: int, payload: dict, *, retry_after: int | None = None) -> None:
+        if getattr(self, "_response_started", False):
+            return
         data = json.dumps(payload, ensure_ascii=False, allow_nan=False).encode("utf-8")
         self.send_response(status)
         self.send_header("Content-Type", "application/json; charset=utf-8")
@@ -644,7 +840,7 @@ class ArenaHandler(BaseHTTPRequestHandler):
             self.send_header("Retry-After", str(retry_after))
         self.send_header("Content-Length", str(len(data)))
         self.end_headers()
-        self.wfile.write(data)
+        self._write(data)
 
     def _body(self) -> dict:
         length = int(self.headers.get("Content-Length", "0"))
@@ -812,39 +1008,48 @@ class ArenaHandler(BaseHTTPRequestHandler):
                             rooms.append({"id": path.stem, "start_day": saved.get("start_day"),
                                           "rules_version": saved.get("rules", {}).get("version"),
                                           "current": path.stem == data.get("room_id")})
-                        self._json(200, {"rooms": rooms})
-                        return
-                    room_id = query.get("room_id", [data.get("room_id")])[0]
-                    if not room_id:
-                        raise ValueError("尚无比赛记录")
-                    room = self._room(["api", "rooms", room_id])
-                    if parts[-1] == "decision-archive":
-                        with TemporaryFile() as archive:
-                            write_training_archive(room_id, room, archive)
-                            size = archive.tell()
-                            archive.seek(0)
-                            self.send_response(200)
-                            self.send_header("Content-Type", "application/zip")
-                            self.send_header("Content-Disposition", f'attachment; filename="training-{room_id}.zip"')
-                            self.send_header("Cache-Control", "no-store")
-                            self.send_header("Content-Length", str(size))
-                            self.end_headers()
-                            while chunk := archive.read(1024 * 1024):
-                                self.wfile.write(chunk)
-                    elif parts[-1] == "decision-export":
-                        self._json(200, training_export(room_id, room))
                     else:
-                        store = decision_store()
+                        room_id = query.get("room_id", [data.get("room_id")])[0]
+                        if not room_id:
+                            raise ValueError("尚无比赛记录")
+                        room = self._room(["api", "rooms", room_id])
                         seat_id = query.get("seat_id", [None])[0]
                         if seat_id and seat_id not in room.seats:
                             raise ValueError("主体不存在")
-                        summary = store.summary(room_id)
-                        self._json(200, {"room_id": room_id, "summary": summary,
-                            "room": {"started": room.started, "finished": room.finished,
-                                     "trading_day": room.trading_day.isoformat(),
-                                     "rules_version": room.rules.version},
-                            "subjects": subject_analysis(room, summary["by_seat"]),
-                            "recent": store.decisions(room_id, seat_id, limit=30, newest_first=True)})
+                        snapshot = capture_training_export(room_id, room)
+                # No encoding, compression, SQLite iteration or network I/O
+                # occurs while either global business lock is retained.
+                if parts[-1] == "rooms":
+                    self._json(200, {"rooms": rooms})
+                elif parts[-1] == "decision-archive":
+                    with TemporaryFile() as archive:
+                        write_training_archive(room_id, snapshot, archive)
+                        size = archive.tell()
+                        archive.seek(0)
+                        self.send_response(200)
+                        self.send_header("Content-Type", "application/zip")
+                        self.send_header("Content-Disposition", f'attachment; filename="training-{room_id}.zip"')
+                        self.send_header("Cache-Control", "no-store")
+                        self.send_header("Content-Length", str(size))
+                        self.end_headers()
+                        while chunk := archive.read(1024 * 1024):
+                            if not self._write(chunk):
+                                break
+                elif parts[-1] == "decision-export":
+                    self._json(200, training_export(room_id, snapshot))
+                else:
+                    room = snapshot.room
+                    summary = snapshot.summary()
+                    from collections import deque
+                    recent = deque((row for row in snapshot.decisions()
+                                    if seat_id is None or row["seat_id"] == seat_id), maxlen=30)
+                    self._json(200, {"room_id": room_id, "summary": summary,
+                        "capture_boundary": snapshot.boundary,
+                        "room": {"started": room.started, "finished": room.finished,
+                                 "trading_day": room.trading_day.isoformat(),
+                                 "rules_version": room.rules.version},
+                        "subjects": subject_analysis(room, summary["by_seat"]),
+                        "recent": list(reversed(recent))})
             elif parts == ["api", "spot-rules"]:
                 requested = query.get("date", [date.today().isoformat()])[0]
                 self._json(200, load_spot_rules_for_date(date.fromisoformat(requested)))
@@ -939,162 +1144,8 @@ class ArenaHandler(BaseHTTPRequestHandler):
                 self._json(201, {"id": room_id, "host_token": host_token,
                                  "invite_code": invite_code, **room.snapshot(host_token)})
             elif len(parts) >= 3 and parts[0:2] == ["api", "rooms"]:
-                with ROOM_LOCK:
-                    room = self._room(parts, body)
-                    room_id = parts[2]
-                    if len(parts) != 4:
-                        self._json(404, {"error": "not found"})
-                        return
-                    action = parts[3]
-                    if action == "lobby":
-                        self._json(200, room.lobby(body["invite_code"]))
-                        return
-                    if action == "join":
-                        if room.managed:
-                            raise PermissionError("managed rooms require account assignment")
-                        seat_token = token_urlsafe(32)
-                        room.join(body["invite_code"], body["seat_id"], body["name"],
-                                  token_hash(seat_token), body.get("telemetry_mode", "delayed"))
-                        room.trace(body["seat_id"], "human", "seat_assignment",
-                                   {"trading_day": room.trading_day.isoformat(), "point": room.current_point,
-                                    "market_event_index": len(room.market.events)},
-                                   {"action": "join", "seat_id": body["seat_id"]},
-                                   {"accepted": True})
-                        save_room(room_id, room)
-                        self._json(201, {"seat_token": seat_token, **room.snapshot(seat_token)})
-                        return
-                    token = self._access_token()
-                    is_host, seat_id = room.authenticate(token)
-                    self._check_managed_room(room_id, token)
-                    host_actions = {"start", "advance", "tick", "ai-round", "auction-clear",
-                                    "clock-pause", "clock-resume", "clock-step", "clock-end-trading"}
-                    seat_actions = {"orders", "orders-batch", "cancel", "cancel-period", "production-plan", "generation-plan", "curtail", "auction-submit", "auction-cancel"}
-                    if action not in host_actions | seat_actions:
-                        self._json(404, {"error": "not found"})
-                        return
-                    if action in host_actions and not is_host:
-                        raise PermissionError("only the organizer controls the room clock")
-                    if action in seat_actions and seat_id is None:
-                        raise PermissionError("an assigned participant seat is required")
-                    _drain_room_clock(room_id, room)
-                    if room.clock.error and action != "clock-pause":
-                        raise ValueError("clock stopped after an error; inspect the saved room")
-                    if action in {"tick", "advance", "ai-round"} and room.clock.running:
-                        raise ValueError("pause the timed clock before manual progression")
-                    if action in seat_actions | {"auction-clear"} and not room.clock_can_trade():
-                        raise ValueError("the trading window is closed")
-                    if action == "ai-round" and not room.clock_can_trade():
-                        raise ValueError("the trading window is closed")
-                    if action == "start" and not room.started:
-                        observation = {"trading_day": room.trading_day.isoformat(),
-                                       "point": room.current_point,
-                                       "market_event_index": len(room.market.events),
-                                       "rules_version": room.rules.version}
-                        _start_room_clock(room, room_id, observation)
-                        self._json(200, room.snapshot(token))
-                        return
-                    if action == "clock-pause":
-                        _change_room_clock(room, room_id, "pause")
-                        self._json(200, room.snapshot(token))
-                        return
-                    if action == "clock-resume":
-                        _change_room_clock(room, room_id, "resume")
-                        self._json(200, room.snapshot(token))
-                        return
-                    if action == "clock-step":
-                        if room.clock.running:
-                            raise ValueError("pause the timed clock before stepping")
-                        _advance_clock_once(room, room_id)
-                        self._json(200, room.snapshot(token))
-                        return
-                    if action == "clock-end-trading":
-                        _end_clock_trading(room, room_id)
-                        self._json(200, room.snapshot(token))
-                        return
-                    target_day = None
-                    target_period = None
-                    if seat_id and action == "cancel":
-                        order = room.market.orders.get(body.get("order_id"))
-                        if order:
-                            target_day, target_period = order.delivery_day, order.period
-                    elif seat_id and isinstance(body.get("delivery_day"), str):
-                        try:
-                            parsed = date.fromisoformat(body["delivery_day"])
-                            if room.trading_day <= parsed <= room.month_end:
-                                target_day = parsed
-                            if action == "orders" and isinstance(body.get("period"), int) and 0 <= body["period"] < room.rules.periods_per_day:
-                                target_period = body["period"]
-                        except ValueError:
-                            pass
-                    observation = (room.decision_observation(seat_id, target_day, target_period)
-                                   if seat_id else {"trading_day": room.trading_day.isoformat(),
-                                       "point": room.current_point, "market_event_index": len(room.market.events),
-                                       "rules_version": room.rules.version})
-                    if seat_id:
-                        observation = room.client_observation(seat_id, body.get("observation_version"), observation)
-                    intent = {"action": action, **{key: body[key] for key in (
-                        "side", "delivery_day", "period", "price", "quantity_mwh", "order_id",
-                        "mode", "available_fraction", "duration_points", "fraction", "orders", "order_ids") if key in body}}
-                    prior_events = len(room.market.events)
-                    result_order = None
-                    def mutate(candidate):
-                        nonlocal result_order
-                        if action == "start":
-                            candidate.start()
-                        elif action == "advance":
-                            candidate.advance_day()
-                            candidate.clock.reset_interval()
-                        elif action == "tick":
-                            candidate.advance_tick()
-                            candidate.clock.reset_interval()
-                        elif action == "ai-round":
-                            candidate.ai_round()
-                        elif action == "orders":
-                            result_order = candidate.submit(seat_id, body["side"], date.fromisoformat(body["delivery_day"]),
-                                                            strict_int(body["period"]), strict_number(body["price"]),
-                                                            strict_number(body["quantity_mwh"]))
-                        elif action == "orders-batch":
-                            candidate.submit_batch(seat_id, body["orders"])
-                        elif action == "auction-submit":
-                            candidate.auction_submit(seat_id, body["orders"])
-                        elif action == "auction-cancel":
-                            candidate.auction_cancel(seat_id, body["order_ids"])
-                        elif action == "auction-clear":
-                            candidate.auction_clear(date.fromisoformat(body["delivery_day"]))
-                        elif action == "cancel-period":
-                            candidate.cancel_period(seat_id, body["order_ids"])
-                        elif action == "cancel":
-                            candidate.cancel(seat_id, strict_int(body["order_id"]))
-                        elif action == "production-plan":
-                            candidate.set_production_plan(seat_id, date.fromisoformat(body["delivery_day"]), body["mode"])
-                        elif action == "generation-plan":
-                            candidate.set_generation_plan(seat_id, date.fromisoformat(body["delivery_day"]),
-                                                          strict_number(body["available_fraction"]))
-                        else:
-                            candidate.curtail(seat_id, strict_int(body["duration_points"]), strict_number(body["fraction"]))
-                        candidate.trace(seat_id, "organizer" if is_host else "human", action,
-                                        observation, intent,
-                                        {"accepted": True, "order_id": result_order["id"] if result_order else None,
-                                         "market_event_index_after": len(candidate.market.events),
-                                         "new_market_events": len(candidate.market.events) - prior_events})
-                    try:
-                        # The original fusion terminal shares the same commit
-                        # boundary as the world workspaces. Failed persistence
-                        # must not publish an order, action charge or clock step.
-                        _clock_candidate(room, room_id, mutate, freeze_on_operation_error=False)
-                    except (ValueError, MarketError, KeyError, TypeError, OverflowError) as error:
-                        room.trace(seat_id, "organizer" if is_host else "human", action,
-                                   observation, intent, {"accepted": False, "reason_code": str(error)})
-                        save_room(room_id, room)
-                        raise
-                    if action == "start" and room.clock.running:
-                        room.clock.published()
-                    if action.startswith("auction-"):
-                        from .auction import snapshot as auction_snapshot
-                        self._json(200, {**room.snapshot(token),
-                                   "auction": auction_snapshot(room, seat_id, is_host)})
-                    else:
-                        self._json(200, room.snapshot(token))
+                status, payload = self._room_post(parts, body)
+                self._json(status, payload)
             elif parts == ["api", "matches"]:
                 start_day = date.fromisoformat(body["start_day"])
                 rules = load_rules_for_date(start_day)
@@ -1188,13 +1239,167 @@ class ArenaHandler(BaseHTTPRequestHandler):
             self._json(403, {"error": str(exc)})
         except (ValueError, MarketError, KeyError, TypeError, OverflowError) as exc:
             self._json(400, {"error": str(exc)})
-        except OSError:
+        except RoomCommitError as exc:
+            print(f"room commit failed: {type(exc.__cause__).__name__}", flush=True)
             self._json(503, {"code": "clock_commit_failed",
                             "error": "仿真推进未能保存，时钟已暂停，请检查状态后再继续。"})
+        except OSError as exc:
+            print(f"room persistence failed: {type(exc).__name__}", flush=True)
+            self._json(503, {"code": "persistence_failed",
+                            "error": "本次保存未完成，请刷新核对状态后再继续。"})
         except Exception as exc:
             print(f"room request failed: {type(exc).__name__}", flush=True)
             self._json(500, {"code": "clock_step_failed",
                             "error": "仿真推进失败，时钟已暂停，请检查状态。"})
+
+    def _room_post(self, parts, body):
+        with ROOM_LOCK:
+            room = self._room(parts, body)
+            room_id = parts[2]
+            if len(parts) != 4:
+                return 404, {"error": "not found"}
+            action = parts[3]
+            if action == "lobby":
+                return 200, deepcopy(room.lobby(body["invite_code"]))
+            if action == "join":
+                if room.managed:
+                    raise PermissionError("managed rooms require account assignment")
+                seat_token = token_urlsafe(32)
+                room.join(body["invite_code"], body["seat_id"], body["name"],
+                          token_hash(seat_token), body.get("telemetry_mode", "delayed"))
+                room.trace(body["seat_id"], "human", "seat_assignment",
+                           {"trading_day": room.trading_day.isoformat(), "point": room.current_point,
+                            "market_event_index": len(room.market.events)},
+                           {"action": "join", "seat_id": body["seat_id"]},
+                           {"accepted": True})
+                save_room(room_id, room)
+                return 201, deepcopy({"seat_token": seat_token, **room.snapshot(seat_token)})
+            token = self._access_token()
+            is_host, seat_id = room.authenticate(token)
+            self._check_managed_room(room_id, token)
+            host_actions = {"start", "advance", "tick", "ai-round", "auction-clear",
+                            "clock-pause", "clock-resume", "clock-step", "clock-end-trading"}
+            seat_actions = {"orders", "orders-batch", "cancel", "cancel-period", "production-plan", "generation-plan", "curtail", "auction-submit", "auction-cancel"}
+            if action not in host_actions | seat_actions:
+                return 404, {"error": "not found"}
+            if action in host_actions and not is_host:
+                raise PermissionError("only the organizer controls the room clock")
+            if action in seat_actions and seat_id is None:
+                raise PermissionError("an assigned participant seat is required")
+            _drain_room_clock(room_id, room)
+            if room.clock.error and action != "clock-pause":
+                raise ValueError("clock stopped after an error; inspect the saved room")
+            if action in {"tick", "advance", "ai-round"} and room.clock.running:
+                raise ValueError("pause the timed clock before manual progression")
+            if action in seat_actions | {"auction-clear"} and not room.clock_can_trade():
+                raise ValueError("the trading window is closed")
+            if action == "ai-round" and not room.clock_can_trade():
+                raise ValueError("the trading window is closed")
+            if action == "start" and not room.started:
+                observation = {"trading_day": room.trading_day.isoformat(),
+                               "point": room.current_point,
+                               "market_event_index": len(room.market.events),
+                               "rules_version": room.rules.version}
+                _start_room_clock(room, room_id, observation)
+                return 200, deepcopy(room.snapshot(token))
+            if action == "clock-pause":
+                _change_room_clock(room, room_id, "pause")
+                return 200, deepcopy(room.snapshot(token))
+            if action == "clock-resume":
+                _change_room_clock(room, room_id, "resume")
+                return 200, deepcopy(room.snapshot(token))
+            if action == "clock-step":
+                if room.clock.running:
+                    raise ValueError("pause the timed clock before stepping")
+                _advance_clock_once(room, room_id)
+                return 200, deepcopy(room.snapshot(token))
+            if action == "clock-end-trading":
+                _end_clock_trading(room, room_id)
+                return 200, deepcopy(room.snapshot(token))
+            target_day = None
+            target_period = None
+            if seat_id and action == "cancel":
+                order = room.market.orders.get(body.get("order_id"))
+                if order:
+                    target_day, target_period = order.delivery_day, order.period
+            elif seat_id and isinstance(body.get("delivery_day"), str):
+                try:
+                    parsed = date.fromisoformat(body["delivery_day"])
+                    if room.trading_day <= parsed <= room.month_end:
+                        target_day = parsed
+                    if action == "orders" and isinstance(body.get("period"), int) and 0 <= body["period"] < room.rules.periods_per_day:
+                        target_period = body["period"]
+                except ValueError:
+                    pass
+            observation = (room.decision_observation(seat_id, target_day, target_period)
+                           if seat_id else {"trading_day": room.trading_day.isoformat(),
+                               "point": room.current_point, "market_event_index": len(room.market.events),
+                               "rules_version": room.rules.version})
+            if seat_id:
+                observation = room.client_observation(seat_id, body.get("observation_version"), observation)
+            intent = {"action": action, **{key: body[key] for key in (
+                "side", "delivery_day", "period", "price", "quantity_mwh", "order_id",
+                "mode", "available_fraction", "duration_points", "fraction", "orders", "order_ids") if key in body}}
+            prior_events = len(room.market.events)
+            result_order = None
+            def mutate(candidate):
+                nonlocal result_order
+                if action == "start":
+                    candidate.start()
+                elif action == "advance":
+                    candidate.advance_day()
+                    candidate.clock.reset_interval()
+                elif action == "tick":
+                    candidate.advance_tick()
+                    candidate.clock.reset_interval()
+                elif action == "ai-round":
+                    candidate.ai_round()
+                elif action == "orders":
+                    result_order = candidate.submit(seat_id, body["side"], date.fromisoformat(body["delivery_day"]),
+                                                    strict_int(body["period"]), strict_number(body["price"]),
+                                                    strict_number(body["quantity_mwh"]))
+                elif action == "orders-batch":
+                    candidate.submit_batch(seat_id, body["orders"])
+                elif action == "auction-submit":
+                    candidate.auction_submit(seat_id, body["orders"])
+                elif action == "auction-cancel":
+                    candidate.auction_cancel(seat_id, body["order_ids"])
+                elif action == "auction-clear":
+                    candidate.auction_clear(date.fromisoformat(body["delivery_day"]))
+                elif action == "cancel-period":
+                    candidate.cancel_period(seat_id, body["order_ids"])
+                elif action == "cancel":
+                    candidate.cancel(seat_id, strict_int(body["order_id"]))
+                elif action == "production-plan":
+                    candidate.set_production_plan(seat_id, date.fromisoformat(body["delivery_day"]), body["mode"])
+                elif action == "generation-plan":
+                    candidate.set_generation_plan(seat_id, date.fromisoformat(body["delivery_day"]),
+                                                  strict_number(body["available_fraction"]))
+                else:
+                    candidate.curtail(seat_id, strict_int(body["duration_points"]), strict_number(body["fraction"]))
+                candidate.trace(seat_id, "organizer" if is_host else "human", action,
+                                observation, intent,
+                                {"accepted": True, "order_id": result_order["id"] if result_order else None,
+                                 "market_event_index_after": len(candidate.market.events),
+                                 "new_market_events": len(candidate.market.events) - prior_events})
+            try:
+                # The original fusion terminal shares the same commit
+                # boundary as the world workspaces. Failed persistence
+                # must not publish an order, action charge or clock step.
+                _clock_candidate(room, room_id, mutate, freeze_on_operation_error=False)
+            except (ValueError, MarketError, KeyError, TypeError, OverflowError) as error:
+                room.trace(seat_id, "organizer" if is_host else "human", action,
+                           observation, intent, {"accepted": False, "reason_code": str(error)})
+                save_room(room_id, room)
+                raise
+            if action == "start" and room.clock.running:
+                room.clock.published()
+            if action.startswith("auction-"):
+                from .auction import snapshot as auction_snapshot
+                return 200, deepcopy({**room.snapshot(token),
+                       "auction": auction_snapshot(room, seat_id, is_host)})
+            else:
+                return 200, deepcopy(room.snapshot(token))
 
     def _manage_post(self, action: str, body: dict) -> None:
         # Account entry must stay available while a room computes its next day.
@@ -1503,7 +1708,7 @@ class ArenaHandler(BaseHTTPRequestHandler):
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(data)))
         self.end_headers()
-        self.wfile.write(data)
+        self._write(data)
 
 
 def main() -> None:

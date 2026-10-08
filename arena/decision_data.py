@@ -124,7 +124,31 @@ class DecisionStore:
         return list(self.iter_decisions(room_id, seat_id, limit, newest_first))
 
     def iter_decisions(self, room_id: str, seat_id: str | None = None,
-                       limit: int | None = None, newest_first: bool = False):
+                       limit: int | None = None, newest_first: bool = False,
+                       *, rowid_cutoff: int | None = None, page_size: int = 256):
+        # Fixed prefixes use keyset pages. Each connection is closed before
+        # yielding, so a slow ZIP consumer never retains a SQLite transaction.
+        if rowid_cutoff is not None:
+            cursor = rowid_cutoff + 1 if newest_first else 0
+            remaining = limit
+            while remaining is None or remaining > 0:
+                query = "SELECT rowid AS export_rowid,* FROM decisions WHERE room_id=? AND rowid<=?"
+                params = [room_id, rowid_cutoff]
+                if seat_id:
+                    query += " AND seat_id=?"
+                    params.append(seat_id)
+                query += " AND rowid<? ORDER BY rowid DESC" if newest_first else " AND rowid>? ORDER BY rowid"
+                params.extend([cursor, min(page_size, remaining) if remaining is not None else page_size])
+                with self._connect() as connection:
+                    rows = connection.execute(query + " LIMIT ?", params).fetchall()
+                if not rows:
+                    break
+                for row in rows:
+                    yield self._decision(row)
+                cursor = rows[-1]["export_rowid"]
+                if remaining is not None:
+                    remaining -= len(rows)
+            return
         query = "SELECT * FROM decisions WHERE room_id=?"
         params: list = [room_id]
         if seat_id:
@@ -136,7 +160,11 @@ class DecisionStore:
             params.append(limit)
         with self._connect() as connection:
             for row in connection.execute(query, params):
-                yield {"id": row["id"], "schema_version": row["schema_version"],
+                yield self._decision(row)
+
+    @staticmethod
+    def _decision(row):
+        return {"id": row["id"], "schema_version": row["schema_version"],
                        "room_id": row["room_id"], "seat_id": row["seat_id"],
                        "controller": row["controller"], "kind": row["kind"],
                        "recorded_at": row["recorded_at"], "trading_day": row["trading_day"],
@@ -146,9 +174,26 @@ class DecisionStore:
                        "outcome": safe_evidence(json.loads(row["outcome_json"])),
                        "policy": safe_evidence(json.loads(row["policy_json"]))}
 
-    def annotations(self, room_id: str) -> list[dict]:
+    def capture_prefix(self, room_id: str) -> dict:
         with self._connect() as connection:
-            rows = connection.execute("SELECT * FROM annotations WHERE room_id=? ORDER BY id", (room_id,)).fetchall()
+            # Both high watermarks come from one read transaction.
+            connection.execute("BEGIN")
+            rowid = connection.execute("SELECT COALESCE(MAX(rowid),0) FROM decisions WHERE room_id=?", (room_id,)).fetchone()[0]
+            annotation_id = connection.execute("SELECT COALESCE(MAX(id),0) FROM annotations WHERE room_id=?", (room_id,)).fetchone()[0]
+        return {"decision_rowid": rowid, "annotation_id": annotation_id}
+
+    def annotations(self, room_id: str, *, rowid_cutoff: int | None = None,
+                    id_cutoff: int | None = None) -> list[dict]:
+        query = "SELECT a.* FROM annotations a JOIN decisions d ON a.decision_id=d.id WHERE a.room_id=?"
+        params = [room_id]
+        if rowid_cutoff is not None:
+            query += " AND d.rowid<=?"
+            params.append(rowid_cutoff)
+        if id_cutoff is not None:
+            query += " AND a.id<=?"
+            params.append(id_cutoff)
+        with self._connect() as connection:
+            rows = connection.execute(query + " ORDER BY a.id", params).fetchall()
         return [dict(row) for row in rows]
 
     def summary(self, room_id: str) -> dict:
