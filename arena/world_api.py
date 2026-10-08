@@ -72,7 +72,7 @@ def snapshot(server, rid, room, account, data, view, query):
     token, seat = identity(room, rid, account, data)
     value = query.get("delivery_day", [None]); value = value[0] if isinstance(value, list) else value
     target = date.fromisoformat(value) if value else room.earliest_delivery or room.month_end
-    if not room.start_day <= target <= room.month_end: raise ValueError("交割日超出本场范围")
+    if not room.start_day <= target <= room.training_end_day: raise ValueError("交割日超出本场范围")
     # The organizer view needs only the teacher-safe book manifest and adjustment
     # counts. Member and public views must never receive those room-wide fields.
     world = room.world_snapshot(seat, organizer=(view == "organizer"))
@@ -89,10 +89,12 @@ def snapshot(server, rid, room, account, data, view, query):
         world["forecast"] = {"issued_step": room.physical.step, "kind": "past_day_no_new_forecast", "delivery_day": target.isoformat(), "points": []}
     out = {"account": Management.public_account(account), "viewer": {"actor": seat, "name": room.seats[seat].name if seat else None},
            "room": {"id": rid, "delivery_day": target.isoformat(), "start_day": room.start_day.isoformat(),
-                    "trading_day": room.trading_day.isoformat(), "training_end_day": room.month_end.isoformat(),
+                    "trading_day": room.trading_day.isoformat(), "training_end_day": room.training_end_day.isoformat(),
+                    "month_end": room.month_end.isoformat(), "current_month_end": room.month_end.isoformat(),
+                    "earliest_delivery": room.earliest_delivery.isoformat() if room.earliest_delivery else None,
                     "revision": revision(room), "started": room.started, "completed": room.finished,
                     "closed": room.clock.phase != "trading", "steps": room.current_point,
-                    "total_physical_steps": ((room.month_end - room.start_day).days + 1) * 96,
+                    "total_physical_steps": ((room.training_end_day - room.start_day).days + 1) * 96,
                     "committed_physical_steps": len(room.physical.rows), "clock": room.clock.snapshot(),
                     "rules_version": room.rules.version, "scripted_opponent": room.npc_enabled,
                     "practice": getattr(room, "practice", False), "parent_room_id": getattr(room, "parent_room_id", None)},
@@ -104,7 +106,7 @@ def snapshot(server, rid, room, account, data, view, query):
                           "claimable": s.claimable and not s.is_human and not room.started and account.get("mode") == "self"}
                          for s in room.seats.values() if s.claimable]
     if view in {"trade", "enterprise"} and seat:
-        terminal = room.snapshot(token, target if room.earliest_delivery and target >= room.earliest_delivery else None,
+        terminal = room.snapshot(token, target,
                                  issue_observation=False)
         own = terminal["own"]
         out["own"] = {"actor": seat, "name": room.seats[seat].name, "side": room.seats[seat].side,
@@ -146,7 +148,7 @@ def snapshot(server, rid, room, account, data, view, query):
             except PermissionError: continue
             if s: claims[a["username"]] = s
         out["organizer"] = {"config": {"seed": room.seed, "scenario": room.physical_options,
-                                       "start_day": room.start_day.isoformat(), "end_day": room.month_end.isoformat()},
+                                       "start_day": room.start_day.isoformat(), "end_day": room.training_end_day.isoformat()},
                             "state": {"step": room.physical.step, "generation": deepcopy(room.physical.generator_state),
                                       "production": deepcopy(room.physical.production_state), "batteries": deepcopy(room.physical.batteries)},
                             "assets": world.get("assets"), "claims": claims,
@@ -155,6 +157,8 @@ def snapshot(server, rid, room, account, data, view, query):
                             "opening_contract_counterparty": room.opening_contract_counterparty,
                             "initial_contracts": deepcopy(world.get("initial_contracts", [])),
                             "settlement_adjustments": deepcopy(world.get("settlement_adjustments", [])),
+                            "financial_status": deepcopy(world.get("financial_status", {})),
+                            "finalized_months": deepcopy(room.finalized_months),
                             "audit": server.decision_store().decisions(rid),
                             "retry": {"state": "created" if getattr(room, "practice_room_id", None) else "available" if room.finished else "unavailable",
                                       "room_id": getattr(room, "practice_room_id", None)}}
@@ -172,19 +176,22 @@ def snapshot(server, rid, room, account, data, view, query):
 
 def create(server, data, account, body):
     admin(account)
-    allowed = {"delivery_day", "seed", "scenario", "scripted_opponent", "horizon_days", "clock"}
+    allowed = {"delivery_day", "seed", "scenario", "scripted_opponent", "horizon_days", "training_end_day", "clock"}
     if not isinstance(body, dict) or set(body) - allowed: raise ValueError("invalid or unknown fields")
     if data.get("room_id") and not resolve(server, data["room_id"], account, data).finished: raise ValueError("当前房间尚未完成")
     delivery = date.fromisoformat(body["delivery_day"]); rules = load_rules_for_date(delivery)
     start = delivery - timedelta(days=rules.earliest_delivery_offset_days); scenario = body.get("scenario", "normal")
     if scenario not in SCENARIOS: raise ValueError("invalid scenario")
-    rid = uuid4().hex[:12]; horizon = body.get("horizon_days", 1)
+    rid = uuid4().hex[:12]; horizon = body.get("horizon_days", None if body.get("training_end_day") else 1)
+    end = date.fromisoformat(body["training_end_day"]) if body.get("training_end_day") else None
+    if end is not None and end < delivery: raise ValueError("训练结束日期不得早于首个交割日")
     if type(body.get("scripted_opponent", True)) is not bool: raise ValueError("NPC开关须为布尔值")
-    if horizon == 1 and rules.trading_weekdays_only and start.weekday() >= 5:
+    if end is None and horizon == 1 and rules.trading_weekdays_only and start.weekday() >= 5:
         raise ValueError("单交割日训练的起始交易日不能是休市日，请选择工作日交易日的D+2交割日期")
     room = TrainingRoom(rules, start, server.strict_int(body.get("seed", 42)),
                         token_hash(Management.room_token(data, rid, account["username"])), token_hash(token_urlsafe(24)),
                         clock_options=body.get("clock"), horizon_days=server.strict_int(horizon) if horizon is not None else None,
+                        training_end_day=end,
                         physical_options={"scenario": scenario, "npc_enabled": bool(body.get("scripted_opponent", True))})
     room.managed, room.room_id, room.record_decisions = True, rid, True
     server.save_room(rid, room); server.ROOMS[rid] = room; data["room_id"] = rid
@@ -204,7 +211,7 @@ def practice(server, rid, room, data, account):
                          room.scenario_controls, {s: m.profile for s, m in room.production.items()}, room.generation_snapshot,
                          [asdict(r) for r in room.roster], room.roster_settings, room.month_preset, room.spot_rules,
                          {k: room.clock.export()[k] for k in ("mode", "trading_seconds", "delivery_seconds_per_step")},
-                         training_end_day=room.month_end, physical_options=room.physical_options)
+                         training_end_day=room.training_end_day, physical_options=room.physical_options)
     clone.practice, clone.parent_room_id = True, rid; clone.managed, clone.room_id, clone.record_decisions = True, new_id, True
     for a in data["accounts"].values():
         if a["role"] != "member": continue

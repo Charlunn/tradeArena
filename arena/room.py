@@ -143,17 +143,16 @@ class TrainingRoom:
             if type(value) not in (int,float) or not isfinite(value) or not 0 <= value <= 1000:
                 raise ValueError("line capacities must be between 0 and 1000 MW")
         self.month_preset = month_preset_snapshot or month_preset(start_day)
-        self.month_end = date(start_day.year + (start_day.month == 12),
+        initial_month_end = date(start_day.year + (start_day.month == 12),
                               start_day.month % 12 + 1, 1) - timedelta(days=1)
         if horizon_days is not None and (type(horizon_days) is not int or not 1 <= horizon_days <= 31):
             raise ValueError("horizon_days must be 1 through 31 delivery days")
         if training_end_day is not None and not isinstance(training_end_day, date):
             raise ValueError("invalid training end day")
         self.horizon_days = horizon_days
-        self.training_end_day = training_end_day or (start_day + timedelta(days=rules.earliest_delivery_offset_days + horizon_days - 1) if horizon_days else self.month_end)
-        if not start_day <= self.training_end_day <= self.month_end:
-            raise ValueError("training end must be in the starting month")
-        self.month_end = self.training_end_day
+        self.training_end_day = training_end_day or (start_day + timedelta(days=rules.earliest_delivery_offset_days + horizon_days - 1) if horizon_days else initial_month_end)
+        if not start_day <= self.training_end_day <= start_day + timedelta(days=366):
+            raise ValueError("training end must be within 366 days of the start")
         self.physical_options = dict(physical_options or {})
         self.npc_enabled = self.physical_options.get("npc_enabled", True)
         if type(self.npc_enabled) is not bool:
@@ -201,7 +200,7 @@ class TrainingRoom:
         self.opening_contract_counterparty = "opening_contract_external"
         self._opening_contract_cache = {}
         self._contract_book = None
-        self.financial_finalized = False
+        self.finalized_months = {}
         self.settlement_adjustments = {}
         self.monthly_adjustment_ledger = []
         self.settlement_policy = IllustrativeTwoSettlement()
@@ -278,6 +277,20 @@ class TrainingRoom:
     @property
     def trading_day(self) -> date:
         return self.market.trading_day
+
+    @property
+    def month_end(self) -> date:
+        """Current trading-month delivery ceiling, capped by the training end."""
+        day = self.trading_day
+        last = date(day.year + (day.month == 12), day.month % 12 + 1, 1) - timedelta(days=1)
+        return min(last, self.training_end_day)
+
+    @property
+    def financial_finalized(self) -> bool:
+        return self.finished and self.training_end_day.strftime("%Y-%m") in self.finalized_months
+
+    def _month_finalized(self, day) -> bool:
+        return day.strftime("%Y-%m") in self.finalized_months
 
     @property
     def earliest_delivery(self) -> date | None:
@@ -406,7 +419,8 @@ class TrainingRoom:
     def contract_book(self):
         if self._contract_book is None:
             first = self.start_day.replace(day=1)
-            last = date(first.year + (first.month == 12), first.month % 12 + 1, 1) - timedelta(days=1)
+            end = self.training_end_day
+            last = date(end.year + (end.month == 12), end.month % 12 + 1, 1) - timedelta(days=1)
             self._contract_book = SyntheticContractBook(
                 self.roster, self.seed, first, last, self._initial_contract_forecast,
                 self.rules.initial_user_contract_ratio, self.rules.initial_user_contract_price,
@@ -419,6 +433,8 @@ class TrainingRoom:
 
     def _validate_position(self, seat_id: str, side: str, day: date,
                            period: int, quantity_mwh: float) -> None:
+        if not self.earliest_delivery or not self.earliest_delivery <= day <= self.month_end:
+            raise MarketError("delivery day must be D+2 through the current trading month and training end")
         seat = self.seats[seat_id]
         if type(period) is not int or not 0 <= period < self.rules.periods_per_day:
             raise MarketError("invalid delivery period")
@@ -814,11 +830,11 @@ class TrainingRoom:
                 self._ai_orders(self.ai_rounds_today)
             return
         self._settle(day, prices)
-        if day >= self.month_end:
+        calendar_last = date(day.year + (day.month == 12), day.month % 12 + 1, 1) - timedelta(days=1)
+        if day == calendar_last:
+            self._finalize_month(day)
+        if day >= self.training_end_day:
             self.market.expire_open_orders()
-            calendar_last = date(day.year + (day.month == 12), day.month % 12 + 1, 1) - timedelta(days=1)
-            if day == calendar_last:
-                self._finalize_month()
             self.finished = True
             return
         self.market.advance_to(day + timedelta(days=1))
@@ -892,9 +908,8 @@ class TrainingRoom:
 
     def snapshot(self, token: str, target_day: date | None = None, *, issue_observation: bool = True) -> dict:
         is_host, seat_id = self.authenticate(token)
-        if target_day and (not self.earliest_delivery or
-                           not self.earliest_delivery <= target_day <= self.month_end):
-            raise ValueError("delivery day is outside the open trading window")
+        if target_day and not self.start_day <= target_day <= self.training_end_day:
+            raise ValueError("delivery day is outside the configured room range")
         payload = self._public()
         payload["viewer"] = {"host": is_host, "seat_id": seat_id}
         payload["query_data"] = self._query_data(None if is_host else seat_id)
@@ -915,7 +930,10 @@ class TrainingRoom:
         else:
             seat = self.seats[seat_id]
             model = self.production.get(seat_id)
-            target = target_day or self.earliest_delivery
+            target = target_day or self.earliest_delivery or self.month_end
+            trading_target = bool(self.earliest_delivery and self.earliest_delivery <= target <= self.month_end)
+            payload["selected_delivery_day"] = target.isoformat()
+            payload["selected_day_tradable"] = trading_target
             telemetry = self._telemetry(seat_id) if model and self.started else None
             daily_display = payload["query_data"]["settlements"]
             payload["own"] = {
@@ -951,7 +969,7 @@ class TrainingRoom:
                         and order.delivery_day == target and order.period == period
                         and order.side == "buy")) * 1000 + 1e-9) / 1000
                     if seat.side in {"buy", "both"} else 0.0
-                    for period in range(self.rules.periods_per_day)] if target else []),
+                    for period in range(self.rules.periods_per_day)] if trading_target else [0.0] * self.rules.periods_per_day),
                 "available_sell_mwh": ([floor(max(0.0,
                     self._position(seat_id, target, period) -
                     (-self._forecast(seat_id, target, period) *
@@ -964,7 +982,7 @@ class TrainingRoom:
                         and order.delivery_day == target and order.period == period
                         and order.side == "sell")) * 1000 + 1e-9) / 1000
                     if seat.side in {"sell", "both"} else 0.0
-                    for period in range(self.rules.periods_per_day)] if target else []),
+                    for period in range(self.rules.periods_per_day)] if trading_target else [0.0] * self.rules.periods_per_day),
                 "production": model.summary(target) if model and target else None,
                 "resources": self.physical.resources(seat_id),
                 "telemetry": telemetry,
@@ -1018,7 +1036,7 @@ class TrainingRoom:
         contracts = []
         if seat_id:
             day = self.start_day
-            while day <= self.month_end:
+            while day <= self.training_end_day:
                 for period in range(self.rules.periods_per_day):
                     key = (day, period)
                     base = self._baseline(seat_id, day, period)
@@ -1033,7 +1051,7 @@ class TrainingRoom:
         day_ahead = []
         if self.started:
             day = self.start_day + timedelta(days=1)
-            last_published = min(self.trading_day + timedelta(days=1), self.month_end)
+            last_published = min(self.trading_day + timedelta(days=1), self.training_end_day)
             points = self.rules.periods_per_day * self.rules.points_per_period
             while day <= last_published:
                 rng = _rng(self.seed, day.isoformat(), "day-ahead-forecast-v1")
@@ -1106,11 +1124,12 @@ class TrainingRoom:
             meter=self.physical.account_meter(row,subject)
             price=row["prices_yuan_per_mwh"][subject.zone] if subject.kind=="generator" else row["user_price_yuan_per_mwh"]
             kind="exempt_generator" if subject.archetype=="hydro" else "generator" if subject.kind=="generator" else "user"
-        use_final = self.financial_finalized if final is None else final
+        use_final = self._month_finalized(day) if final is None else final
         group = subject.archetype if subject and subject.kind == "generator" else "user"
         reference = row.get("settlement_references", {}).get(group)
         if subject and (use_final or omit_trade):
-            known = self.market.trades if use_final else self.market.trades[:reference["as_of_trade_count"]]
+            cutoff = self.finalized_months.get(day.strftime("%Y-%m"), {}).get("as_of_trade_count", len(self.market.trades))
+            known = self.market.trades[:cutoff] if use_final else self.market.trades[:reference["as_of_trade_count"]]
             reference = self.contract_book.reference(subject,day,hour,known,final=use_final,omit_trade=omit_trade)
         calc=volume_difference_point(meter,contract,contract_cash,price/1000,self.spot_rules,kind,
              fallback_reference=reference,min_contract_price=0.,
@@ -1194,7 +1213,7 @@ class TrainingRoom:
                     for r in self.physical.day_rows(day)]
         def total(key): return fsum(a[key] for a in accounts)
         pending = sum(a["recovery_pending"] for a in accounts)
-        phase = self.financial_finalized if final is None else final
+        phase = self._month_finalized(day) if final is None else final
         point_rows = tuple({**a,"period":a["point"]//4,
             "net_contract_mwh":a["contract_mwh"],"contract_value_yuan":a["contract_cash_yuan"],
             "spot_price_yuan_per_kwh":a["price_yuan_per_mwh"]/1000,
@@ -1208,13 +1227,16 @@ class TrainingRoom:
             settlement_status="pending_reference" if pending else "final" if phase else "provisional",
             pending_reference_points=pending)
 
-    def _finalize_month(self):
-        if self.financial_finalized: return
+    def _finalize_month(self, day=None):
+        day = day or self.trading_day
+        month = day.strftime("%Y-%m")
+        if month in self.finalized_months: return
         per_point = defaultdict(lambda: [0.,0])
         for actor, bills in self.settlements.items():
             if not bills: continue
             adjustments = []
             for bill in bills:
+                if bill.delivery_day.strftime("%Y-%m") != month: continue
                 final = self._settlement_for(actor,bill.delivery_day,final=True)
                 points = []
                 for a in final.point_rows:
@@ -1231,28 +1253,30 @@ class TrainingRoom:
                 if points:
                     raw = fsum(p["adjustment_yuan"] for p in points)
                     display_delta = _money(final.total_yuan-bill.total_yuan)
-                    adjustments.append({"id":f'month-adjust:{actor}:{bill.delivery_day}',"actor":actor,
+                    adjustments.append({"id":f'month-adjust:{actor}:{bill.delivery_day}',"actor":actor,"calendar_month":month,
                         "delivery_day":bill.delivery_day.isoformat(),"original_total_yuan":bill.total_yuan,
                         "adjustment_yuan":display_delta,"raw_adjustment_yuan":raw,
                         "rounding_adjustment_yuan":_money(display_delta-_money(raw)),
                         "final_total_yuan":final.total_yuan,"point_rows":points,
                         "reason":"final_calendar_month_contract_reference","as_of_trade_count":len(self.market.trades)})
-            if adjustments: self.settlement_adjustments[actor] = adjustments
-        self.monthly_adjustment_ledger = [{"step":r["step"],"day":r["day"],"point":r["point"],
+            if adjustments: self.settlement_adjustments.setdefault(actor, []).extend(adjustments)
+        self.monthly_adjustment_ledger.extend([{"step":r["step"],"day":r["day"],"point":r["point"],"calendar_month":month,
             "account_adjustment_yuan":per_point[r["step"]][0],
             "clearing_pool_adjustment_yuan":-per_point[r["step"]][0],
             "pending_reference_accounts":per_point[r["step"]][1],"cash_balance_yuan":0.,
             "sum_meter_mwh":0.,"sum_contract_mwh":0.,"sum_contract_cash_yuan":0.,
             "clearing_pool_components":{"recovery_reference_adjustment_yuan":-per_point[r["step"]][0]},
             "as_of_trade_count":len(self.market.trades),"id":f'month-adjust-pool:{r["step"]}'}
-            for r in self.physical.rows]
-        self.financial_finalized = True
+            for r in self.physical.rows if r["day"][:7] == month])
+        self.finalized_months[month] = {"as_of_trade_count":len(self.market.trades),"finalized_on":day.isoformat()}
 
     def display_settlements(self, seat_id):
         output = []
         for original in self.settlements.get(seat_id,[]):
-            value = self._settlement_for(seat_id,original.delivery_day) if self.financial_finalized else original
+            value = self._settlement_for(seat_id,original.delivery_day) if self._month_finalized(original.delivery_day) else original
             output.append({**asdict(value),"delivery_day":original.delivery_day.isoformat(),
+                "calendar_month":original.delivery_day.strftime("%Y-%m"),
+                "calendar_month_finalized":self._month_finalized(original.delivery_day),
                 "original_total_yuan":original.total_yuan,
                 "monthly_adjustment_yuan":_money(value.total_yuan-original.total_yuan)})
         return output
@@ -1268,6 +1292,35 @@ class TrainingRoom:
                 "observed_unserved_grid_mwh":round(sum(r["lost_output_mwh"][seat_id] for r in visible_rows),3),
                 "as_of_point":visible-1 if visible else None}
 
+    def financial_months(self, seat_id=None, accounts=None):
+        """Month-scoped status; finalized months retain their reference cutoff."""
+        pending_by_month = defaultdict(int)
+        if seat_id:
+            if accounts is None:
+                accounts = [self._interval_account(seat_id, r) for r in self.physical.rows]
+            for row in accounts:
+                pending_by_month[row["day"][:7]] += int(row["recovery_pending"])
+        else:
+            for rows in self.settlements.values():
+                for bill in rows:
+                    month = bill.delivery_day.strftime("%Y-%m")
+                    if month not in self.finalized_months:
+                        pending_by_month[month] += bill.pending_reference_points
+            for row in self.monthly_adjustment_ledger:
+                pending_by_month[row["calendar_month"]] += row["pending_reference_accounts"]
+        result = []
+        day = self.start_day.replace(day=1)
+        while day <= self.training_end_day:
+            month = day.strftime("%Y-%m")
+            finalized = month in self.finalized_months
+            pending = pending_by_month[month]
+            result.append({"month":month,"calendar_month_finalized":finalized,
+                "phase":"pending_reference" if pending else "final" if finalized else "provisional" if day <= self.trading_day else "not_started",
+                "pending_reference_points":pending,"known_amount_only":bool(pending),
+                "as_of_trade_count":self.finalized_months[month]["as_of_trade_count"] if finalized else len(self.market.trades)})
+            day = date(day.year + (day.month == 12), day.month % 12 + 1, 1)
+        return result
+
     def world_snapshot(self, seat_id=None, organizer=False, *, include_records=False):
         if seat_id is not None and seat_id not in self.participants: raise ValueError("unknown subject")
         own=[self._interval_account(seat_id,r) for r in self.physical.rows] if seat_id else []
@@ -1277,6 +1330,8 @@ class TrainingRoom:
         pending = sum(row["recovery_pending"] for row in own)
         totals.update(pending_reference_points=pending,
             settlement_status="pending_reference" if pending else "final" if self.financial_finalized else "provisional")
+        months = self.financial_months(seat_id, own)
+        financial_pending = pending if seat_id else sum(m["pending_reference_points"] for m in months)
         resources=self.physical.resources(seat_id) if seat_id else {}
         output={"step":self.physical.step,
                 "time":f"{self.start_day+timedelta(days=self.physical.step//96)}T{(self.physical.step%96)//4:02d}:{(self.physical.step%4)*15:02d}:00+08:00",
@@ -1299,8 +1354,10 @@ class TrainingRoom:
                 "training_end_day":self.training_end_day.isoformat(),
                 "own_settlement_adjustments":deepcopy(self.settlement_adjustments.get(seat_id,[])),
                 "own_initial_contracts":[deepcopy(r) for r in self.contract_book.records if r["actor_id"]==seat_id],
-                "financial_status":{"phase":totals["settlement_status"],"pending_reference_points":pending,
-                    "known_amount_only":bool(pending),"calendar_month_finalized":self.financial_finalized,
+                "financial_status":{"phase":"pending_reference" if financial_pending else "final" if self.financial_finalized else "provisional",
+                    "pending_reference_points":financial_pending,
+                    "known_amount_only":bool(financial_pending),"calendar_month_finalized":self.financial_finalized,
+                    "months":months,
                     "reference_policy":"confirmed_gross_directional_quantity_weighted_v1",
                     "rounding_policy":"fsum_binary_components_then_decimal_half_up_cents",
                     "initial_contracts":"confirmed_synthetic_initial_portfolio_not_observed_distribution"}}
@@ -1359,6 +1416,7 @@ class TrainingRoom:
                 "settlement_adjustments": deepcopy(self.settlement_adjustments),
                 "monthly_adjustment_ledger": deepcopy(self.monthly_adjustment_ledger),
                 "financial_finalized": self.financial_finalized,
+                "finalized_months": deepcopy(self.finalized_months),
                 "public_spot": self.public_spot,
                 "settlements": {seat_id: [{**asdict(row), "delivery_day": row.delivery_day.isoformat()}
                                          for row in rows]

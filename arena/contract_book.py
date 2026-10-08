@@ -107,7 +107,7 @@ class SyntheticContractBook:
         self._cash = FrozenDict({k: tuple(v) for k, v in self._cash.items()})
         self._opening_aggregate = FrozenDict({k: tuple(v) for k, v in self._aggregate.items()})
         self._opening_invalid_samples = FrozenDict(dict(self._invalid_samples))
-        self._manifest = FrozenDict(self._opening_manifest())
+        self._manifest = _freeze(self._opening_manifest())
         self._aggregate = defaultdict(lambda: [0.0, 0.0, 0],
                                        {k: list(v) for k, v in self._opening_aggregate.items()})
         self._invalid_samples = defaultdict(int, self._opening_invalid_samples)
@@ -168,6 +168,7 @@ class SyntheticContractBook:
                 rec_id = f"opening:{actor_id}:{day.isoformat()}"
                 self._records.append({
                     "id": rec_id, "actor_id": actor_id,
+                    "calendar_month": day.strftime("%Y-%m"),
                     "buyer_id": actor_id if role == "buyer" else self.counterparty,
                     "seller_id": self.counterparty if role == "buyer" else actor_id,
                     "delivery_day": day.isoformat(), "quantity_mwh": quantities,
@@ -343,6 +344,20 @@ class SyntheticContractBook:
         seller_receipt_bound = sum(sum(q * p * 1000.0 for q, p in
                                        zip(row["quantity_mwh"], row["price_yuan_per_kwh"]))
                                    for row in self._records if row["seller_id"] != self.counterparty)
+        monthly = {}
+        for record in self._records:
+            month = record["calendar_month"]
+            item = monthly.setdefault(month, {"calendar_month": month, "opening_record_count": 0,
+                "fixed_gross_mwh_bound": 0., "fixed_notional_yuan_bound": 0.,
+                "fixed_payment_yuan_bound": 0., "fixed_receipt_yuan_bound": 0.,
+                "counterparty": self.counterparty, "finite_opening_portfolio": True})
+            quantity = math.fsum(record["quantity_mwh"])
+            notional = math.fsum(q * p * 1000 for q, p in zip(record["quantity_mwh"], record["price_yuan_per_kwh"]))
+            item["opening_record_count"] += 1
+            item["fixed_gross_mwh_bound"] += quantity
+            item["fixed_notional_yuan_bound"] += notional
+            item["fixed_payment_yuan_bound"] += notional if record["buyer_id"] != self.counterparty else 0.
+            item["fixed_receipt_yuan_bound"] += notional if record["seller_id"] != self.counterparty else 0.
         return {
             "counterparty": self.counterparty,
             "origin": "historical_synthetic_registered_portfolio",
@@ -353,4 +368,6 @@ class SyntheticContractBook:
             "fixed_notional_yuan_bound": gross_notional_yuan,
             "opening_record_count": len(self._records),
             "finite_opening_portfolio": True,
+            "months": tuple(monthly.values()),
+            "registration_policy": "fixed_at_room_opening_for_each_configured_calendar_month",
         }

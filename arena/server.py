@@ -153,9 +153,8 @@ def decision_store() -> DecisionStore:
 
 def training_export(room_id: str, room: TrainingRoom) -> dict:
     store = decision_store()
-    pending = (sum(row["pending_reference_accounts"] for row in room.monthly_adjustment_ledger)
-               if room.financial_finalized else
-               sum(row.pending_reference_points for rows in room.settlements.values() for row in rows))
+    months = room.financial_months()
+    pending = sum(row["pending_reference_points"] for row in months)
     trade_ids_by_order: dict[int, list[int]] = {}
     for trade in room.market.trades:
         trade_ids_by_order.setdefault(trade.buy_order_id, []).append(trade.id)
@@ -176,11 +175,12 @@ def training_export(room_id: str, room: TrainingRoom) -> dict:
             "financial_schema_version": 1,
             "financial_versions": "immutable_provisional_plus_monthly_adjustment",
             "financial_finalized": room.financial_finalized,
+            "finalized_months": deepcopy(room.finalized_months),
             "financial_status": {
                 "phase": "pending_reference" if pending else "final" if room.financial_finalized else "provisional",
                 "pending_reference_account_points": pending,
                 "known_amount_only": bool(pending),
-                "scope": "completed_daily_statements"},
+                "scope": "completed_daily_statements", "months": months},
             "posthoc_settlements_note": "Immutable original daily statements; add settlement_adjustments.adjustment_yuan to reconstruct subject_analysis.simulated_settlement_yuan. Calendar-month finalization does not manufacture missing reference samples.",
             "reference_policy": "confirmed_gross_directional_quantity_weighted_v1",
             "rounding_policy": "fsum_binary_components_then_decimal_half_up_cents",
@@ -198,7 +198,7 @@ def training_export(room_id: str, room: TrainingRoom) -> dict:
                           if key not in {"token_digest", "name"}} for command in room.commands],
             "market_events": room.market.events, "public_spot": room.public_spot,
             "physical_rows": room.physical.rows, "interval_ledger": room.interval_ledger,
-            "opening_contracts": room.opening_contracts, "training_end_day": room.month_end.isoformat(),
+            "opening_contracts": room.opening_contracts, "training_end_day": room.training_end_day.isoformat(),
             "decisions": store.decisions(room_id), "expert_annotations": store.annotations(room_id),
             "subject_analysis": subject_analysis(room, store.summary(room_id)["by_seat"]),
             "posthoc_order_outcomes": order_outcomes,
@@ -260,10 +260,11 @@ def write_training_archive(room_id: str, room: TrainingRoom, output) -> None:
             "generation_snapshot": room.generation_snapshot,
             "production_profile_snapshots": {key: model.profile for key, model in room.production.items()},
             "public_spot": room.public_spot,
-            "training_end_day": room.month_end.isoformat(), "physical_options": room.physical_options,
+            "training_end_day": room.training_end_day.isoformat(), "physical_options": room.physical_options,
             "opening_contracts": room.opening_contracts,
             "initial_contract_manifest": room.contract_book.manifest,
             "financial_finalized": room.financial_finalized,
+            "finalized_months": deepcopy(room.finalized_months),
             "reference_policy": "confirmed_gross_directional_quantity_weighted_v1",
             "rounding_policy": "fsum_binary_components_then_decimal_half_up_cents"
         }, ensure_ascii=False, allow_nan=False))
@@ -385,7 +386,7 @@ def save_room(room_id: str, room: TrainingRoom, *, directory: Path | None = None
                "host_digest": room.host_digest, "invite_digest": room.invite_digest,
                "additional_host_digests": sorted(room.additional_host_digests),
                "managed": room.managed,
-               "training_end_day": room.month_end.isoformat(),
+               "training_end_day": room.training_end_day.isoformat(),
                "horizon_days": room.horizon_days,
                "physical_options": room.physical_options,
                "practice": getattr(room, "practice", False),
@@ -755,6 +756,7 @@ class ArenaHandler(BaseHTTPRequestHandler):
                                      "trading_day": room.trading_day.isoformat(), "started": room.started,
                                      "finished": room.finished, "current_point": room.current_point,
                                      "month_end": room.month_end.isoformat(),
+                                     "training_end_day": room.training_end_day.isoformat(),
                                      "earliest_delivery": room.earliest_delivery.isoformat() if room.earliest_delivery else None,
                                      "participants": sum(seat.is_human for seat in room.seats.values()),
                                      "subjects": len(room.seats), "rules_version": room.rules.version,
@@ -927,6 +929,7 @@ class ArenaHandler(BaseHTTPRequestHandler):
                                     body.get("scenario_controls"),
                                     clock_options=body.get("clock"),
                                     horizon_days=body.get("horizon_days"),
+                                    training_end_day=date.fromisoformat(body["training_end_day"]) if body.get("training_end_day") else None,
                                     physical_options=body.get("physical_options"))
                 room_id = uuid4().hex[:12]
                 with ROOM_LOCK:
@@ -1272,6 +1275,7 @@ class ArenaHandler(BaseHTTPRequestHandler):
                                     token_hash(host_token), token_hash(token_urlsafe(24)),
                                     clock_options=body.get("clock"),
                                     horizon_days=body.get("horizon_days"),
+                                    training_end_day=date.fromisoformat(body["training_end_day"]) if body.get("training_end_day") else None,
                                     physical_options=body.get("physical_options"))
                 room.managed = True
                 ROOMS[room_id] = room
