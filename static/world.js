@@ -7,7 +7,7 @@
   const routes = {public:'/world',trade:'/room',enterprise:'/enterprise',organizer:'/manage/world'};
   const params = new URLSearchParams(location.search);
   let roomId = params.get('room')||params.get('room_id'), deliveryDay=params.get('delivery_day'), selectedHour = Math.max(0,Math.min(23,Number(params.get('hour')) || 0));
-  let data, busy=false, reading=false;
+  let data, busy=false, reading=false, planDraft=null, mutationSerial=0;
   const safe=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const fmt=(value,digits=3)=>value!==null&&value!==undefined&&value!==''&&Number.isFinite(Number(value))?Number(value).toLocaleString('zh-CN',{minimumFractionDigits:digits,maximumFractionDigits:digits}):'—';
   const period=hour=>`${String(hour).padStart(2,'0')}:00–${String(hour+1).padStart(2,'0')}:00`;
@@ -46,11 +46,13 @@
   async function load() {
     if(reading)return;
     reading=true;
+    const serial=mutationSerial;
     try {
       const query=new URLSearchParams({view});
       if(roomId)query.set('room_id',roomId);
       if(deliveryDay||data?.room?.delivery_day)query.set('delivery_day',deliveryDay||data.room.delivery_day);
       const payload=await api(`/api/world?${query}`);
+      if(serial!==mutationSerial)return;
       data=payload;if(data.room){roomId=data.room.id;deliveryDay=deliveryDay||data.room.delivery_day;const c=data.room.clock;data.room.started=data.room.started??!!(c&&c.phase!=='waiting');data.room.closed=data.room.closed??!!(c&&['delivery','review'].includes(c.phase));data.room.steps=Number(data.room.steps??c?.point??0);const start=new Date(`${data.room.start_day}T00:00:00Z`),end=new Date(`${data.room.training_end_day||data.room.delivery_day}T00:00:00Z`);data.room.horizon_steps=Number(data.room.total_physical_steps)||(Number.isFinite(start.getTime())&&Number.isFinite(end.getTime())?Math.max(96,(Math.floor((end-start)/86400000)+1)*96):96);}bindContext();render();
     } catch(error) {
       // A denied or missing explicit room never switches to another room.
@@ -65,11 +67,13 @@
   function setBusy(value){busy=value;document.body.dataset.worldBusy=String(value);document.querySelectorAll('button').forEach(b=>b.disabled=value);if(!value&&data)render();}
   async function act(action,body={}){
     if(busy)return false;
+    mutationSerial++;
     setBusy(true);message('正在处理，请等待状态更新…','busy');
     try {
       const path=action==='create'?'/api/world/rooms':`/api/world/rooms/${encodeURIComponent(roomId)}/${action}`;
       const evidence=['orders','cancel','plan'].includes(action)&&data?.observation_version?{observation_version:data.observation_version}:{};
       const payload=await api(path+'?view='+view,action==='create'?body:{...body,...evidence,revision:data.room.revision});
+      if(action==='plan')planDraft=null;
       if(payload.room){data=payload;roomId=payload.room.id;bindContext();}
       await load();
       const messages={orders:'委托已提交，请查看成交与剩余量。',cancel:'委托已撤销。',retry:'同题练习已创建，原参与者的初始状态已恢复。',advance:'交割与结算已更新。','clock-pause':'仿真时钟已暂停。','clock-resume':'仿真时钟已恢复。','clock-step':'已推进一步；到达阶段边界时会自动暂停。','clock-end-trading':'交易阶段已结束，时钟已暂停。'};
@@ -132,7 +136,9 @@
     if([...$('world-actor').options].some(o=>o.value===selected&&!o.disabled))$('world-actor').value=selected;
     text('world-own-help',own?`已选择 ${own.name}，本房间不能更换主体。`:room.started?'已开赛，未选主体的账号无法加入。请联系组织者。':'成员按房间权限自选或由组织者指定主体；主体与交易席位共用本房间账号权限。每人使用自己的账号，开赛后不能再选择或更换。');actorPreview();
     const kind=actorKind(own),planning=own&&room.started&&['industrial','generator','vpp'].includes(kind)&&!room.completed;hide('world-plan-form',!planning);
-    if(planning){const factory=kind==='industrial',generator=kind==='generator',field=factory?'mode':generator?'available_fraction':'battery_mw';text('world-plan-label',factory?'生产模式':generator?'机组可用容量比例（0–1）':'电池计划（MW；正充电、负放电）');hide('world-plan-value',factory);hide('world-plan-mode',!factory);disable('world-plan-value',factory);disable('world-plan-mode',!factory);$('world-plan-value').min=kind==='vpp'?-10:0;$('world-plan-value').max=kind==='vpp'?10:generator?1:100;$('world-plan-value').step=generator?.05:1;if(factory)$('world-plan-mode').value=own.plan?.mode||'normal';else if(document.activeElement!==$('world-plan-value'))$('world-plan-value').value=own.plan?.[field]??0;}
+    const planKey=`${room.id}:${own?.actor}:${room.delivery_day}`;
+    if(planDraft?.key!==planKey)planDraft=null;
+    if(planning){const factory=kind==='industrial',generator=kind==='generator',field=factory?'mode':generator?'available_fraction':'battery_mw';text('world-plan-label',factory?'生产模式':generator?'机组可用容量比例（0–1）':'电池计划（MW；正充电、负放电）');hide('world-plan-value',factory);hide('world-plan-mode',!factory);disable('world-plan-value',factory);disable('world-plan-mode',!factory);$('world-plan-value').min=kind==='vpp'?-10:0;$('world-plan-value').max=kind==='vpp'?10:generator?1:100;$('world-plan-value').step=generator?.05:1;if(!planDraft){if(factory)$('world-plan-mode').value=own.plan?.mode||'normal';else if(document.activeElement!==$('world-plan-value'))$('world-plan-value').value=own.plan?.[field]??0;}}
     const production=own?.production||{},productionRows=production?.task_mwh!=null||production?.task_units!=null?[production]:Object.values(production).filter(x=>x&&typeof x==='object'&&(x.task_mwh!=null||x.task_units!=null)),mwhProduction=productionRows.some(x=>x.task_mwh!=null),taskKey=mwhProduction?'task_mwh':'task_units',deliveredKey=mwhProduction?'delivered_mwh':'produced_units',backlogKey=mwhProduction?'backlog_mwh':'remaining_units';text('world-production',productionRows.length?`累计任务 ${fmt(productionRows.reduce((s,x)=>s+Number(x[taskKey]||0),0))} ${mwhProduction?'MWh':'任务单位'}；已交付 ${fmt(productionRows.reduce((s,x)=>s+Number(x[deliveredKey]??x.produced_units??0),0))}，待完成 ${fmt(productionRows.reduce((s,x)=>s+Number(x[backlogKey]??x.remaining_units??0),0))}。${productionRows.length>1?`含 ${productionRows.length} 项组合生产。`:''}`:own?.production_summary?`生产计划：${safe(JSON.stringify(own.production_summary))}`:'');
     const r=own?.resources||{},battery=r.battery,hydro=r.hydro;text('world-resources',battery?`电池库存 ${fmt(battery.stored_mwh)} / ${fmt(battery.capacity_mwh)} MWh；功率上限 ${fmt(battery.power_mw)} MW，计划 ${fmt(battery.planned_mw)} MW（正充电、负放电），效率 ${fmt(Number(battery.efficiency)*100,0)}%。`:hydro?`水库库存 ${fmt(hydro.reservoir_m3,0)} / ${fmt(hydro.capacity_m3,0)} m³；机组状态按物理模型推进。`:'');
     html('world-exposure',own?(own.hourly||[]).map(h=>`<tr><td>${period(h.hour??h.period)}</td><td>${fmt(h.forecast_mwh??h.forecast)}</td><td>${fmt(h.planned_meter_mwh)}</td><td>${fmt(h.contract_mwh)}</td><td>${fmt(h.uncovered_mwh)}</td><td>${fmt(h.open_quantity_mwh)}</td><td>${availableText(h,own.side)}</td><td><a href="${link('trade',h.hour??h.period)}">合约交易</a></td></tr>`).join(''):'<tr><td colspan="8">选择主体后查看本企业计划与敞口。</td></tr>');
@@ -219,6 +225,7 @@
   on('world-create-form','submit',e=>{e.preventDefault();if(!$('world-create-form').reportValidity())return;const target=new Date(`${$('world-date').value}T00:00:00Z`),start=new Date(target);start.setUTCDate(start.getUTCDate()-2);if([0,6].includes(start.getUTCDay())){message('目标日前两日是周末，按交易日规则无法为该目标提供申报窗口。请选择另一个目标日。','error');return;}const clock={mode:$('world-clock-mode').value,...($('world-clock-mode').value==='timed'?{trading_seconds:Number($('world-clock-trading-seconds').value),delivery_seconds_per_step:Number($('world-clock-delivery-seconds').value)}:{})};const horizon=$('world-horizon-days')?.value||'1';act('create',{delivery_day:$('world-date').value,seed:Number($('world-seed').value),scenario:$('world-scenario').value,scripted_opponent:$('world-scripted').checked,horizon_days:horizon==='full_month'?null:1,clock});});
   on('world-actor','change',actorPreview);on('world-claim-form','submit',e=>{e.preventDefault();act('claim',{actor:$('world-actor').value});});
   for(const [id,action,body] of [['world-start','start'],['world-pause','clock-pause'],['world-resume','clock-resume'],['world-step','clock-step'],['world-end-trading','clock-end-trading'],['world-tick','advance',{steps:1}],['world-finish','advance',{steps:96}],['world-retry','retry']])on(id,'click',()=>act(action,body));
+  ['world-plan-mode','world-plan-value'].forEach(id=>on(id,'input',()=>{planDraft={key:`${data.room.id}:${data.own?.actor}:${data.room.delivery_day}`};}));
   on('world-plan-form','submit',e=>{e.preventDefault();if(!$('world-plan-form').reportValidity())return;const kind=actorKind(data.own);const body=kind==='industrial'?{mode:$('world-plan-mode')?.value||'normal',delivery_day:data.room.delivery_day}:kind==='generator'?{available_fraction:Number($('world-plan-value').value)}:{battery_mw:Number($('world-plan-value').value)};act('plan',body);});
   on('world-hours','click',e=>{
     const b=e.target.closest('[data-world-trade]');if(!b||busy)return;
