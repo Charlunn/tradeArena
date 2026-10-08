@@ -70,7 +70,9 @@ const active=[];
   assert.equal(errors.length,0);
  }catch(e){process.exitCode=1;fs.writeFileSync(path.join(out,'failure.txt'),red(e.stack));for(const a of active)await a.page.screenshot({path:path.join(out,a.role+'-failure.png')}).catch(()=>{});}
  finally{
+  for(const a of active){await a.context.unrouteAll({behavior:'wait'}).catch(e=>errors.push({role:a.role,kind:'cleanup',message:red(e.stack)}));await a.context.close().catch(e=>errors.push({role:a.role,kind:'close',message:red(e.stack)}));}
+  if(browser)await browser.close().catch(e=>errors.push({kind:'browser-close',message:red(e.stack)}));
+  if(errors.length)process.exitCode=1;
   fs.writeFileSync(path.join(out,'results.json'),JSON.stringify({time:new Date().toISOString(),room:args.room,day:args.day,width,sandbox:true,results,errors,passed:!process.exitCode},null,2));
-  for(const a of active){await a.context.unrouteAll({behavior:'wait'}).catch(e=>errors.push({role:a.role,kind:'cleanup',message:red(e.stack)}));await a.context.close();}if(browser)await browser.close();
  }
 })();
