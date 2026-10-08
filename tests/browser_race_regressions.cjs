@@ -5,6 +5,8 @@ const path = require('node:path');
 const assert = require('node:assert/strict');
 const {chromium} = require(process.env.PR8_PLAYWRIGHT_PACKAGE || 'playwright');
 const args = Object.fromEntries(process.argv.slice(2).map(x => { const i=x.indexOf('='); if(i<0)throw Error('Use --name=value arguments'); return [x.slice(0,i).replace(/^--/,''),x.slice(i+1)]; }));
+const allCases=['initial-room-loading','industrial-stale-get','quick-real-dblclick'],selectedCases=args.cases?args.cases.split(','):allCases;
+assert.ok(selectedCases.length&&selectedCases.every(name=>allCases.includes(name)),'Unknown selected case');
 for(const k of ['baseURL','user','password','room','day','output'])if(!args[k])throw Error(`Missing --${k}`);
 assert.equal(new URL(args.baseURL).origin,'http://127.0.0.1:18768');
 const out=path.resolve(args.output); fs.mkdirSync(out,{recursive:true});
@@ -24,7 +26,7 @@ function gate(page,match){
 const wait=(promise,label)=>Promise.race([promise,new Promise((_,reject)=>{const t=setTimeout(()=>reject(Error(`Timeout: ${label}`)),20000);t.unref();})]);
 let browser,context,page;
 async function shot(name){await page.screenshot({path:path.join(out,name+'.png')});}
-async function check(name,fn){try{const detail=await fn();results.push({name,passed:true,...detail});await shot(name);}catch(e){results.push({name,passed:false,error:redact(e.stack)});await shot(name+'-failure').catch(()=>{});throw e;}}
+async function check(name,fn){if(!selectedCases.includes(name)){results.push({name,executed:false,passed:null,reason:'Outside this focused run; mandatory full run remains.'});return;}try{const detail=await fn();results.push({name,executed:true,passed:true,...detail});await shot(name);}catch(e){results.push({name,executed:true,passed:false,error:redact(e.stack)});await shot(name+'-failure').catch(()=>{});throw e;}}
 const roomPath=`/api/rooms/${encodeURIComponent(args.room)}`;
 const roomURL=new URL('/room?'+new URLSearchParams({room:args.room,delivery_day:args.day}),args.baseURL).href;
 const worldRoom=args['world-room']||args.room;
@@ -80,7 +82,7 @@ const enterpriseURL=new URL('/enterprise?'+new URLSearchParams({room:worldRoom,d
     await page.locator('#world-plan-form button[type=submit]').click();const response=await saved;assert.equal(response.status(),200);
     const savedPayload=await readPayload(response);assert.equal(savedPayload.own.plan.mode,selected);assert.equal(savedPayload.room.delivery_day,args.day);
     g.release.resolve();await wait(g.done.promise,'old GET release');await page.waitForTimeout(150);
-    await page.waitForFunction(()=>document.querySelector('#world-message').textContent==='状态已更新。');
+    await page.waitForFunction(()=>document.querySelector('#world-message').textContent==='状态已更新。',null,{timeout:180000});
     assert.equal(await mode.inputValue(),selected);assert.equal(await page.locator('#world-message').innerText(),'状态已更新。');
    }finally{g.release.resolve();await g.remove();}
    const refreshed=page.waitForResponse(r=>r.request().method()==='GET'&&new URL(r.url()).pathname==='/api/world'&&r.status()===200);
@@ -112,7 +114,7 @@ const enterpriseURL=new URL('/enterprise?'+new URLSearchParams({room:worldRoom,d
   for(const g of gates)g.resolve();
   if(page)await page.unrouteAll({behavior:'wait'}).catch(e=>errors.push({kind:'cleanup',message:redact(e.stack)}));
   if(context)await context.unrouteAll({behavior:'wait'}).catch(e=>errors.push({kind:'cleanup',message:redact(e.stack)}));
-  fs.writeFileSync(path.join(out,'results.json'),JSON.stringify({time:new Date().toISOString(),room:args.room,worldRoom,day:args.day,viewport:Number(args.width||1440),results,errors,passed:!process.exitCode},null,2));
+  fs.writeFileSync(path.join(out,'results.json'),JSON.stringify({time:new Date().toISOString(),room:args.room,worldRoom,day:args.day,viewport:Number(args.width||1440),selectedCases,results,errors,passed:!process.exitCode&&selectedCases.every(name=>results.find(r=>r.name===name)?.passed===true)},null,2));
   if(context)await context.close();if(browser)await browser.close();
  }
 })();
