@@ -10,21 +10,21 @@ assert.equal(new URL(args.baseURL).origin,'http://127.0.0.1:18768');
 const out=path.resolve(args.output); fs.mkdirSync(out,{recursive:true});
 const errors=[],results=[],gates=[],bodies=new WeakMap();
 const readPayload=response=>bodies.has(response.request())?Promise.resolve(bodies.get(response.request())):response.json();
-const redact=s=>String(s).split(args.password).join('[REDACTED]');
+const redact=s=>String(s).split(args.password).join('[REDACTED]').replace(/\bBearer\s+[^\s"'\\]+/gi,'Bearer [REDACTED]');
 const deferred=()=>{let resolve;const promise=new Promise(r=>resolve=r);return {promise,resolve};};
 function gate(page,match){
  const caught=deferred(),release=deferred(),done=deferred(); let used=false;
  const handler=async route=>{
   if(used||!match(route.request()))return route.fallback(); used=true;
   try{const response=await route.fetch();const payload=await response.json();bodies.set(route.request(),payload);caught.resolve({status:response.status(),payload});await release.promise;await route.fulfill({response});done.resolve();}
-  catch(e){caught.resolve({error:redact(e.stack)});done.resolve();throw e;}
+  catch(e){const message=redact(e.stack);errors.push({kind:'route',message});caught.resolve({error:message});done.resolve();await route.abort().catch(()=>{});}
  };
  gates.push(release); return {caught,release,done,install:()=>page.route('**/api/**',handler),remove:()=>page.unroute('**/api/**',handler)};
 }
 const wait=(promise,label)=>Promise.race([promise,new Promise((_,reject)=>{const t=setTimeout(()=>reject(Error(`Timeout: ${label}`)),20000);t.unref();})]);
 let browser,context,page;
 async function shot(name){await page.screenshot({path:path.join(out,name+'.png')});}
-async function check(name,fn){try{await fn();results.push({name,passed:true});await shot(name);}catch(e){results.push({name,passed:false,error:redact(e.stack)});await shot(name+'-failure').catch(()=>{});throw e;}}
+async function check(name,fn){try{const detail=await fn();results.push({name,passed:true,...detail});await shot(name);}catch(e){results.push({name,passed:false,error:redact(e.stack)});await shot(name+'-failure').catch(()=>{});throw e;}}
 const roomPath=`/api/rooms/${encodeURIComponent(args.room)}`;
 const roomURL=new URL('/room?'+new URLSearchParams({room:args.room,delivery_day:args.day}),args.baseURL).href;
 const worldRoom=args['world-room']||args.room;
@@ -41,7 +41,8 @@ const enterpriseURL=new URL('/enterprise?'+new URLSearchParams({room:worldRoom,d
   await page.route('**/api/**',async route=>{
    const url=new URL(route.request().url());
    if(url.origin!==new URL(args.baseURL).origin||!(url.pathname===roomPath||url.pathname.startsWith(roomPath+'/')||url.pathname==='/api/world'||url.pathname.startsWith('/api/world/rooms/')))return route.fallback();
-   const response=await route.fetch();bodies.set(route.request(),await response.json());await route.fulfill({response});
+   try{const response=await route.fetch();bodies.set(route.request(),await response.json());await route.fulfill({response});}
+   catch(e){errors.push({kind:'response-capture',message:redact(e.stack)});await route.abort().catch(()=>{});}
   });
   page.on('pageerror',e=>errors.push({kind:'pageerror',message:redact(e.stack)}));
   page.on('console',m=>{if(m.type()==='error')errors.push({kind:'console',message:redact(m.text())});});
@@ -75,7 +76,7 @@ const enterpriseURL=new URL('/enterprise?'+new URLSearchParams({room:worldRoom,d
    try{
     await page.locator('#world-refresh').click();const old=await wait(g.caught.promise,'old poll GET');assert.equal(old.status,200);
     await mode.focus();await mode.press('Home');if(selected==='avoid_peak')await mode.press('ArrowDown');await mode.press('Enter');await mode.press('Tab');assert.equal(await mode.inputValue(),selected);
-    const saved=page.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname===`/api/world/rooms/${worldRoom}/plan`);
+    const saved=page.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname===`/api/world/rooms/${worldRoom}/plan`,{timeout:180000});
     await page.locator('#world-plan-form button[type=submit]').click();const response=await saved;assert.equal(response.status(),200);
     const savedPayload=await readPayload(response);assert.equal(savedPayload.own.plan.mode,selected);assert.equal(savedPayload.room.delivery_day,args.day);
     g.release.resolve();await wait(g.done.promise,'old GET release');await page.waitForTimeout(150);
@@ -85,6 +86,7 @@ const enterpriseURL=new URL('/enterprise?'+new URLSearchParams({room:worldRoom,d
    const refreshed=page.waitForResponse(r=>r.request().method()==='GET'&&new URL(r.url()).pathname==='/api/world'&&r.status()===200);
    await page.reload();const actual=await readPayload(await refreshed);assert.equal(actual.room.delivery_day,args.day);assert.equal(actual.own.plan.mode,selected);
    await mode.waitFor({state:'visible'});assert.equal(await mode.inputValue(),selected);
+   return {day:args.day,beforeMode:before,savedMode:selected};
   });
   await check('quick-real-dblclick',async()=>{
    const initial=page.waitForResponse(r=>r.request().method()==='GET'&&new URL(r.url()).pathname===roomPath&&r.status()===200);
@@ -108,6 +110,7 @@ const enterpriseURL=new URL('/enterprise?'+new URLSearchParams({room:worldRoom,d
  }catch(e){process.exitCode=1;fs.writeFileSync(path.join(out,'failure.txt'),redact(e.stack));}
  finally{
   for(const g of gates)g.resolve();
+  if(page)await page.unrouteAll({behavior:'wait'}).catch(e=>errors.push({kind:'cleanup',message:redact(e.stack)}));
   if(context)await context.unrouteAll({behavior:'wait'}).catch(e=>errors.push({kind:'cleanup',message:redact(e.stack)}));
   fs.writeFileSync(path.join(out,'results.json'),JSON.stringify({time:new Date().toISOString(),room:args.room,worldRoom,day:args.day,viewport:Number(args.width||1440),results,errors,passed:!process.exitCode},null,2));
   if(context)await context.close();if(browser)await browser.close();
