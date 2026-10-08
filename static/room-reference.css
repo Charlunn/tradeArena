@@ -23,6 +23,10 @@ body.query-view{grid-template-rows:50px 36px 35px 0 auto}.nav-item{height:auto;m
 .statement-detail{padding:15px 20px 20px}.statement-detail .query-table-scroll{max-height:52vh}.statement-detail .modal-actions{margin-top:10px}.statement-detail .query-table{min-width:900px}.statement-detail .query-table th{height:55px}.statement-detail .query-pagination{padding:10px 0}
 
 /* Trading terminal: retain captured components and full depth; prioritize actions. */
+.delivery-mobile{display:none}
+.bulk-feedback[aria-live]{min-height:20px;color:#606266}
+.bulk-feedback[aria-live].error{color:#f56c6c}
+@media(max-width:850px){.delivery-desktop{display:none}.delivery-mobile{display:inline}.delivery-tabs button{flex:none;max-width:none;overflow:visible;text-overflow:clip;white-space:nowrap}}
 .topbar .badge{flex:none;white-space:nowrap}
 .topbar .account-menu{min-width:0}
 .topbar #account-name{max-width:180px;overflow:hidden;text-overflow:ellipsis}

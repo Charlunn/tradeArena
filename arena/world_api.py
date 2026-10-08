@@ -68,6 +68,21 @@ def metrics(room, seat):
     return result
 
 
+def market_state(room):
+    """Contract-market availability; pausing time does not close a valid window."""
+    if room.finished:
+        return "completed"
+    if not room.started:
+        return "waiting"
+    if room.clock.phase != "trading":
+        return room.clock.phase
+    if room.rules.trading_weekdays_only and room.trading_day.weekday() >= 5:
+        return "non_trading_day"
+    if room.earliest_delivery is None:
+        return "no_delivery_window"
+    return "open"
+
+
 def snapshot(server, rid, room, account, data, view, query):
     token, seat = identity(room, rid, account, data)
     value = query.get("delivery_day", [None]); value = value[0] if isinstance(value, list) else value
@@ -94,7 +109,7 @@ def snapshot(server, rid, room, account, data, view, query):
                     "earliest_delivery": room.earliest_delivery.isoformat() if room.earliest_delivery else None,
                     "revision": revision(room), "started": room.started, "completed": room.finished,
                     "is_trading_day": not room.rules.trading_weekdays_only or room.trading_day.weekday() < 5,
-                    "closed": room.clock.phase != "trading" or (room.rules.trading_weekdays_only and room.trading_day.weekday() >= 5), "steps": room.current_point,
+                    "market_state": market_state(room), "closed": market_state(room) != "open", "steps": room.current_point,
                     "total_physical_steps": ((room.training_end_day - room.start_day).days + 1) * 96,
                     "committed_physical_steps": len(room.physical.rows), "clock": room.clock.snapshot(),
                     "rules_version": room.rules.version, "scripted_opponent": room.npc_enabled,

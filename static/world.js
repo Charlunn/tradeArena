@@ -7,7 +7,7 @@
   const routes = {public:'/world',trade:'/room',enterprise:'/enterprise',organizer:'/manage/world'};
   const params = new URLSearchParams(location.search);
   let roomId = params.get('room')||params.get('room_id'), deliveryDay=params.get('delivery_day'), selectedHour = Math.max(0,Math.min(23,Number(params.get('hour')) || 0));
-  let data, busy=false, reading=false, planDraft=null, mutationSerial=0, readSettled=Promise.resolve();
+  let data, busy=false, reading=false, planDraft=null, mutationSerial=0, readSettled=Promise.resolve(), syncUnavailable=false, syncControls=[], busyControls=[];
   const safe=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const fmt=(value,digits=3)=>value!==null&&value!==undefined&&value!==''&&Number.isFinite(Number(value))?Number(value).toLocaleString('zh-CN',{minimumFractionDigits:digits,maximumFractionDigits:digits}):'—';
   const period=hour=>`${String(hour).padStart(2,'0')}:00–${String(hour+1).padStart(2,'0')}:00`;
@@ -25,7 +25,10 @@
   const hide=(id,value)=>{if($(id))$(id).hidden=value;};
   const disable=(id,value)=>{if($(id))$(id).disabled=value;};
   const on=(id,event,handler)=>{if($(id))$(id).addEventListener(event,handler);};
-  const message=(value,kind='')=>{text('world-message',value);$('world-message').className=kind;};
+  const message=(value,kind='',source='action')=>{text('world-message',value);$('world-message').className=kind;$('world-message').dataset.source=source;};
+  const marketState=room=>room.market_state||(room.completed?'completed':!room.started?'waiting':room.clock?.phase&&room.clock.phase!=='trading'?room.clock.phase:room.is_trading_day===false?'non_trading_day':!room.earliest_delivery?'no_delivery_window':'open');
+  const marketLabel=room=>({completed:'已结束',waiting:'待开赛',preparation:'开赛准备',delivery:'物理交割中',review:'复核与日结算',non_trading_day:'休市（非交易日）',no_delivery_window:'本交易日无可申报交割日',open:'合约交易中'})[marketState(room)]||'状态待核';
+  function syncFeedback(value){syncUnavailable=true;document.body.dataset.worldSync='unavailable';message(value,'error','sync');if(!syncControls.length)syncControls=[...document.querySelectorAll('button,input,select')].filter(node=>!['world-refresh','world-logout'].includes(node.id)).map(node=>({node,disabled:busyControls.find(control=>control.node===node)?.disabled??node.disabled}));syncControls.forEach(({node})=>{node.disabled=true;});if(!data?.room){hide('world-empty',false);text('world-empty',value);} }
   function link(target,hour=selectedHour,id=roomId) {
     const query=new URLSearchParams();if(id)query.set('room',id);if(hour!=null)query.set('hour',hour);
     if(deliveryDay||data?.room?.delivery_day)query.set('delivery_day',deliveryDay||data.room.delivery_day);
@@ -41,6 +44,7 @@
   async function api(path,body) {
     const response=await fetch(path,{method:body===undefined?'GET':'POST',headers:{'Content-Type':'application/json',Authorization:`Bearer ${token}`},...(body===undefined?{}:{body:JSON.stringify(body)})});
     const payload=await response.json();
+    if(response.status===202||payload.code==='room_restoring'){const error=new Error('房间正在恢复，请稍候，正在自动重连。');error.status=202;error.restoring=true;throw error;}
     if(!response.ok){const error=new Error(payload.error||`请求失败（${response.status}），请刷新核对。`);error.status=response.status;throw error;}
     return payload;
   }
@@ -54,34 +58,40 @@
       if(deliveryDay||data?.room?.delivery_day)query.set('delivery_day',deliveryDay||data.room.delivery_day);
       const payload=await api(`/api/world?${query}`);
       if(serial!==mutationSerial)return;
-      data=payload;if(data.room){roomId=data.room.id;deliveryDay=deliveryDay||data.room.delivery_day;const c=data.room.clock;data.room.started=data.room.started??!!(c&&c.phase!=='waiting');data.room.closed=data.room.closed??!!(c&&['delivery','review'].includes(c.phase));data.room.steps=Number(data.room.steps??c?.point??0);const start=new Date(`${data.room.start_day}T00:00:00Z`),end=new Date(`${data.room.training_end_day||data.room.delivery_day}T00:00:00Z`);data.room.horizon_steps=Number(data.room.total_physical_steps)||(Number.isFinite(start.getTime())&&Number.isFinite(end.getTime())?Math.max(96,(Math.floor((end-start)/86400000)+1)*96):96);}bindContext();render();
+      data=payload;syncUnavailable=false;syncControls.forEach(({node,disabled})=>{if(node.isConnected)node.disabled=disabled;});syncControls=[];document.body.dataset.worldSync='ready';if($('world-message').dataset.source==='sync')message('','','sync');if(data.room){roomId=data.room.id;deliveryDay=deliveryDay||data.room.delivery_day;const c=data.room.clock;data.room.started=data.room.started??!!(c&&c.phase!=='waiting');data.room.closed=data.room.closed??(marketState(data.room)!=='open');data.room.steps=Number(data.room.steps??c?.point??0);const start=new Date(`${data.room.start_day}T00:00:00Z`),end=new Date(`${data.room.training_end_day||data.room.delivery_day}T00:00:00Z`);data.room.horizon_steps=Number(data.room.total_physical_steps)||(Number.isFinite(start.getTime())&&Number.isFinite(end.getTime())?Math.max(96,(Math.floor((end-start)/86400000)+1)*96):96);}bindContext();render();
     } catch(error) {
+      if(serial!==mutationSerial)return;
+      if(error.restoring){syncFeedback(error.message);return false;}
       // A denied or missing explicit room never switches to another room.
       if([403,404].includes(error.status)){
         data=undefined;hide('world-content',true);hide('world-clock',true);hide('world-teacher',true);hide('world-empty',false);
         text('world-empty',error.status===404?'指定房间不存在，请向组织者核对入口。':view==='organizer'?'本账号没有组织者权限，请进入企业工作台或省级公开信息。':'本账号未在开赛前选择该房间主体，无法进入。请返回管理联系组织者，下一房间在开赛前选择。');
         if(view==='organizer'){$('world-teacher')?.remove();$('world-clock')?.remove();$('world-content').replaceChildren();}
       }
-      throw error;
+      if(![403,404].includes(error.status)){syncFeedback('连接中断，正在自动重连；当前显示上次同步，操作暂不可用。');return false;}
+      message(error.message,'error','sync');throw error;
     } finally {reading=false;finishRead();}
   }
-  function setBusy(value){busy=value;if(value)['world-plan-mode','world-plan-value','world-delivery-day'].forEach(id=>disable(id,true));document.body.dataset.worldBusy=String(value);document.querySelectorAll('button').forEach(b=>b.disabled=value);if(!value&&data)render();}
+  function setBusy(value){busy=value;document.body.dataset.worldBusy=String(value);if(value){busyControls=[...document.querySelectorAll('button,#world-plan-mode,#world-plan-value,#world-delivery-day')].map(node=>({node,disabled:node.disabled}));busyControls.forEach(({node})=>{node.disabled=true;});}else{if(!syncUnavailable)busyControls.forEach(({node,disabled})=>{if(node.isConnected)node.disabled=disabled;});else ['world-refresh','world-logout'].forEach(id=>disable(id,false));busyControls=[];if(data&&!syncUnavailable)render();}}
   async function act(action,body={}){
-    if(busy)return false;
+    if(busy||syncUnavailable)return false;
+    let accepted=false;
     mutationSerial++;
     setBusy(true);message('正在处理，请等待状态更新…','busy');
     try {
       const path=action==='create'?'/api/world/rooms':`/api/world/rooms/${encodeURIComponent(roomId)}/${action}`;
       const evidence=['orders','cancel','plan'].includes(action)&&data?.observation_version?{observation_version:data.observation_version}:{};
       const payload=await api(path+'?view='+view,action==='create'?body:{...body,...(['orders','plan'].includes(action)?{delivery_day:data.room.delivery_day}:{}),...evidence,revision:data.room.revision});
+      accepted=true;
       if(action==='plan')planDraft=null;
       if(payload.room){data=payload;roomId=payload.room.id;bindContext();}
-      await load(true);
+      const synced=await load(true);if(synced===false){message('操作已提交；房间同步尚未完成，请等待恢复后核对，不要重复提交。','error','sync');return true;}
       const messages={orders:'委托已提交，请查看成交与剩余量。',cancel:'委托已撤销。',retry:'同题练习已创建，原参与者的初始状态已恢复。',advance:'交割与结算已更新。','clock-pause':'仿真时钟已暂停。','clock-resume':'仿真时钟已恢复。','clock-step':'已推进一步；到达阶段边界时会自动暂停。','clock-end-trading':'交易阶段已结束，时钟已暂停。'};
       message(messages[action]||'状态已更新。');return true;
     }catch(error){
       const messages={'recovery exceeds available production capacity':'追赶进度所需产能超过本主体可用产能，未保存计划；请选择普通生产或削峰，并结合剩余任务核对。','training end must be within 366 days of the start':'最后交割日须在训练起始日后366天以内。','stale revision':'房间状态已变化，本次未执行。已刷新，请核对后自行决定。','not a participant in this room':'本账号未在开赛前选择主体，不能进入该房间。','quantity exceeds remaining actor forecast bound':'申报量超过本人剩余预测上限，本次未执行。','trading is closed':'合约窗口已关闭，本次未执行。','contract window is closed':'合约窗口已关闭，本次未执行。','pause the clock before manual advance':'请先暂停时钟，再手动推进。','clock is not in an active phase':'当前阶段不能控制时钟。','clock is not in trading preparation':'当前已不在交易准备阶段。','clock already started':'时钟已经启动。','clock is already running':'时钟正在运行。','manual clock uses single steps':'手动模式请使用“推进一步”。','clock stopped after a processing error; inspect the saved room':'时钟因处理错误停止，请检查房间记录。','room clock is not in an active phase':'当前阶段不能推进时钟。','actor unavailable':'该主体不可用或已被选择，请刷新后另选。','finish the current world room first':'请先完成当前训练房间。'};
-      message(messages[error.message]||error.message,'error');try{await load(true);}catch(_){}return false;
+      const unknown=!error.status||error.status>=500||error.restoring;
+      message(accepted?'操作已提交，后续同步尚未确认；请刷新核对，不要重复提交。':unknown?'响应尚未确认，请刷新核对实际结果，不要重复提交。':messages[error.message]||`服务端拒绝：${error.message}`,'error',accepted?'sync':'action');try{await load(true);}catch(_){}return accepted;
     }finally{setBusy(false);}
   }
   function render(){
@@ -92,7 +102,7 @@
     hide('world-create-form',!!room&&!room.completed);
     if(!room){if($('world-teacher'))$('world-teacher').open=true;if(data.unavailable_rooms?.length)message('部分房间无法恢复，原记录已保留：'+data.unavailable_rooms.join('、'),'error');return;}
     if($('world-delivery-day')){$('world-delivery-day').min=room.start_day;$('world-delivery-day').max=room.training_end_day;$('world-delivery-day').value=room.delivery_day;disable('world-delivery-day',busy);text('world-delivery-help',room.earliest_delivery?`当前交易月的日期窗口：${room.earliest_delivery} 至 ${room.current_month_end||room.month_end||room.training_end_day}；历史日与后续月份仅查看。开闭市以房间时钟为准。`:'本交易日没有可申报交割日；仍可选择日期查看合同与已实现账单。');}
-    const clock=room.clock,phase=room.completed?'已结束':clock?.phase==='delivery'?'物理交割中':clock?.phase==='trading'?(room.is_trading_day===false?'休市（非交易日）':'合约交易中'):'等待开赛';
+    const clock=room.clock,phase=marketLabel(room);
     const clockTime=clock?.phase==='trading'?clock.simulated_trading_time:data.public_world?.time;
     const clockLine=clock?`<br><strong>${phaseText(clock.phase)} · ${clock.mode==='manual'?'手动单步，无自动计时':`${clock.running?'仿真运行中':'已暂停'} · ${clock.phase==='trading'?'阶段剩余':'下一步剩余'} ${secondsText(clock.phase==='trading'?clock.phase_remaining_seconds:clock.remaining_seconds)}`}</strong>　交易步 ${clock.trade_step??0}/20　${clock.phase==='trading'?'交易阶段时间':'物理世界时间'} ${safe(clockTime||'—')}${clock.error?`　错误：${safe(clock.error)}`:''}${clock.mode==='timed'?`<br>本场时钟设置：每交易阶段 ${fmt(clock.trading_seconds,0)} 秒；每交割步 ${fmt(clock.delivery_seconds_per_step,0)} 秒。`:''}`:'';
     const total=room.horizon_steps||room.total_physical_steps||96;
@@ -144,7 +154,7 @@
     text('world-plan-submit',kind==='vpp'?'保存下一物理区间电池计划':`保存 ${room.delivery_day} 交割日计划`);disable('world-plan-submit',busy||!eligiblePlan);
     const planKey=`${room.id}:${own?.actor}:${room.delivery_day}`;
     if(planDraft?.key!==planKey)planDraft=null;
-    if(planning){const factory=kind==='industrial',generator=kind==='generator',field=factory?'mode':generator?'available_fraction':'battery_mw';text('world-plan-label',factory?'生产模式':generator?'机组可用容量比例（0–1）':'电池计划（MW；正充电、负放电）');hide('world-plan-value',factory);hide('world-plan-mode',!factory);disable('world-plan-value',busy||factory||!eligiblePlan);disable('world-plan-mode',busy||!factory||!eligiblePlan);$('world-plan-value').min=kind==='vpp'?-10:0;$('world-plan-value').max=kind==='vpp'?10:generator?1:100;$('world-plan-value').step=generator?.05:1;if(!planDraft){if(factory)$('world-plan-mode').value=own.plan?.mode||'normal';else if(document.activeElement!==$('world-plan-value'))$('world-plan-value').value=own.plan?.[field]??0;}}
+    if(planning){const factory=kind==='industrial',generator=kind==='generator',field=factory?'mode':generator?'available_fraction':'battery_mw';$('world-plan-label').closest('label').htmlFor=factory?'world-plan-mode':'world-plan-value';text('world-plan-label',factory?'生产模式':generator?'机组可用容量比例（0–1）':'电池计划（MW；正充电、负放电）');hide('world-plan-value',factory);hide('world-plan-mode',!factory);disable('world-plan-value',busy||factory||!eligiblePlan);disable('world-plan-mode',busy||!factory||!eligiblePlan);$('world-plan-value').min=kind==='vpp'?-10:0;$('world-plan-value').max=kind==='vpp'?10:generator?1:100;$('world-plan-value').step=generator?.05:1;if(!planDraft){if(factory)$('world-plan-mode').value=own.plan?.mode||'normal';else if(document.activeElement!==$('world-plan-value'))$('world-plan-value').value=own.plan?.[field]??0;}}
     const production=own?.production||{},productionRows=production?.task_mwh!=null||production?.task_units!=null?[production]:Object.values(production).filter(x=>x&&typeof x==='object'&&(x.task_mwh!=null||x.task_units!=null)),mwhProduction=productionRows.some(x=>x.task_mwh!=null),taskKey=mwhProduction?'task_mwh':'task_units',deliveredKey=mwhProduction?'delivered_mwh':'produced_units',backlogKey=mwhProduction?'backlog_mwh':'remaining_units';text('world-production',productionRows.length?`累计任务 ${fmt(productionRows.reduce((s,x)=>s+Number(x[taskKey]||0),0))} ${mwhProduction?'MWh':'任务单位'}；已交付 ${fmt(productionRows.reduce((s,x)=>s+Number(x[deliveredKey]??x.produced_units??0),0))}，待完成 ${fmt(productionRows.reduce((s,x)=>s+Number(x[backlogKey]??x.remaining_units??0),0))}。${productionRows.length>1?`含 ${productionRows.length} 项组合生产。`:''}`:own?.production_summary?`生产计划：${safe(JSON.stringify(own.production_summary))}`:'');
     if(kind==='industrial'&&own?.plan){const movable=own.plan.can_shift_load,capacity=Number(own.plan.recovery_capacity_mwh||0);$('world-plan-mode').querySelector('[value=avoid_peak]').disabled=movable===false;$('world-plan-mode').querySelector('[value=catch_up]').disabled=capacity<=0;text('world-plan-help',$('world-plan-help').textContent+` ${movable===false?'本主体没有可移动的生产时段，削峰不会改变用电曲线；该模式不可新选。':'削峰可移动弹性生产时段。'} 可恢复产能 ${fmt(capacity,3)} MWh；追赶进度还受剩余任务约束。`);}
     const r=own?.resources||{},battery=r.battery,hydro=r.hydro;text('world-resources',battery?`电池库存 ${fmt(battery.stored_mwh)} / ${fmt(battery.capacity_mwh)} MWh；功率上限 ${fmt(battery.power_mw)} MW，计划 ${fmt(battery.planned_mw)} MW（正充电、负放电），效率 ${fmt(Number(battery.efficiency)*100,0)}%。`:hydro?`水库库存 ${fmt(hydro.reservoir_m3,0)} / ${fmt(hydro.capacity_m3,0)} m³；机组状态按物理模型推进。`:'');
@@ -154,6 +164,9 @@
     $('world-risk-hour').value=selectedHour;riskPreview();
     const totals=own?.totals,ledger=own?.ledger||[];
     const pending=Number(totals?.pending_reference_points||0),adjustments=own?.settlement_adjustments||[];
+    const days=[...new Set(ledger.map(r=>r.day).filter(Boolean))].sort(),months=own?.financial_status?.months||[];
+    text('world-ledger-scope',ledger.length?`本房累计已实现：${days[0]||'—'} 至 ${days.at(-1)||'—'}，共 ${ledger.length} 点。所选交割日 ${room.delivery_day} 用于计划与合同查看，不筛选以下累计账单。${months.some(m=>m.calendar_month_finalized)&&months.some(m=>!m.calendar_month_finalized)?' 累计包含已最终结算月份与暂计月份。':''}`:'本房尚无已实现交割账单；所选日期用于计划与合同查看。');
+    text('world-download','下载本房全部已实现结算 CSV');
     const finalized=own?.financial_status?.phase==='final'&&!!own?.financial_status?.calendar_month_finalized&&!pending;
     const amountLabel=finalized?'最终净付款':pending?'已知净付款':'暂计净付款';
     text('world-total',totals?`${amountLabel} ${fmt(totals.cash_yuan,2)} 元。${pending?` ${pending} 点待参考价结算，回收金额尚未完整确认。`:''} 原账 ${fmt(totals.original_cash_yuan??totals.cash_yuan,2)} 元；月末调整 ${fmt(totals.settlement_adjustment_yuan,2)} 元；物理计价 ${fmt(totals.physical_cash_yuan,2)} 元，合同影响 ${fmt(totals.contract_effect_yuan,2)} 元，${pending?'待结算回收：待参考样本':'规则回收 '+fmt(totals.recovery_charge_yuan,2)+' 元'}；表计电量 ${fmt(totals.meter_mwh,6)} MWh。`:'选择自己的主体后查看个人结算。');
@@ -178,7 +191,7 @@
     disable('world-tick',busy||!room.started||room.completed||!!clock&&!delivery||timed&&running);disable('world-finish',busy||!room.started||room.completed||!!clock&&!delivery||timed&&running);
     hide('world-pause',!clock||!timed||!running||room.completed);hide('world-resume',!clock||!timed||running||!room.started||room.completed);
     $('world-resume').className='primary';text('world-resume',delivery?(room.steps===0?'开始物理交割':'继续物理交割'):'继续交易阶段');
-    text('world-clock-help',!room.started?'成员选好主体后开赛；定时模式从开赛开始计时。':trading?(room.is_trading_day===false?'今日按本场日历休市，不能人工申报或撤单；时钟推进仍计算物理交割。':'暂停冻结全场进度但仍允许申报；恢复后继续原剩余时间。交易结束自动暂停。'):delivery?`交易已结束，时钟${running?'运行中':'已暂停'}。${room.steps===0?'核对交易后开始物理交割；未成交报价将在首个交割点到期。':'可暂停核对已交割点。'} 生产和机组计划按所选D+2交割日生效；电池计划从下一未实现区间生效。`:'当天交割已完成，可核对结算或创建下一房间。');
+    text('world-clock-help',room.completed?'本局已结束，可核对结算与同题练习。':!room.started?'成员选好主体后开赛；定时模式从开赛开始计时。':trading?(marketState(room)==='non_trading_day'?'今日按本场日历休市，不能人工申报或撤单；物理训练可继续。':marketState(room)==='no_delivery_window'?'本交易日无可申报交割日，申报与撤单关闭；物理训练可继续。':'暂停仅冻结时间；合法窗口的连续竞价仍按有效对手盘实时撮合，集中竞价需组织者统一出清。恢复后继续原剩余时间，交易结束自动暂停。'):delivery?`交易已结束，时钟${running?'运行中':'已暂停'}。${room.steps===0?'核对交易后开始物理交割；未成交报价将在首个交割点到期。':'可暂停核对已交割点。'} 生产和机组计划按所选D+2交割日生效；电池计划从下一未实现区间生效。`:'当天交割已完成，可核对日结算。');
     hide('world-step',!clock||room.completed||delivery);disable('world-step',busy||!room.started||timed&&running);hide('world-end-trading',!clock||!trading||room.completed);disable('world-end-trading',busy||timed&&running);hide('world-tick',!!clock&&!delivery);hide('world-finish',!!clock&&!delivery);
     text('world-tick',room.closed?'交割15分钟':'锁定合同并交割15分钟');text('world-finish',room.closed?'完成当天交割':'锁定合同并完成当天交割');
     const scenarioConfig=o.config?.scenario;
@@ -191,7 +204,8 @@
   function renderPractice(retry={},teacher=false){
     hide('world-retry',!teacher||retry.state!=='available');disable('world-retry',busy||retry.state!=='available');hide('world-retry-link',!retry.room_id);
     if(retry.room_id&&$('world-retry-link'))$('world-retry-link').href=link(view==='organizer'?'organizer':'enterprise',0,retry.room_id);
-    text('world-practice-help',retry.state==='created'?'本题重练已创建，仅原参与者可进入。清空练习订单、恢复初始合同和库存，使用相同种子与情景。练习不作为公平比赛成绩。':retry.state==='available'?'本局已完成，可由组织者在世界管理创建同题练习。原参与者保留主体与相同外部条件，可自行更换策略；成员刷新查看入口。':'同题练习需原局完成后由组织者创建；沿用同一训练房间、主体权限和结算规则。练习用于复盘，不作为公平比赛成绩。');
+    if(!teacher){hide('world-parent-link',!data.room?.practice||!data.room?.parent_room_id||!data.own?.actor);if(data.room?.practice&&data.room.parent_room_id&&$('world-parent-link'))$('world-parent-link').href=link('enterprise',selectedHour,data.room.parent_room_id);text('world-retry-link','返回同题练习');}
+    text('world-practice-help',data.room?.practice?'当前为同题练习；可查看本人的原局结果后返回。原局记录保留，练习沿用相同初始条件与外部情景，不作为公平比赛成绩。':retry.state==='created'?'本题重练已创建，仅原参与者可进入。清空练习订单、恢复初始合同和库存，使用相同种子与情景。练习不作为公平比赛成绩。':retry.state==='available'?'本局已完成，可由组织者在世界管理创建同题练习。原参与者保留主体与相同外部条件，可自行更换策略；成员刷新查看入口。':'同题练习需原局完成后由组织者创建；沿用同一训练房间、主体权限和结算规则。练习用于复盘，不作为公平比赛成绩。');
   }
   function riskPreview(){
     if(!$('world-risk-preview'))return;
@@ -203,7 +217,7 @@
   function renderReview(teacher, own) {
     const review = data.review || {}, complete = !!data.room?.completed;
     $('world-review-panel').hidden = !complete || !own;
-    $('world-practice').hidden = !complete;
+    $('world-practice').hidden = !complete&&!data.room?.practice&&!review.retry?.room_id;
     const exposure = {realized_spot_mwh:own?.totals?.realized_spot_mwh,planned_uncovered_mwh:own?.hourly?.reduce((sum,h)=>sum+Number(h.uncovered_mwh||0),0)};
     const impactReference=t=>{const points=(own?.ledger||[]).filter(r=>r.day===t.delivery_day&&Math.floor(Number(r.point??r.step)/4)===t.hour);return points.length===4&&points.every(r=>Number.isFinite(Number(r.reference_price_yuan_per_mwh)))?points.reduce((sum,r)=>sum+Number(r.reference_price_yuan_per_mwh),0)/4:null;};
     $('world-review-exposure').textContent = `训练范围累计已实现现货结算电量 ${fmt(exposure.realized_spot_mwh,6)} MWh（实际计量减已成交净合同；负数为净售电）。当前设定点的计划未覆盖量合计 ${fmt(exposure.planned_uncovered_mwh)} MWh，仅是计划假设，不代表任务已完成后仍需用电，也不是风险估计。`;
@@ -267,6 +281,6 @@
   on('world-logout','click',async()=>{try{await api('/api/manage/logout',{});}finally{sessionStorage.removeItem('arena-management-token');sessionStorage.removeItem('arena-training-session');localStorage.removeItem('elec-trade-arena-room-v1');Object.keys(sessionStorage).filter(k=>k.startsWith('arena-world-draft:')).forEach(k=>sessionStorage.removeItem(k));location.href='/login';}});
   if($('world-date')){const trading=new Date();while([0,6].includes(trading.getDay()))trading.setDate(trading.getDate()+1);trading.setDate(trading.getDate()+2);$('world-date').value=`${trading.getFullYear()}-${String(trading.getMonth()+1).padStart(2,'0')}-${String(trading.getDate()).padStart(2,'0')}`;}
   bindContext();load().catch(e=>message(e.message,'error'));
-  const timer=setInterval(()=>{if(!busy&&!reading&&!document.hidden&&!data?.room?.completed)load().catch(e=>message(e.message,'error'));},3000);
+  const timer=setInterval(()=>{if(!busy&&!reading&&!document.hidden&&(!data?.room?.completed||syncUnavailable))load().catch(e=>message(e.message,'error','sync'));},3000);
   window.addEventListener('pagehide',()=>clearInterval(timer));
 })();
