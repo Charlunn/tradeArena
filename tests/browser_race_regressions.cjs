@@ -8,14 +8,15 @@ const args = Object.fromEntries(process.argv.slice(2).map(x => { const i=x.index
 for(const k of ['baseURL','user','password','room','day','output'])if(!args[k])throw Error(`Missing --${k}`);
 assert.equal(new URL(args.baseURL).origin,'http://127.0.0.1:18768');
 const out=path.resolve(args.output); fs.mkdirSync(out,{recursive:true});
-const errors=[],results=[],gates=[];
+const errors=[],results=[],gates=[],bodies=new WeakMap();
+const readPayload=response=>bodies.has(response.request())?Promise.resolve(bodies.get(response.request())):response.json();
 const redact=s=>String(s).split(args.password).join('[REDACTED]');
 const deferred=()=>{let resolve;const promise=new Promise(r=>resolve=r);return {promise,resolve};};
 function gate(page,match){
  const caught=deferred(),release=deferred(),done=deferred(); let used=false;
  const handler=async route=>{
   if(used||!match(route.request()))return route.fallback(); used=true;
-  try{const response=await route.fetch();const payload=await response.json();caught.resolve({status:response.status(),payload});await release.promise;await route.fulfill({response});done.resolve();}
+  try{const response=await route.fetch();const payload=await response.json();bodies.set(route.request(),payload);caught.resolve({status:response.status(),payload});await release.promise;await route.fulfill({response});done.resolve();}
   catch(e){caught.resolve({error:redact(e.stack)});done.resolve();throw e;}
  };
  gates.push(release); return {caught,release,done,install:()=>page.route('**/api/**',handler),remove:()=>page.unroute('**/api/**',handler)};
@@ -35,6 +36,13 @@ const enterpriseURL=new URL('/enterprise?'+new URLSearchParams({room:worldRoom,d
   context=await browser.newContext({viewport:{width:Number(args.width||1440),height:900}});
   await context.route('**/*',route=>new URL(route.request().url()).origin===new URL(args.baseURL).origin?route.continue():route.abort('blockedbyclient'));
   page=await context.newPage();page.setDefaultTimeout(15000);
+  // Parse real room/world responses before Chromium can evict their bodies.
+  // Preserve the actual response; login/session endpoints are not recorded.
+  await page.route('**/api/**',async route=>{
+   const url=new URL(route.request().url());
+   if(url.origin!==new URL(args.baseURL).origin||!(url.pathname===roomPath||url.pathname.startsWith(roomPath+'/')||url.pathname==='/api/world'||url.pathname.startsWith('/api/world/rooms/')))return route.fallback();
+   const response=await route.fetch();bodies.set(route.request(),await response.json());await route.fulfill({response});
+  });
   page.on('pageerror',e=>errors.push({kind:'pageerror',message:redact(e.stack)}));
   page.on('console',m=>{if(m.type()==='error')errors.push({kind:'console',message:redact(m.text())});});
   await page.goto(new URL('/login',args.baseURL).href);
@@ -59,7 +67,7 @@ const enterpriseURL=new URL('/enterprise?'+new URLSearchParams({room:worldRoom,d
   });
   await check('industrial-stale-get',async()=>{
    const initial=page.waitForResponse(r=>r.request().method()==='GET'&&new URL(r.url()).pathname==='/api/world'&&r.status()===200);
-   await page.goto(enterpriseURL);const base=await (await initial).json();
+   await page.goto(enterpriseURL);const base=await readPayload(await initial);
    assert.equal(base.room.delivery_day,args.day);assert.ok(base.own?.plan,'Industrial subject required');
    const mode=page.locator('#world-plan-mode');await mode.waitFor({state:'visible'});
    const before=await mode.inputValue(),selected=before==='avoid_peak'?'normal':'avoid_peak';
@@ -69,18 +77,18 @@ const enterpriseURL=new URL('/enterprise?'+new URLSearchParams({room:worldRoom,d
     await mode.focus();await mode.press('Home');if(selected==='avoid_peak')await mode.press('ArrowDown');await mode.press('Enter');await mode.press('Tab');assert.equal(await mode.inputValue(),selected);
     const saved=page.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname===`/api/world/rooms/${worldRoom}/plan`);
     await page.locator('#world-plan-form button[type=submit]').click();const response=await saved;assert.equal(response.status(),200);
-    const savedPayload=await response.json();assert.equal(savedPayload.own.plan.mode,selected);assert.equal(savedPayload.room.delivery_day,args.day);
+    const savedPayload=await readPayload(response);assert.equal(savedPayload.own.plan.mode,selected);assert.equal(savedPayload.room.delivery_day,args.day);
     g.release.resolve();await wait(g.done.promise,'old GET release');await page.waitForTimeout(150);
     await page.waitForFunction(()=>document.querySelector('#world-message').textContent==='状态已更新。');
     assert.equal(await mode.inputValue(),selected);assert.equal(await page.locator('#world-message').innerText(),'状态已更新。');
    }finally{g.release.resolve();await g.remove();}
    const refreshed=page.waitForResponse(r=>r.request().method()==='GET'&&new URL(r.url()).pathname==='/api/world'&&r.status()===200);
-   await page.reload();const actual=await (await refreshed).json();assert.equal(actual.room.delivery_day,args.day);assert.equal(actual.own.plan.mode,selected);
+   await page.reload();const actual=await readPayload(await refreshed);assert.equal(actual.room.delivery_day,args.day);assert.equal(actual.own.plan.mode,selected);
    await mode.waitFor({state:'visible'});assert.equal(await mode.inputValue(),selected);
   });
   await check('quick-real-dblclick',async()=>{
    const initial=page.waitForResponse(r=>r.request().method()==='GET'&&new URL(r.url()).pathname===roomPath&&r.status()===200);
-   await page.goto(roomURL);const before=await (await initial).json();assert.ok(before.own.actions_remaining>=1);
+   await page.goto(roomURL);const before=await readPayload(await initial);assert.ok(before.own.actions_remaining>=1);
    await page.locator('[data-room-trade]:enabled').first().click();const form=page.locator('#room-quick-form');await form.waitFor({state:'visible'});
    const cap=Number(await page.locator('#room-quick-qty').getAttribute('max'));assert.ok(cap>=.001);
    const price=page.locator('#room-quick-price'),min=Number(await price.getAttribute('min')),max=Number(await price.getAttribute('max'));
@@ -91,7 +99,7 @@ const enterpriseURL=new URL('/enterprise?'+new URLSearchParams({room:worldRoom,d
     await form.locator('button[type=submit]').dblclick();const submitted=await wait(g.caught.promise,'actual order response');assert.equal(submitted.status,200);
     assert.equal(posts.length,1);assert.equal(await form.locator('button[type=submit]').isDisabled(),true);
     const fresh=page.waitForResponse(r=>r.request().method()==='GET'&&new URL(r.url()).pathname===roomPath&&r.status()===200);
-    g.release.resolve();await wait(g.done.promise,'order release');const after=await (await fresh).json();
+    g.release.resolve();await wait(g.done.promise,'order release');const after=await readPayload(await fresh);
     assert.equal(after.own.actions_used,before.own.actions_used+1);assert.equal(after.own.actions_remaining,before.own.actions_remaining-1);
     await page.waitForTimeout(250);assert.equal(posts.length,1);results.push({name:'quick-post-evidence',postCount:posts.length,request:posts[0].body,actionsBefore:before.own.actions_used,actionsAfter:after.own.actions_used});
    }finally{g.release.resolve();await g.remove();page.off('request',listener);}
