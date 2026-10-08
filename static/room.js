@@ -14,7 +14,7 @@ function isScheduledTradingDay(room) {
   const weekday = new Date(`${room.trading_day}T00:00:00Z`).getUTCDay();
   return ![0, 6].includes(weekday);
 }
-const isTradeOpen = room => !!room.started && !room.finished && !!room.earliest_delivery && !!state.selectedDay && state.selectedDay >= room.earliest_delivery && state.selectedDay <= room.month_end && isScheduledTradingDay(room) && (!room.clock || room.clock.phase === 'trading');
+const isTradeOpen = room => !!room.started && !room.finished && !!room.earliest_delivery && !!state.selectedDay && room.selected_delivery_day === state.selectedDay && state.selectedDay >= room.earliest_delivery && state.selectedDay <= room.month_end && isScheduledTradingDay(room) && (!room.clock || room.clock.phase === 'trading');
 let noticeTimer;
 
 function notice(message, error=false) {
@@ -263,18 +263,35 @@ function openRoomCancel(hour){
   showFusionModal('快速撤销',`<p class="table-scroll-hint">左右滑动表格查看量价、状态与右侧操作。</p><div class="cancel-list">${rows}<div class="modal-actions"><button type="button" data-modal-close>关闭</button>${orders.length?'<button type="button" class="primary" id="room-cancel-confirm">撤销选中</button>':''}</div></div>`,true);
 }
 
-async function fetchRoom() {
+async function fetchRoom(day=state.selectedDay) {
   const path=`/api/rooms/${state.session.id}`;
-  return await api(path+(state.selectedDay?`?delivery_day=${encodeURIComponent(state.selectedDay)}`:''));
+  return await api(path+(day?`?delivery_day=${encodeURIComponent(day)}`:''));
 }
 
 async function refresh() {
-  if (!state.session || state.polling || state.busy) return;
+  if (!state.session || state.busy) return false;
+  if (state.polling) return state.readSettled;
   state.polling = true;
-  const revision = state.revision || 0;
-  try { const room = await fetchRoom(); if (!state.busy && revision === (state.revision || 0)) render(room); }
-  catch (error) { notice(`房间同步失败：${error.message}`, true); }
-  finally { state.polling = false; }
+  state.readSettled = (async () => {
+    try {
+      let day;
+      do {
+        day=state.selectedDay;
+        const revision=state.revision||0, room=await fetchRoom(day);
+        if (!state.busy && revision===(state.revision||0) && day===state.selectedDay) render(room);
+      } while (!state.busy && day!==state.selectedDay);
+      return !state.busy;
+    } catch (error) { notice(`房间同步失败：${error.message}`,true); return false; }
+    finally { state.polling=false; }
+  })();
+  return state.readSettled;
+}
+
+async function selectDeliveryDay(day) {
+  state.selectedDay=day;
+  const route=new URL(location.href);route.searchParams.set('delivery_day',day);history.replaceState(null,'',route);
+  document.querySelectorAll('[data-room-trade],[data-room-cancel],#room-bulk').forEach(button=>{button.disabled=true;});
+  await refresh();
 }
 
 async function act(action, body={}) {
@@ -295,10 +312,10 @@ function download(name, payload) {
 $('leave-room').addEventListener('click',showEntry);
 $('nav-search').addEventListener('input',event=>{const query=event.target.value.trim();document.querySelectorAll('.system-sidebar .nav-item').forEach(link=>{link.hidden=!!query&&!link.textContent.includes(query);});});
 $('room-logout').addEventListener('click',async()=>{try{await api('/api/manage/logout',{},sessionStorage.getItem('arena-management-token'));}catch{}sessionStorage.removeItem('arena-management-token');localStorage.removeItem(STORAGE);location.replace('/login');});
-$('room-refresh').addEventListener('click',async()=>{await refresh();notice('盘口已刷新');});
+$('room-refresh').addEventListener('click',async()=>{if(await refresh())notice('盘口已刷新');});
 $('room-details-toggle').addEventListener('click',()=>{const box=$('room-detail-box');box.hidden=!box.hidden;$('room-details-toggle').textContent=box.hidden?'详细信息':'收起详情';$('room-details-toggle').setAttribute('aria-expanded',String(!box.hidden));});
 $('room-depth-toggle').addEventListener('click',()=>{const full=$('fusion-room-panel').classList.toggle('market-depth');$('room-depth-toggle').textContent=full?'简洁盘口':'完整盘口';$('room-depth-toggle').setAttribute('aria-pressed',String(full));document.querySelector('.fusion-room-scroll').scrollLeft=0;});
-$('delivery-tabs').addEventListener('click',async event=>{const button=event.target.closest('[data-delivery-day]');if(!button)return;state.selectedDay=button.dataset.deliveryDay;await refresh();});
+$('delivery-tabs').addEventListener('click',async event=>{const button=event.target.closest('[data-delivery-day]');if(!button)return;await selectDeliveryDay(button.dataset.deliveryDay);});
 $('room-bulk').addEventListener('click',()=>{
   const own=state.room?.own;if(!own||!state.room.started)return;
   const rows=Array.from({length:24},(_,hour)=>`<tr data-bulk-hour="${hour}"><td><input type="checkbox" name="bulk-hour" value="${hour}" aria-label="选择 ${hour} 时段"></td><td><span class="period-tag">${String(hour).padStart(2,'0')}:00-${String(hour+1).padStart(2,'0')}:00</span></td><td>${fmt(own.available_buy_mwh?.[hour],3)}</td><td>${fmt(own.available_sell_mwh?.[hour],3)}</td><td>${own.actions_remaining}</td><td><div class="bulk-side-options">${['buy','sell'].map(side=>`<label><input type="radio" class="bulk-side" name="bulk-side-${hour}" value="${side}" ${own.side===side||own.side==='both'&&side==='buy'?'checked':''} ${own.side!=='both'&&own.side!==side?'disabled':''}><span>${side==='buy'?'买入':'卖出'}</span></label>`).join('')}</div></td><td><div class="bulk-input-group"><input class="bulk-qty" type="number" min="0.001" step="0.001" aria-label="${hour} 时段电量"><span>MWh</span></div></td><td><div class="bulk-input-group"><input class="bulk-total" readonly aria-label="${hour} 时段总电量"><span>MWh</span></div></td><td><div class="bulk-input-group"><input class="bulk-price" type="number" min="0.001" step="0.001" aria-label="${hour} 时段价格"><span>元/MWh</span></div></td></tr>`).join('');
@@ -316,8 +333,8 @@ function openMyTrades(){
   showFusionModal('我的交易信息',`<p class="table-scroll-hint">左右滑动表格查看量价、状态与右侧操作。</p><div class="cancel-list"><div class="info-filter"><label>买卖方向 <select id="info-side"><option value="">全部</option><option value="buy">买入</option><option value="sell">卖出</option></select></label><label>分时段 <select id="info-period"><option value="">全部</option>${Array.from({length:24},(_,hour)=>`<option value="${hour}">${String(hour).padStart(2,'0')}:00-${String(hour+1).padStart(2,'0')}:00</option>`).join('')}</select></label><button type="button" id="info-query" class="el-button el-button--primary el-button--medium">查 询</button><button type="button" id="info-reset" class="el-button el-button--default el-button--medium">重 置</button></div><table><thead><tr><th>交易单元名称</th><th>时段类型</th><th>交易方向</th><th>挂牌价格</th><th>挂牌日电量</th><th>成交电量</th><th>已撤电量</th><th>未成交电量</th><th>申报状态</th><th>成交状态</th><th>申报日期</th><th>操作</th></tr></thead><tbody>${rows}</tbody></table><p class="info-count">共 ${orders.length} 条</p><div class="modal-actions"><button type="button" data-modal-close>关闭</button></div></div>`,true);
 }
 $('room-my-trades').addEventListener('click',openMyTrades);
-$('book-day').addEventListener('change', async (event) => {state.selectedDay=event.target.value;await refresh();});
-$('fusion-room-day').addEventListener('change',async event=>{state.selectedDay=event.target.value;await refresh();});
+$('book-day').addEventListener('change', async (event) => {await selectDeliveryDay(event.target.value);});
+$('fusion-room-day').addEventListener('change',async event=>{await selectDeliveryDay(event.target.value);});
 $('fusion-room-body').addEventListener('click',event=>{
   const trade=event.target.closest('[data-room-trade]'),cancel=event.target.closest('[data-room-cancel]');
   if(trade)openRoomTrade(Number(trade.dataset.roomTrade));
