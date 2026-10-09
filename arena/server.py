@@ -941,7 +941,7 @@ class ArenaHandler(BaseHTTPRequestHandler):
                 with ROOM_LOCK, MANAGEMENT_LOCK:
                     data = MANAGEMENT.read()
                     account = MANAGEMENT.authenticate(data, self._access_token())
-                    room_id = query.get("room_id", [data["room_id"]])[0]
+                    room_id = query.get("room_id", [account.get("room_id") if account["role"] == "member" else data["room_id"]])[0]
                     if room_id:
                         from .world_api import resolve
                         resolve(__import__(__name__, fromlist=["ROOMS"]), room_id, account, data)

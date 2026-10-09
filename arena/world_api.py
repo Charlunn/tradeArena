@@ -313,7 +313,7 @@ def handle_request(method, parts, query, body, account, directory=None, *, serve
         data = server.MANAGEMENT.read(); account = data["accounts"][account["username"]]
         if parts == ["api", "world", "rooms"] and method == "POST":
             rid, room = create(server, data, account, body); return 201, snapshot(server, rid, room, account, data, view, query)
-        value = query.get("room_id", [data.get("room_id")]); default = value[0] if isinstance(value, list) else value
+        value = query.get("room_id", [account.get("room_id") if account["role"] == "member" else data.get("room_id")]); default = value[0] if isinstance(value, list) else value
         rid = parts[3] if len(parts) >= 4 and parts[:3] == ["api", "world", "rooms"] else default
         if not rid: return 200, {"account": Management.public_account(account), "room": None}
         room = resolve(server, rid, account, data); server._drain_room_clock(rid, room)
