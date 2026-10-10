@@ -49,7 +49,7 @@
     if(!response.ok){const error=new Error(payload.error||`请求失败（${response.status}），请刷新核对。`);error.status=response.status;throw error;}
     return payload;
   }
-  function validISOCalendarDay(value){if(!/^\d{4}-\d{2}-\d{2}$/.test(value))return false;const parsed=new Date(value+'T00:00:00Z');return Number.isFinite(parsed.getTime())&&parsed.toISOString().slice(0,10)===value;}
+  function validISOCalendarDay(value){if(!/^\d{4}-\d{2}-\d{2}$/.test(value)||Number(value.slice(0,4))<1)return false;const parsed=new Date(value+'T00:00:00Z');return Number.isFinite(parsed.getTime())&&parsed.toISOString().slice(0,10)===value;}
   async function load(force=false) {
     if(reading){if(!force)return;await readSettled;return load(true);}
     reading=true;let finishRead;readSettled=new Promise(resolve=>{finishRead=resolve;});

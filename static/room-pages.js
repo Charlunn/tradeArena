@@ -78,8 +78,8 @@
   function auctionDayOpen(day){const room=state.room;return !!room&&!state.busy&&!auctionBusy&&!state.syncUnavailable&&!state.pendingAttempt&&marketState(room)==='open'&&day>=room.earliest_delivery&&day<=room.month_end;}
   function syncAuctionControls(){
     const form=$('auction-form'),open=auctionDayOpen(form?.elements.day?.value||state.selectedDay);
-    if(form){for(const node of form.querySelectorAll('input,select,button'))if(node.id!=='auction-template')node.disabled=!open;
-      let note=$('auction-window-status');if(!note){note=document.createElement('p');note.id='auction-window-status';note.className='query-note';note.setAttribute('role','status');form.prepend(note);}note.textContent=open?'当前交易窗口开放。':'当前交易窗口已关闭或正在同步，草稿保留；请等待合法窗口。';}
+    if(form){const canEditDay=!!state.room?.own&&!state.busy&&!auctionBusy&&!state.syncUnavailable&&!state.pendingAttempt&&marketState(state.room)==='open';for(const node of form.querySelectorAll('input,select,button'))if(node.id!=='auction-template')node.disabled=node.name==='day'?!canEditDay:!open;
+      let note=$('auction-window-status');if(!note){note=document.createElement('p');note.id='auction-window-status';note.className='query-note';note.setAttribute('role','status');form.prepend(note);}note.textContent=open?'当前交易窗口开放。':canEditDay?'所选交割日不可申报，请在下方选择合法交割日；草稿保留。':'当前交易窗口已关闭或正在同步，草稿保留；请等待合法窗口。';}
     for(const button of host.querySelectorAll('[data-auction-cancel]')){const order=auction?.orders?.find(o=>String(o.id)===button.dataset.auctionCancel);button.disabled=!auctionDayOpen(order?.delivery_day||button.dataset.auctionDay);}
   }
   function draw(rebuild = false) {
@@ -186,6 +186,7 @@
     }
   });
   host.addEventListener('change',async e=>{
+    if(e.target.closest('#auction-form')&&e.target.name==='day'){syncAuctionControls();return;}
     if(e.target.id==='curve-points'){filter.points=e.target.value;draw(true);}
     if(e.target.id==='auction-file'){if(!auctionDayOpen($('auction-form')?.elements.day?.value))return;const file=e.target.files[0];if(!file)return;const rows=(await file.text()).replace(/^\uFEFF/,'').trim().split(/\r?\n/).slice(1).map(r=>r.split(',')).filter(r=>r[1]||r[2]);if(!rows.length||rows.length>24||new Set(rows.map(r=>r[0])).size!==rows.length||rows.some(([p,q,v])=>!/^\d+$/.test(p)||Number(p)>23||!Number.isFinite(Number(q))||Number(q)<=0||!Number.isFinite(Number(v))||Number(v)<=0)){notice('CSV无效，请按模板填写0–23时段、电量和价格',true);return;}for(const[p,q,v]of rows){const row=host.querySelector(`[data-auction-period="${Number(p)}"]`);row.querySelector('[name=pick]').checked=true;row.querySelector('.auction-quantity').value=q;row.querySelector('.auction-price').value=v;}notice(`已导入${rows.length}个时段，点击申报提交`);}
   });
