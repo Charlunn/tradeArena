@@ -105,8 +105,9 @@
       hint = '公告由本培训房间的交易日历生成；点击下方按钮进入对应交易。';
     } else if (current === 'information') {
       cols = ['申报编号','交易单元名称','交割日期','时段类型','交易方向','挂牌价格（元/MWh）','挂牌电量（MWh）','成交电量（MWh）','未成交电量（MWh）','申报状态','申报日期'];
-      rows = orders.filter(o=>matches(o.delivery_day,`${o.id} ${name()} ${o.status}`)).map(o => [o.id,name(),o.delivery_day,hour(o.period),o.side==='buy'?'买入':'卖出',number(o.price*1000),number(o.quantity_mwh),number(o.quantity_mwh-o.remaining_mwh),number(o.status==='open'?o.remaining_mwh:0),({open:'待成交',filled:'已成交',cancelled:'已撤销',expired:'已到期'})[o.status]||o.status,o.submitted_day]);
-      content = table(cols,rows) + `<div class="query-actions">${button('my-orders','我的交易信息 / 撤销')}</div>`;
+      rows = orders.filter(o=>matches(o.delivery_day,`${o.id} ${name()} ${o.status}`)).map(o => [o.id,name(),o.delivery_day,hour(o.period),o.side==='buy'?'买入':'卖出',number(o.price*1000),number(o.quantity_mwh),number(o.quantity_mwh-o.remaining_mwh),number(o.status==='open'?o.remaining_mwh:0),o.status==='expired'?`已到期\n未执行 ${number(o.remaining_mwh)} MWh`:({open:'待成交',filled:'已成交',cancelled:'已撤销'})[o.status]||o.status,o.submitted_day]);
+      hint = '挂牌量为原委托量，成交量为累计成交量；未成交电量仅指当前在途，到期或撤销后为0，不代表全部成交。到期未执行量见申报状态。';
+      content = `<div class="order-information-table">${table(cols,rows)}</div>` + `<div class="query-actions">${button('my-orders','我的交易信息 / 撤销')}</div>`;
     } else if (current === 'results') {
       cols=['时段类型','标的日期范围','集中竞价持有量（MWh）','集中竞价买入量（MWh）','集中竞价卖出量（MWh）','滚动撮合买入量（MWh）','滚动撮合卖出量（MWh）','合计持有量（MWh）'];
       const byPeriod=Array.from({length:24},()=>({ab:0,as:0,cb:0,cs:0,q:0}));

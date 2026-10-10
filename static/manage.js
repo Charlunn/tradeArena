@@ -120,10 +120,12 @@
     $('world-workspace-entry').hidden=true;
     $('member-panel').hidden=false;
     $('role-label').textContent='成员';
-    $('member-status').textContent=overview.room?(overview.room.started?'比赛进行中':'等待开赛'):'等待开房';
+    $('member-status').textContent=overview.room?(overview.room.finished?'已结束':overview.room.started?'比赛进行中':'等待开赛'):'等待开房';
     $('member-room-id').textContent=overview.room?.id||'—';
     $('member-seat').textContent=overview.seat?.name||'待分配';
     $('member-mode-label').textContent=overview.account.mode==='self'?'成员自选':'管理方指定';
+    $('member-workbench-entry').hidden=!(overview.room_session&&overview.room?.id);
+    if(overview.room_session&&overview.room?.id)$('member-workbench').href='/enterprise?'+new URLSearchParams({room:overview.room.id});
     $('self-panel').hidden=!(overview.account.mode==='self'&&!overview.seat&&overview.room&&!overview.room.started);
     $('waiting-panel').hidden=!!overview.seat||!$('self-panel').hidden;
     $('member-enter').hidden=!overview.room_session;

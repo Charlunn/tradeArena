@@ -132,7 +132,16 @@
       const payload=await api(path+'?view='+view,action==='create'?body:{...body,...(['orders','plan'].includes(action)?{delivery_day:data.room.delivery_day}:{}),...evidence,revision:data.room.revision});
       accepted=true;
       if(action==='plan')planDraft=null;
-      if(payload.room){data=payload;roomId=payload.room.id;bindContext();}
+      if(payload.room){
+        data=payload;roomId=payload.room.id;
+        if(action==='retry'){
+          deliveryDay=validISOCalendarDay(payload.room.trading_day)?payload.room.trading_day:null;
+          const current=new URL(location.href);
+          if(deliveryDay)current.searchParams.set('delivery_day',deliveryDay);else current.searchParams.delete('delivery_day');
+          history.replaceState(null,'',current);
+        }
+        bindContext();
+      }
       const synced=await load(true);if(synced===false){if(submittingOrder&&pendingOrder){pendingOrder.status='unknown';pendingOrder.checked=false;saveOrderPending();renderOrderPending();}message('操作已提交；房间同步尚未完成，请等待恢复后核对，不要重复提交。','error','sync');return true;}
       if(submittingOrder)clearOrderPending();
       const messages={orders:'委托已提交，请查看成交与剩余量。',cancel:'委托已撤销。',retry:'同题练习已创建，原参与者的初始状态已恢复。',advance:'交割与结算已更新。','clock-pause':'仿真时钟已暂停。','clock-resume':'仿真时钟已恢复。','clock-step':'已推进一步；到达阶段边界时会自动暂停。','clock-end-trading':'交易阶段已结束，时钟已暂停。'};

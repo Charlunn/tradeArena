@@ -17,7 +17,8 @@
 .bulk-preview-scroll{max-height:300px;overflow:auto;border:1px solid #e7edf3;margin-bottom:12px}
 .bulk-preview-scroll table{min-width:520px}
 .bulk-preview-scroll td select{width:min(100%,560px);max-width:none!important}
-#select-all-members,.bulk-member{min-width:0;width:15px;height:15px;accent-color:#1688de}
+.member-table input[type="checkbox"]{min-width:0;width:15px;height:15px;padding:0;margin:0;vertical-align:middle;accent-color:#1688de}
+.member-table input[type="checkbox"]:focus-visible{outline:2px solid #1688de;outline-offset:2px}
 .member-table th:first-child,.member-table td:first-child{width:42px;min-width:42px;max-width:42px;padding-left:12px;padding-right:5px}
 @media(max-width:760px){.bulk-toolbar{align-items:stretch}.bulk-toolbar label{width:100%}.bulk-toolbar input,.bulk-toolbar select{width:100%}}
 .decision-panel{padding:0}
