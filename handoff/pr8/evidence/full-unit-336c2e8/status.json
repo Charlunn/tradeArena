@@ -1,0 +1,111 @@
+{
+  "start_utc": "2026-10-10T01:03:52.598353+00:00",
+  "end_utc": "2026-10-10T01:35:28.838693+00:00",
+  "command": [
+    "C:/Users/Lenovo/Documents/Codex/2026-10-05/task/pr8-acceptance/venv312/Scripts/python.exe",
+    "-B",
+    "-X",
+    "utf8",
+    "-m",
+    "unittest",
+    "discover",
+    "-s",
+    "tests",
+    "-v"
+  ],
+  "cwd": "C:\\Users\\Lenovo\\Documents\\ChatGPT\\gamble\\output\\playwright\\pr8-full-20261008\\round4\\fix-repo",
+  "source_repo": "C:\\Users\\Lenovo\\Documents\\ChatGPT\\gamble\\output\\playwright\\pr8-full-20261008\\round4\\fix-repo",
+  "identity": "charluncpt-work\\lenovo",
+  "python_version": "3.12.14",
+  "root_pid": 33100,
+  "source_before": {
+    "head": "336c2e8d23f42321e4b708a21b3ac5de46d40f5a",
+    "tracked_diff_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "tracked_diff_bytes": 0,
+    "tracked_status": "",
+    "tracked_clean": true,
+    "untracked_source_sha256": {}
+  },
+  "source_after": {
+    "head": "336c2e8d23f42321e4b708a21b3ac5de46d40f5a",
+    "tracked_diff_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "tracked_diff_bytes": 0,
+    "tracked_status": "",
+    "tracked_clean": true,
+    "untracked_source_sha256": {}
+  },
+  "source_unchanged": true,
+  "subprocess_exit_code": 0,
+  "wrapper_exit_code": 1,
+  "runner_errors": [
+    {
+      "time": "2026-10-10T01:35:28.621795+00:00",
+      "kind": "sampling-coverage",
+      "error": "Some own memory counters could not be read; see resource-query-errors.json"
+    }
+  ],
+  "log_encoding": "UTF8; invalid child bytes replaced; Bearer values redacted",
+  "sample_interval_seconds": 1.0,
+  "sample_count": 1898,
+  "system_min_free_physical_bytes_sampled": 685318144,
+  "own_tree_max_sum_working_set_bytes_sampled": 2591383552,
+  "own_tree_max_sum_private_bytes_sampled": 3590713344,
+  "own_process_peaks_sampled": [
+    {
+      "pid": 33100,
+      "parent_pid": 35648,
+      "creation_filetime": 134360678326076644,
+      "cleanup_terminate_access": true,
+      "max_working_set_bytes": 4493312,
+      "max_private_bytes": 827392,
+      "samples": 1896
+    },
+    {
+      "pid": 25892,
+      "parent_pid": 33100,
+      "creation_filetime": 134360678326198201,
+      "cleanup_terminate_access": true,
+      "max_working_set_bytes": 2586931200,
+      "max_private_bytes": 3589955584,
+      "samples": 1896
+    },
+    {
+      "pid": 37632,
+      "parent_pid": 25892,
+      "creation_filetime": 134360680317604235,
+      "cleanup_terminate_access": true,
+      "max_working_set_bytes": 137691136,
+      "max_private_bytes": 140795904,
+      "samples": 22
+    },
+    {
+      "pid": 18200,
+      "parent_pid": 25892,
+      "creation_filetime": 134360695381861397,
+      "cleanup_terminate_access": true,
+      "max_working_set_bytes": 137875456,
+      "max_private_bytes": 141516800,
+      "samples": 33
+    },
+    {
+      "pid": 25344,
+      "parent_pid": 25892,
+      "creation_filetime": 134360696784205811,
+      "cleanup_terminate_access": true,
+      "max_working_set_bytes": 4399104,
+      "max_private_bytes": 815104,
+      "samples": 14
+    },
+    {
+      "pid": 18236,
+      "parent_pid": 25344,
+      "creation_filetime": 134360696784539194,
+      "cleanup_terminate_access": true,
+      "max_working_set_bytes": 232697856,
+      "max_private_bytes": 223805440,
+      "samples": 14
+    }
+  ],
+  "complete": false,
+  "peak_boundary": "Discrete1s samples, NOT continuous peaks. Short-lived/unobserved processes may be missed. No heap/credentials read. Memory sums are simultaneous samples, not sums of independent per-process maxima."
+}

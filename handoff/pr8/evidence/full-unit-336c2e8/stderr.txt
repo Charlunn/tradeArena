@@ -1,0 +1,824 @@
+test_buy_only_direction_rejected_atomically_on_all_submission_paths (test_acceptance_regressions.AcceptanceRegressions.test_buy_only_direction_rejected_atomically_on_all_submission_paths) ... C:\Users\Lenovo\.cache\codex-runtimes\codex-primary-runtime\dependencies\python\Lib\copy.py:151: DeprecationWarning: Pickle, copy, and deepcopy support will be removed from itertools in Python 3.14.
+  rv = reductor(4)
+ok
+test_cold_restore_returns_progress_without_blocking_or_mutating (test_acceptance_regressions.AcceptanceRegressions.test_cold_restore_returns_progress_without_blocking_or_mutating) ... 127.0.0.1 - - [10/Oct/2026 09:04:08] "POST /api/manage/bootstrap HTTP/1.1" 201 -
+127.0.0.1 - - [10/Oct/2026 09:04:09] "POST /api/manage/room HTTP/1.1" 201 -
+127.0.0.1 - - [10/Oct/2026 09:04:09] "GET /api/manage/overview HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:04:09] "GET /api/manage/overview HTTP/1.1" 202 -
+127.0.0.1 - - [10/Oct/2026 09:04:09] "GET /api/manage/overview HTTP/1.1" 202 -
+127.0.0.1 - - [10/Oct/2026 09:04:09] "GET /api/manage/overview HTTP/1.1" 202 -
+127.0.0.1 - - [10/Oct/2026 09:04:09] "GET /api/manage/overview HTTP/1.1" 202 -
+127.0.0.1 - - [10/Oct/2026 09:04:09] "GET /api/manage/overview HTTP/1.1" 202 -
+127.0.0.1 - - [10/Oct/2026 09:04:09] "GET /api/manage/overview HTTP/1.1" 202 -
+127.0.0.1 - - [10/Oct/2026 09:04:09] "GET /api/manage/overview HTTP/1.1" 202 -
+127.0.0.1 - - [10/Oct/2026 09:04:09] "GET /api/manage/overview HTTP/1.1" 202 -
+127.0.0.1 - - [10/Oct/2026 09:04:09] "GET /api/manage/overview HTTP/1.1" 202 -
+127.0.0.1 - - [10/Oct/2026 09:04:09] "POST /api/manage/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:04:09] "POST /api/manage/start HTTP/1.1" 503 -
+127.0.0.1 - - [10/Oct/2026 09:04:09] "POST /api/rooms/7135cfafc898/advance HTTP/1.1" 503 -
+127.0.0.1 - - [10/Oct/2026 09:04:09] "GET /api/rooms/7135cfafc898 HTTP/1.1" 403 -
+127.0.0.1 - - [10/Oct/2026 09:04:09] "GET /api/manage/overview HTTP/1.1" 202 -
+127.0.0.1 - - [10/Oct/2026 09:04:09] "GET /api/manage/overview HTTP/1.1" 202 -
+127.0.0.1 - - [10/Oct/2026 09:04:10] "GET /api/manage/overview HTTP/1.1" 202 -
+127.0.0.1 - - [10/Oct/2026 09:04:10] "GET /api/manage/overview HTTP/1.1" 202 -
+127.0.0.1 - - [10/Oct/2026 09:04:10] "GET /api/manage/overview HTTP/1.1" 202 -
+127.0.0.1 - - [10/Oct/2026 09:04:10] "GET /api/manage/overview HTTP/1.1" 202 -
+127.0.0.1 - - [10/Oct/2026 09:04:10] "GET /api/manage/overview HTTP/1.1" 202 -
+127.0.0.1 - - [10/Oct/2026 09:04:10] "GET /api/manage/overview HTTP/1.1" 202 -
+127.0.0.1 - - [10/Oct/2026 09:04:10] "GET /api/manage/overview HTTP/1.1" 200 -
+ok
+test_displayed_available_capacity_never_exceeds_enforced_capacity (test_acceptance_regressions.AcceptanceRegressions.test_displayed_available_capacity_never_exceeds_enforced_capacity) ... ok
+test_full_restore_queue_returns_busy_without_admitting_a_job (test_acceptance_regressions.AcceptanceRegressions.test_full_restore_queue_returns_busy_without_admitting_a_job) ... 127.0.0.1 - - [10/Oct/2026 09:04:29] "POST /api/manage/bootstrap HTTP/1.1" 201 -
+127.0.0.1 - - [10/Oct/2026 09:04:30] "POST /api/manage/room HTTP/1.1" 201 -
+127.0.0.1 - - [10/Oct/2026 09:04:30] "GET /api/manage/overview HTTP/1.1" 503 -
+ok
+test_invalid_period_rejected_before_forecast_array_access (test_acceptance_regressions.AcceptanceRegressions.test_invalid_period_rejected_before_forecast_array_access) ... ok
+test_login_and_logout_do_not_wait_for_room_calculation (test_acceptance_regressions.AcceptanceRegressions.test_login_and_logout_do_not_wait_for_room_calculation) ... 127.0.0.1 - - [10/Oct/2026 09:04:50] "POST /api/manage/bootstrap HTTP/1.1" 201 -
+127.0.0.1 - - [10/Oct/2026 09:04:50] "POST /api/manage/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:04:50] "POST /api/manage/logout HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:04:50] "GET /api/manage/overview HTTP/1.1" 200 -
+ok
+test_position_index_includes_appended_auction_trades (test_acceptance_regressions.AcceptanceRegressions.test_position_index_includes_appended_auction_trades) ... ok
+test_restore_failure_is_bounded_and_does_not_expose_diagnostics (test_acceptance_regressions.AcceptanceRegressions.test_restore_failure_is_bounded_and_does_not_expose_diagnostics) ... 127.0.0.1 - - [10/Oct/2026 09:04:52] "POST /api/manage/bootstrap HTTP/1.1" 201 -
+127.0.0.1 - - [10/Oct/2026 09:04:53] "POST /api/manage/room HTTP/1.1" 201 -
+127.0.0.1 - - [10/Oct/2026 09:04:53] "GET /api/manage/overview HTTP/1.1" 202 -
+127.0.0.1 - - [10/Oct/2026 09:04:53] "GET /api/manage/overview HTTP/1.1" 503 -
+127.0.0.1 - - [10/Oct/2026 09:04:53] "GET /api/manage/overview HTTP/1.1" 503 -
+ok
+test_action_charges_can_be_disabled_by_rules (test_arena.MarketTests.test_action_charges_can_be_disabled_by_rules) ... ok
+test_action_limit_counts_cancel_and_does_not_count_rejected_action (test_arena.MarketTests.test_action_limit_counts_cancel_and_does_not_count_rejected_action) ... ok
+test_delivery_window_and_hourly_direction (test_arena.MarketTests.test_delivery_window_and_hourly_direction) ... ok
+test_demo_produces_reproducible_event_log (test_arena.MarketTests.test_demo_produces_reproducible_event_log) ... ok
+test_direction_resets_on_next_trading_day_for_same_delivery_hour (test_arena.MarketTests.test_direction_resets_on_next_trading_day_for_same_delivery_hour) ... ok
+test_expiry_and_event_replay (test_arena.MarketTests.test_expiry_and_event_replay) ... ok
+test_factory_schedule_changes_delivery_load_without_rewriting_old_contract (test_arena.MarketTests.test_factory_schedule_changes_delivery_load_without_rewriting_old_contract) ... ok
+test_illustrative_settlement_reconciles_one_contract (test_arena.MarketTests.test_illustrative_settlement_reconciles_one_contract) ... ok
+test_invalid_custom_rules_are_rejected (test_arena.MarketTests.test_invalid_custom_rules_are_rejected) ... ok
+test_iot_curtailment_and_grid_capacity_change_realized_market (test_arena.MarketTests.test_iot_curtailment_and_grid_capacity_change_realized_market) ... ok
+test_iot_price_response_uses_prior_published_point_and_replays (test_arena.MarketTests.test_iot_price_response_uses_prior_published_point_and_replays) ... ok
+test_line_shortage_creates_production_backlog_and_catchup_load (test_arena.MarketTests.test_line_shortage_creates_production_backlog_and_catchup_load) ... ok
+test_live_match_uses_environment_controls_and_legacy_roster (test_arena.MarketTests.test_live_match_uses_environment_controls_and_legacy_roster) ... ok
+test_match_persists_by_command_replay_and_settles (test_arena.MarketTests.test_match_persists_by_command_replay_and_settles) ... ok
+test_monthly_scenario_rebalances_imports_and_keeps_recovery_separate (test_arena.MarketTests.test_monthly_scenario_rebalances_imports_and_keeps_recovery_separate) ... ok
+test_october_parameter_change_is_date_versioned (test_arena.MarketTests.test_october_parameter_change_is_date_versioned) ... ok
+test_october_thermal_startup_schedule_is_exact (test_arena.MarketTests.test_october_thermal_startup_schedule_is_exact) ... ok
+test_offline_policy_uses_same_match (test_arena.MarketTests.test_offline_policy_uses_same_match) ... ok
+test_onsite_generation_reduces_grid_purchase_and_reconciles_meter (test_arena.MarketTests.test_onsite_generation_reduces_grid_purchase_and_reconciles_meter) ... ok
+test_persistent_order_expires_before_delivery (test_arena.MarketTests.test_persistent_order_expires_before_delivery) ... ok
+test_price_time_priority_partial_fill_and_midpoint (test_arena.MarketTests.test_price_time_priority_partial_fill_and_midpoint) ... ok
+test_rule_swap_changes_mechanism_without_editing_engine (test_arena.MarketTests.test_rule_swap_changes_mechanism_without_editing_engine) ... ok
+test_spot_disclosure_is_incremental (test_arena.MarketTests.test_spot_disclosure_is_incremental) ... ok
+test_statement_exposes_96_reconcilable_meter_and_contract_points (test_arena.MarketTests.test_statement_exposes_96_reconcilable_meter_and_contract_points) ... ok
+test_statement_reconciles_and_supports_review_status (test_arena.MarketTests.test_statement_reconciles_and_supports_review_status) ... ok
+test_user_contract_position_is_tied_to_forecast_load (test_arena.MarketTests.test_user_contract_position_is_tied_to_forecast_load) ... ok
+test_weekend_and_configurable_volume_limits (test_arena.MarketTests.test_weekend_and_configurable_volume_limits) ... ok
+test_api_permissions_and_private_declarations (test_auction.AuctionTests.test_api_permissions_and_private_declarations) ... 127.0.0.1 - - [10/Oct/2026 09:05:16] "POST /api/rooms HTTP/1.1" 201 -
+127.0.0.1 - - [10/Oct/2026 09:05:30] "POST /api/rooms/eaca833d6756/join HTTP/1.1" 201 -
+127.0.0.1 - - [10/Oct/2026 09:05:34] "POST /api/rooms/eaca833d6756/start HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:05:34] "POST /api/rooms/eaca833d6756/auction-submit HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:05:34] "POST /api/rooms/eaca833d6756/auction-clear HTTP/1.1" 403 -
+127.0.0.1 - - [10/Oct/2026 09:05:35] "POST /api/rooms/eaca833d6756/auction-clear HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:05:35] "GET /api/rooms/eaca833d6756/auction HTTP/1.1" 200 -
+ok
+test_atomic_limits_cancellation_privacy_and_room_restore (test_auction.AuctionTests.test_atomic_limits_cancellation_privacy_and_room_restore) ... ok
+test_expired_window_clear_is_atomic_and_incoming_isolation (test_auction.AuctionTests.test_expired_window_clear_is_atomic_and_incoming_isolation) ... ok
+test_query_marks_cleared_auction_trades (test_auction.AuctionTests.test_query_marks_cleared_auction_trades) ... ok
+test_self_trades_and_shared_limits (test_auction.AuctionTests.test_self_trades_and_shared_limits) ... ok
+test_uniform_clearing_isolated_from_continuous_and_replayed (test_auction.AuctionTests.test_uniform_clearing_isolated_from_continuous_and_replayed) ... ok
+test_deepcopy_shares_frozen_opening_and_isolates_reference_cache (test_contract_book.SyntheticContractBookTests.test_deepcopy_shares_frozen_opening_and_isolates_reference_cache) ... ok
+test_duplicate_trade_id_counts_once (test_contract_book.SyntheticContractBookTests.test_duplicate_trade_id_counts_once) ... ok
+test_invalid_prices_are_excluded_and_counted (test_contract_book.SyntheticContractBookTests.test_invalid_prices_are_excluded_and_counted) ... ok
+test_opening_records_seed_reference_and_add_trade_gross (test_contract_book.SyntheticContractBookTests.test_opening_records_seed_reference_and_add_trade_gross) ... ok
+test_reference_weighting_scope_eligibility_omit_and_prefix_reset (test_contract_book.SyntheticContractBookTests.test_reference_weighting_scope_eligibility_omit_and_prefix_reset) ... ok
+test_synthetic_terms_are_paired_and_month_is_horizon_fixed (test_contract_book.SyntheticContractBookTests.test_synthetic_terms_are_paired_and_month_is_horizon_fixed) ... ok
+test_old_single_and_default_full_month_still_use_same_physical_prefix (test_crossmonth_engine.CrossMonthEngineTests.test_old_single_and_default_full_month_still_use_same_physical_prefix) ... ok
+test_same_identity_monthly_actions_frozen_october_and_continuous_physics (test_crossmonth_engine.CrossMonthEngineTests.test_same_identity_monthly_actions_frozen_october_and_continuous_physics) ... ok
+test_save_load_exact_replay_and_auditable_crossmonth_zip (test_crossmonth_engine.CrossMonthEngineTests.test_save_load_exact_replay_and_auditable_crossmonth_zip) ... ok
+test_second_natural_month_finalization_appends_only_its_own_adjustments (test_crossmonth_engine.CrossMonthEngineTests.test_second_natural_month_finalization_appends_only_its_own_adjustments) ... ok
+test_new_end_validation_and_legacy_single_full_month_and_horizon_creation (test_crossmonth_http.CrossMonthHttpTests.test_new_end_validation_and_legacy_single_full_month_and_horizon_creation) ... 127.0.0.1 - - [10/Oct/2026 09:07:08] "POST /api/manage/bootstrap HTTP/1.1" 201 -
+127.0.0.1 - - [10/Oct/2026 09:07:08] "POST /api/world/rooms?view=organizer HTTP/1.1" 400 -
+127.0.0.1 - - [10/Oct/2026 09:07:08] "POST /api/world/rooms?view=organizer HTTP/1.1" 201 -
+127.0.0.1 - - [10/Oct/2026 09:07:08] "POST /api/world/rooms?view=organizer HTTP/1.1" 201 -
+127.0.0.1 - - [10/Oct/2026 09:07:09] "POST /api/world/rooms?view=organizer HTTP/1.1" 201 -
+127.0.0.1 - - [10/Oct/2026 09:07:09] "POST /api/world/rooms?view=organizer HTTP/1.1" 201 -
+ok
+test_real_creation_month_window_old_reads_new_month_trade_and_download (test_crossmonth_http.CrossMonthHttpTests.test_real_creation_month_window_old_reads_new_month_trade_and_download) ... 127.0.0.1 - - [10/Oct/2026 09:07:10] "POST /api/manage/bootstrap HTTP/1.1" 201 -
+127.0.0.1 - - [10/Oct/2026 09:07:10] "POST /api/world/rooms?view=organizer HTTP/1.1" 201 -
+127.0.0.1 - - [10/Oct/2026 09:07:10] "POST /api/manage/member HTTP/1.1" 201 -
+127.0.0.1 - - [10/Oct/2026 09:07:10] "POST /api/manage/assign HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:07:10] "POST /api/manage/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:07:10] "GET /api/manage/overview HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:07:10] "POST /api/manage/member HTTP/1.1" 201 -
+127.0.0.1 - - [10/Oct/2026 09:07:10] "POST /api/manage/assign HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:07:11] "POST /api/manage/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:07:11] "GET /api/manage/overview HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:07:11] "POST /api/manage/start HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:07:16] "POST /api/rooms/71bc43ae84df/orders HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:07:16] "POST /api/rooms/71bc43ae84df/orders HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:07:17] "GET /api/world/rooms/71bc43ae84df?view=enterprise HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:07:17] "GET /api/world/rooms/71bc43ae84df?view=organizer HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:07:17] "POST /api/world/rooms/71bc43ae84df/advance?view=organizer HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:07:17] "GET /api/world/rooms/71bc43ae84df?view=organizer HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:07:18] "POST /api/world/rooms/71bc43ae84df/advance?view=organizer HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:07:18] "GET /api/world/rooms/71bc43ae84df?view=organizer HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:07:19] "POST /api/world/rooms/71bc43ae84df/advance?view=organizer HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:07:19] "GET /api/rooms/71bc43ae84df HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:07:19] "GET /api/world/rooms/71bc43ae84df?view=enterprise&delivery_day=2026-11-03 HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:07:19] "POST /api/world/rooms/71bc43ae84df/orders?view=trade&delivery_day=2026-11-03 HTTP/1.1" 400 -
+127.0.0.1 - - [10/Oct/2026 09:07:19] "GET /api/world/rooms/71bc43ae84df?view=enterprise HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:07:19] "GET /api/world/rooms/71bc43ae84df?view=organizer HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:07:20] "POST /api/world/rooms/71bc43ae84df/advance?view=organizer HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:07:20] "GET /api/world/rooms/71bc43ae84df?view=enterprise&delivery_day=2026-11-04 HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:07:20] "POST /api/world/rooms/71bc43ae84df/orders?view=trade&delivery_day=2026-11-04 HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:07:20] "GET /api/world/rooms/71bc43ae84df?view=enterprise&delivery_day=2026-11-04 HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:07:21] "POST /api/world/rooms/71bc43ae84df/orders?view=trade&delivery_day=2026-11-04 HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:07:21] "GET /api/world/rooms/71bc43ae84df?view=enterprise&delivery_day=2026-11-05 HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:07:21] "POST /api/world/rooms/71bc43ae84df/orders?view=trade&delivery_day=2026-11-05 HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:07:21] "GET /api/world/rooms/71bc43ae84df?view=enterprise&delivery_day=2026-11-05 HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:07:21] "POST /api/world/rooms/71bc43ae84df/orders?view=trade&delivery_day=2026-11-05 HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:07:22] "GET /api/world/rooms/71bc43ae84df?view=enterprise HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:07:22] "GET /api/world/rooms/71bc43ae84df?view=enterprise&delivery_day=2026-10-31 HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:07:22] "POST /api/world/rooms/71bc43ae84df/plan HTTP/1.1" 400 -
+127.0.0.1 - - [10/Oct/2026 09:07:22] "POST /api/rooms/71bc43ae84df/orders HTTP/1.1" 400 -
+127.0.0.1 - - [10/Oct/2026 09:07:22] "GET /api/world/rooms/71bc43ae84df?view=organizer HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:07:22] "GET /api/world/rooms/71bc43ae84df?view=organizer HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:07:23] "POST /api/world/rooms/71bc43ae84df/advance?view=organizer HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:07:23] "GET /api/world/rooms/71bc43ae84df?view=organizer HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:07:23] "GET /api/world/rooms/71bc43ae84df?view=organizer HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:07:23] "POST /api/world/rooms/71bc43ae84df/advance?view=organizer HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:07:23] "GET /api/world/rooms/71bc43ae84df?view=organizer HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:07:23] "GET /api/world/rooms/71bc43ae84df?view=organizer HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:07:24] "POST /api/world/rooms/71bc43ae84df/advance?view=organizer HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:07:24] "GET /api/world/rooms/71bc43ae84df?view=organizer HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:07:24] "GET /api/world/rooms/71bc43ae84df?view=organizer HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:07:25] "POST /api/world/rooms/71bc43ae84df/advance?view=organizer HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:07:25] "GET /api/world/rooms/71bc43ae84df?view=organizer HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:07:25] "GET /api/world/rooms/71bc43ae84df?view=enterprise&delivery_day=2026-10-31 HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:07:26] "GET /api/manage/decision-export?room_id=71bc43ae84df HTTP/1.1" 200 -
+ok
+test_existing_order_and_financial_prefix_remain_at_capture_after_real_commit (test_export_transport.ExportSnapshotTests.test_existing_order_and_financial_prefix_remain_at_capture_after_real_commit) ... ok
+test_pending_deduplication_cutoffs_annotations_summary_and_paging (test_export_transport.ExportSnapshotTests.test_pending_deduplication_cutoffs_annotations_summary_and_paging) ... ok
+test_projection_detaches_nested_economic_state_and_never_reads_auth (test_export_transport.ExportSnapshotTests.test_projection_detaches_nested_economic_state_and_never_reads_auth) ... ok
+test_actual_atomic_replace_failure_does_not_publish_or_charge (test_export_transport.ExportTransportHTTPTests.test_actual_atomic_replace_failure_does_not_publish_or_charge) ... 127.0.0.1 - - [10/Oct/2026 09:07:36] "POST /api/manage/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:07:36] "POST /api/manage/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:07:36] "GET /api/manage/overview?room_id=unit00000000 HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:07:36] "POST /api/rooms/unit00000000/orders HTTP/1.1" 503 -
+ok
+test_committed_response_header_and_body_disconnect_never_sends_second_response (test_export_transport.ExportTransportHTTPTests.test_committed_response_header_and_body_disconnect_never_sends_second_response) ... 127.0.0.1 - - [10/Oct/2026 09:07:38] "POST /api/manage/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:07:39] "POST /api/manage/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:07:39] "GET /api/manage/overview?room_id=unit00000000 HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:07:39] "POST /api/rooms/unit00000000/orders HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:07:39] "GET /api/rooms/unit00000000 HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:07:39] "POST /api/rooms/unit00000000/orders HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:07:39] "GET /api/rooms/unit00000000 HTTP/1.1" 200 -
+ok
+test_slow_post_transport_releases_room_lock_before_network_write (test_export_transport.ExportTransportHTTPTests.test_slow_post_transport_releases_room_lock_before_network_write) ... 127.0.0.1 - - [10/Oct/2026 09:07:41] "POST /api/manage/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:07:41] "POST /api/manage/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:07:41] "GET /api/manage/overview?room_id=unit00000000 HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:07:41] "POST /api/rooms/unit00000000/orders HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:07:41] "GET /api/world/rooms/unit00000000?view=trade HTTP/1.1" 200 -
+ok
+test_slow_zip_allows_reads_and_exactly_once_trade_before_completion (test_export_transport.ExportTransportHTTPTests.test_slow_zip_allows_reads_and_exactly_once_trade_before_completion) ... 127.0.0.1 - - [10/Oct/2026 09:07:43] "POST /api/manage/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:07:43] "POST /api/manage/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:07:43] "GET /api/manage/overview?room_id=unit00000000 HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:07:43] "GET /api/world/rooms/unit00000000?view=trade HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:07:43] "GET /api/world/rooms/unit00000000?view=public HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:07:43] "GET /api/world/rooms/unit00000000?view=enterprise HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:07:43] "POST /api/rooms/unit00000000/orders HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:07:44] "GET /api/manage/decision-archive?room_id=unit00000000 HTTP/1.1" 200 -
+ok
+test_two_exports_and_disconnected_zip_allow_independent_read_and_order (test_export_transport.ExportTransportHTTPTests.test_two_exports_and_disconnected_zip_allow_independent_read_and_order) ... 127.0.0.1 - - [10/Oct/2026 09:07:45] "POST /api/manage/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:07:46] "POST /api/manage/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:07:46] "GET /api/manage/overview?room_id=unit00000000 HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:07:46] "GET /api/manage/decision-archive?room_id=unit00000000 HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:07:46] "GET /api/manage/decision-archive?room_id=unit00000000 HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:07:46] "GET /api/world/rooms/unit00000000?view=public HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:07:46] "POST /api/rooms/unit00000000/orders HTTP/1.1" 200 -
+ok
+test_world_plan_commit_survives_body_disconnect_without_false_save_failure (test_export_transport.ExportTransportHTTPTests.test_world_plan_commit_survives_body_disconnect_without_false_save_failure) ... 127.0.0.1 - - [10/Oct/2026 09:07:48] "POST /api/manage/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:07:48] "POST /api/manage/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:07:48] "GET /api/manage/overview?room_id=unit00000000 HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:07:48] "GET /api/world/rooms/unit00000000?view=enterprise HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:07:48] "POST /api/world/rooms/unit00000000/plan?view=enterprise HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:07:48] "GET /api/world/rooms/unit00000000?view=enterprise HTTP/1.1" 200 -
+ok
+test_historical_read_preserves_selected_contracts_without_reopening_writes (test_historical_room_http.HistoricalRoomHttpTests.test_historical_read_preserves_selected_contracts_without_reopening_writes) ... 127.0.0.1 - - [10/Oct/2026 09:07:49] "POST /api/manage/bootstrap HTTP/1.1" 201 -
+127.0.0.1 - - [10/Oct/2026 09:07:49] "POST /api/manage/member HTTP/1.1" 201 -
+127.0.0.1 - - [10/Oct/2026 09:07:49] "POST /api/manage/member HTTP/1.1" 201 -
+127.0.0.1 - - [10/Oct/2026 09:07:49] "POST /api/manage/member HTTP/1.1" 201 -
+127.0.0.1 - - [10/Oct/2026 09:07:51] "POST /api/manage/room HTTP/1.1" 201 -
+127.0.0.1 - - [10/Oct/2026 09:07:51] "POST /api/manage/assign HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:07:51] "POST /api/manage/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:07:52] "POST /api/manage/assign HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:07:52] "POST /api/manage/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:07:52] "POST /api/manage/assign HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:07:52] "POST /api/manage/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:08:09] "POST /api/manage/start HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:08:09] "GET /api/manage/overview?room_id=28955ad65985 HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:08:09] "GET /api/manage/overview?room_id=28955ad65985 HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:08:09] "GET /api/rooms/28955ad65985?delivery_day=2026-10-31 HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:08:09] "GET /api/rooms/28955ad65985?delivery_day=2026-10-31 HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:08:10] "POST /api/rooms/28955ad65985/orders HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:08:10] "POST /api/rooms/28955ad65985/orders HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:08:10] "GET /api/world/rooms/28955ad65985?view=organizer HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:08:22] "POST /api/world/rooms/28955ad65985/advance?view=organizer HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:08:22] "GET /api/rooms/28955ad65985?delivery_day=2026-10-31 HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:08:22] "GET /api/rooms/28955ad65985 HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:08:22] "GET /api/world/rooms/28955ad65985?view=enterprise HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:08:22] "GET /api/rooms/28955ad65985?delivery_day=2026-10-31 HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:08:22] "GET /api/rooms/28955ad65985 HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:08:23] "GET /api/world/rooms/28955ad65985?view=enterprise HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:08:23] "GET /api/rooms/28955ad65985?delivery_day=2026-10-28 HTTP/1.1" 400 -
+127.0.0.1 - - [10/Oct/2026 09:08:23] "GET /api/world/rooms/28955ad65985?delivery_day=2026-10-28 HTTP/1.1" 400 -
+127.0.0.1 - - [10/Oct/2026 09:08:23] "GET /api/rooms/28955ad65985?delivery_day=2026-11-01 HTTP/1.1" 400 -
+127.0.0.1 - - [10/Oct/2026 09:08:23] "GET /api/world/rooms/28955ad65985?delivery_day=2026-11-01 HTTP/1.1" 400 -
+127.0.0.1 - - [10/Oct/2026 09:08:23] "GET /api/rooms/28955ad65985?delivery_day=invalid HTTP/1.1" 400 -
+127.0.0.1 - - [10/Oct/2026 09:08:23] "GET /api/world/rooms/28955ad65985?delivery_day=invalid HTTP/1.1" 400 -
+127.0.0.1 - - [10/Oct/2026 09:08:23] "POST /api/rooms/28955ad65985/orders HTTP/1.1" 400 -
+127.0.0.1 - - [10/Oct/2026 09:08:24] "POST /api/rooms/28955ad65985/orders HTTP/1.1" 400 -
+127.0.0.1 - - [10/Oct/2026 09:08:24] "GET /api/world/rooms/28955ad65985?view=enterprise HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:08:24] "POST /api/world/rooms/28955ad65985/plan HTTP/1.1" 400 -
+127.0.0.1 - - [10/Oct/2026 09:08:24] "GET /api/world/rooms/28955ad65985?view=organizer HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:08:36] "POST /api/world/rooms/28955ad65985/advance?view=organizer HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:08:36] "GET /api/world/rooms/28955ad65985?view=organizer HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:08:57] "POST /api/world/rooms/28955ad65985/advance?view=organizer HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:08:57] "GET /api/rooms/28955ad65985?delivery_day=2026-10-31 HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:08:57] "GET /api/rooms/28955ad65985 HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:08:58] "GET /api/world/rooms/28955ad65985?view=enterprise HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:08:58] "GET /api/rooms/28955ad65985?delivery_day=2026-10-31 HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:08:58] "GET /api/rooms/28955ad65985 HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:08:58] "GET /api/world/rooms/28955ad65985?view=enterprise HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:08:58] "GET /api/rooms/28955ad65985?delivery_day=2026-10-28 HTTP/1.1" 400 -
+127.0.0.1 - - [10/Oct/2026 09:08:58] "GET /api/world/rooms/28955ad65985?delivery_day=2026-10-28 HTTP/1.1" 400 -
+127.0.0.1 - - [10/Oct/2026 09:08:58] "GET /api/rooms/28955ad65985?delivery_day=2026-11-01 HTTP/1.1" 400 -
+127.0.0.1 - - [10/Oct/2026 09:08:58] "GET /api/world/rooms/28955ad65985?delivery_day=2026-11-01 HTTP/1.1" 400 -
+127.0.0.1 - - [10/Oct/2026 09:08:58] "GET /api/rooms/28955ad65985?delivery_day=invalid HTTP/1.1" 400 -
+127.0.0.1 - - [10/Oct/2026 09:08:58] "GET /api/world/rooms/28955ad65985?delivery_day=invalid HTTP/1.1" 400 -
+127.0.0.1 - - [10/Oct/2026 09:08:58] "POST /api/rooms/28955ad65985/orders HTTP/1.1" 400 -
+127.0.0.1 - - [10/Oct/2026 09:08:58] "POST /api/rooms/28955ad65985/orders HTTP/1.1" 400 -
+127.0.0.1 - - [10/Oct/2026 09:08:58] "GET /api/world/rooms/28955ad65985?view=enterprise HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:08:59] "POST /api/world/rooms/28955ad65985/plan HTTP/1.1" 400 -
+ok
+test_parallel_orders_have_unique_ids_and_exact_action_charges (test_integrity.ConcurrentRequestTests.test_parallel_orders_have_unique_ids_and_exact_action_charges) ... 127.0.0.1 - - [10/Oct/2026 09:09:19] "POST /api/rooms/parallel0001/orders HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:09:19] "POST /api/rooms/parallel0001/orders HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:09:20] "POST /api/rooms/parallel0001/orders HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:09:20] "POST /api/rooms/parallel0001/orders HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:09:21] "POST /api/rooms/parallel0001/orders HTTP/1.1" 200 -
+ok
+test_no_phantom_power_and_randomized_nodal_balance (test_integrity.GridConservationTests.test_no_phantom_power_and_randomized_nodal_balance) ... ok
+test_stranded_generation_can_require_imports_even_with_total_surplus (test_integrity.GridConservationTests.test_stranded_generation_can_require_imports_even_with_total_surplus) ... ok
+test_disabled_admin_cannot_read_previous_room_after_restart (test_integrity.IntegrityTests.test_disabled_admin_cannot_read_previous_room_after_restart) ... 127.0.0.1 - - [10/Oct/2026 09:09:22] "POST /api/manage/bootstrap HTTP/1.1" 201 -
+127.0.0.1 - - [10/Oct/2026 09:09:22] "POST /api/manage/administrator HTTP/1.1" 201 -
+127.0.0.1 - - [10/Oct/2026 09:09:22] "POST /api/manage/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:09:23] "POST /api/manage/room HTTP/1.1" 201 -
+127.0.0.1 - - [10/Oct/2026 09:09:23] "GET /api/manage/overview HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:09:38] "GET /api/rooms/7768b589c417/export HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:09:41] "POST /api/manage/room HTTP/1.1" 201 -
+127.0.0.1 - - [10/Oct/2026 09:09:41] "POST /api/manage/account-status HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:09:41] "GET /api/rooms/7768b589c417/export HTTP/1.1" 403 -
+127.0.0.1 - - [10/Oct/2026 09:09:41] "GET /api/rooms/7768b589c417/export HTTP/1.1" 403 -
+127.0.0.1 - - [10/Oct/2026 09:09:41] "POST /api/rooms/7768b589c417/join HTTP/1.1" 403 -
+ok
+test_invalid_decision_evidence_remains_exportable (test_integrity.IntegrityTests.test_invalid_decision_evidence_remains_exportable) ... ok
+test_public_null_invite_and_nonfinite_json_rejected (test_integrity.IntegrityTests.test_public_null_invite_and_nonfinite_json_rejected) ... 127.0.0.1 - - [10/Oct/2026 09:09:44] "POST /api/rooms/safetytest01/join HTTP/1.1" 400 -
+127.0.0.1 - - [10/Oct/2026 09:09:44] "POST /api/rooms/safetytest01/join HTTP/1.1" 400 -
+127.0.0.1 - - [10/Oct/2026 09:09:44] "POST /api/rooms/safetytest01/join HTTP/1.1" 400 -
+127.0.0.1 - - [10/Oct/2026 09:09:44] "POST /api/rooms/safetytest01/join HTTP/1.1" 400 -
+127.0.0.1 - - [10/Oct/2026 09:09:44] "POST /api/rooms/safetytest01/orders HTTP/1.1" 400 -
+127.0.0.1 - - [10/Oct/2026 09:09:44] "POST /api/rooms/safetytest01/orders HTTP/1.1" 400 -
+127.0.0.1 - - [10/Oct/2026 09:09:44] "POST /api/rooms/safetytest01/orders HTTP/1.1" 400 -
+ok
+test_discarded_generation_is_not_metered_as_sold_electricity (test_integrity.MeteringTests.test_discarded_generation_is_not_metered_as_sold_electricity) ... ok
+test_incompatible_replay_fails_without_overwriting_archive (test_integrity.ObservationAndPolicyTests.test_incompatible_replay_fails_without_overwriting_archive) ... ok
+test_observation_version_is_seat_bound_and_references_original_payload (test_integrity.ObservationAndPolicyTests.test_observation_version_is_seat_bound_and_references_original_payload) ... ok
+test_opening_has_no_hidden_ai_priority_and_no_two_round_limit (test_integrity.ObservationAndPolicyTests.test_opening_has_no_hidden_ai_priority_and_no_two_round_limit) ... ok
+test_policy_can_wait_cancel_and_submit_using_one_interface (test_integrity.ObservationAndPolicyTests.test_policy_can_wait_cancel_and_submit_using_one_interface) ... ok
+test_failed_matched_order_keeps_book_actions_audit_and_archive_unchanged (test_integrity.OriginalTerminalCommitTests.test_failed_matched_order_keeps_book_actions_audit_and_archive_unchanged) ... 127.0.0.1 - - [10/Oct/2026 09:11:04] "POST /api/rooms/atomicroom01/orders HTTP/1.1" 503 -
+ok
+test_failed_terminal_cancel_keeps_quote_and_action_charge_unchanged (test_integrity.OriginalTerminalCommitTests.test_failed_terminal_cancel_keeps_quote_and_action_charge_unchanged) ... 127.0.0.1 - - [10/Oct/2026 09:11:52] "POST /api/rooms/atomicroom02/cancel HTTP/1.1" 503 -
+ok
+test_dispatch_carries_state_and_scales_hydro (test_integrity.PhysicalStateTests.test_dispatch_carries_state_and_scales_hydro) ... ok
+test_generator_forecast_does_not_read_actual_or_grid (test_integrity.PhysicalStateTests.test_generator_forecast_does_not_read_actual_or_grid) ... ok
+test_physical_cache_invalidates_downstream_days (test_integrity.PhysicalStateTests.test_physical_cache_invalidates_downstream_days) ... ok
+test_shutdown_ramp_does_not_count_as_off_time (test_integrity.PhysicalStateTests.test_shutdown_ramp_does_not_count_as_off_time) ... ok
+test_second_writer_is_rejected_and_lock_is_released (test_integrity.ProcessLockTests.test_second_writer_is_rejected_and_lock_is_released) ... ok
+test_admin_assignment_and_member_self_selection (test_management.ManagementWorkflowTest.test_admin_assignment_and_member_self_selection) ... 127.0.0.1 - - [10/Oct/2026 09:11:53] "GET /api/manage/bootstrap HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:11:54] "POST /api/manage/bootstrap HTTP/1.1" 201 -
+127.0.0.1 - - [10/Oct/2026 09:11:54] "GET /api/manage/bootstrap HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:11:54] "POST /api/manage/member HTTP/1.1" 201 -
+127.0.0.1 - - [10/Oct/2026 09:11:54] "POST /api/manage/member HTTP/1.1" 201 -
+127.0.0.1 - - [10/Oct/2026 09:11:55] "POST /api/manage/room HTTP/1.1" 201 -
+127.0.0.1 - - [10/Oct/2026 09:11:55] "POST /api/manage/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:11:55] "POST /api/manage/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:11:55] "POST /api/manage/claim HTTP/1.1" 403 -
+127.0.0.1 - - [10/Oct/2026 09:11:55] "POST /api/manage/assign HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:11:55] "POST /api/manage/claim HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:11:55] "GET /api/manage/overview HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:12:13] "GET /api/rooms/72131abffc52 HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:12:19] "POST /api/manage/start HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:12:19] "GET /api/manage/overview HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:12:19] "GET /api/rooms/72131abffc52?delivery_day=2026-10-31 HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:12:20] "GET /api/rooms/72131abffc52?delivery_day=2026-11-01 HTTP/1.1" 400 -
+127.0.0.1 - - [10/Oct/2026 09:12:21] "POST /api/rooms/72131abffc52/ai-round HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:12:22] "GET /api/manage/decision-report HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:12:23] "POST /api/rooms/72131abffc52/orders HTTP/1.1" 400 -
+127.0.0.1 - - [10/Oct/2026 09:12:23] "POST /api/rooms/72131abffc52/orders HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:12:25] "GET /api/manage/decision-report?seat_id=load_cement_002 HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:12:25] "POST /api/manage/annotate-decision HTTP/1.1" 201 -
+127.0.0.1 - - [10/Oct/2026 09:12:27] "GET /api/manage/decision-export HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:12:30] "GET /api/manage/decision-archive HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:12:31] "GET /api/manage/decision-report HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:12:31] "GET /api/manage/decision-report HTTP/1.1" 202 -
+127.0.0.1 - - [10/Oct/2026 09:12:31] "GET /api/manage/decision-report HTTP/1.1" 202 -
+127.0.0.1 - - [10/Oct/2026 09:12:31] "GET /api/manage/decision-report HTTP/1.1" 202 -
+127.0.0.1 - - [10/Oct/2026 09:12:31] "GET /api/manage/decision-report HTTP/1.1" 202 -
+127.0.0.1 - - [10/Oct/2026 09:12:31] "GET /api/manage/decision-report HTTP/1.1" 202 -
+127.0.0.1 - - [10/Oct/2026 09:12:31] "GET /api/manage/decision-report HTTP/1.1" 202 -
+127.0.0.1 - - [10/Oct/2026 09:12:31] "GET /api/manage/decision-report HTTP/1.1" 202 -
+127.0.0.1 - - [10/Oct/2026 09:12:31] "GET /api/manage/decision-report HTTP/1.1" 202 -
+127.0.0.1 - - [10/Oct/2026 09:12:31] "GET /api/manage/decision-report HTTP/1.1" 202 -
+127.0.0.1 - - [10/Oct/2026 09:12:32] "GET /api/manage/decision-report HTTP/1.1" 202 -
+127.0.0.1 - - [10/Oct/2026 09:12:32] "GET /api/manage/decision-report HTTP/1.1" 202 -
+127.0.0.1 - - [10/Oct/2026 09:12:32] "GET /api/manage/decision-report HTTP/1.1" 202 -
+127.0.0.1 - - [10/Oct/2026 09:12:32] "GET /api/manage/decision-report HTTP/1.1" 202 -
+127.0.0.1 - - [10/Oct/2026 09:12:32] "GET /api/manage/decision-report HTTP/1.1" 202 -
+127.0.0.1 - - [10/Oct/2026 09:12:32] "GET /api/manage/decision-report HTTP/1.1" 202 -
+127.0.0.1 - - [10/Oct/2026 09:12:32] "GET /api/manage/decision-report HTTP/1.1" 202 -
+127.0.0.1 - - [10/Oct/2026 09:12:33] "GET /api/manage/decision-report HTTP/1.1" 202 -
+127.0.0.1 - - [10/Oct/2026 09:12:33] "GET /api/manage/decision-report HTTP/1.1" 202 -
+127.0.0.1 - - [10/Oct/2026 09:12:33] "GET /api/manage/decision-report HTTP/1.1" 202 -
+127.0.0.1 - - [10/Oct/2026 09:12:34] "GET /api/manage/decision-report HTTP/1.1" 202 -
+127.0.0.1 - - [10/Oct/2026 09:12:34] "GET /api/manage/decision-report HTTP/1.1" 202 -
+127.0.0.1 - - [10/Oct/2026 09:12:34] "GET /api/manage/decision-report HTTP/1.1" 202 -
+127.0.0.1 - - [10/Oct/2026 09:12:35] "GET /api/manage/decision-report HTTP/1.1" 202 -
+127.0.0.1 - - [10/Oct/2026 09:12:35] "GET /api/manage/decision-report HTTP/1.1" 202 -
+127.0.0.1 - - [10/Oct/2026 09:12:36] "GET /api/manage/decision-report HTTP/1.1" 202 -
+127.0.0.1 - - [10/Oct/2026 09:12:36] "GET /api/manage/decision-report HTTP/1.1" 202 -
+127.0.0.1 - - [10/Oct/2026 09:12:36] "GET /api/manage/decision-report HTTP/1.1" 202 -
+127.0.0.1 - - [10/Oct/2026 09:12:37] "GET /api/manage/decision-report HTTP/1.1" 202 -
+127.0.0.1 - - [10/Oct/2026 09:12:37] "GET /api/manage/decision-report HTTP/1.1" 202 -
+127.0.0.1 - - [10/Oct/2026 09:12:37] "GET /api/manage/decision-report HTTP/1.1" 202 -
+127.0.0.1 - - [10/Oct/2026 09:12:38] "GET /api/manage/decision-report HTTP/1.1" 202 -
+127.0.0.1 - - [10/Oct/2026 09:12:38] "GET /api/manage/decision-report HTTP/1.1" 202 -
+127.0.0.1 - - [10/Oct/2026 09:12:38] "GET /api/manage/decision-report HTTP/1.1" 202 -
+127.0.0.1 - - [10/Oct/2026 09:12:39] "GET /api/manage/decision-report HTTP/1.1" 202 -
+127.0.0.1 - - [10/Oct/2026 09:12:39] "GET /api/manage/decision-report HTTP/1.1" 202 -
+127.0.0.1 - - [10/Oct/2026 09:12:39] "GET /api/manage/decision-report HTTP/1.1" 202 -
+127.0.0.1 - - [10/Oct/2026 09:12:40] "GET /api/manage/decision-report HTTP/1.1" 202 -
+127.0.0.1 - - [10/Oct/2026 09:12:40] "GET /api/manage/decision-report HTTP/1.1" 202 -
+127.0.0.1 - - [10/Oct/2026 09:12:40] "GET /api/manage/decision-report HTTP/1.1" 202 -
+127.0.0.1 - - [10/Oct/2026 09:12:41] "GET /api/manage/decision-report HTTP/1.1" 202 -
+127.0.0.1 - - [10/Oct/2026 09:12:41] "GET /api/manage/decision-report HTTP/1.1" 202 -
+127.0.0.1 - - [10/Oct/2026 09:12:41] "GET /api/manage/decision-report HTTP/1.1" 202 -
+127.0.0.1 - - [10/Oct/2026 09:12:42] "GET /api/manage/decision-report HTTP/1.1" 202 -
+127.0.0.1 - - [10/Oct/2026 09:12:42] "GET /api/manage/decision-report HTTP/1.1" 202 -
+127.0.0.1 - - [10/Oct/2026 09:12:43] "GET /api/manage/decision-report HTTP/1.1" 202 -
+127.0.0.1 - - [10/Oct/2026 09:12:43] "GET /api/manage/decision-report HTTP/1.1" 202 -
+127.0.0.1 - - [10/Oct/2026 09:12:44] "GET /api/manage/decision-report HTTP/1.1" 202 -
+127.0.0.1 - - [10/Oct/2026 09:12:44] "GET /api/manage/decision-report HTTP/1.1" 202 -
+127.0.0.1 - - [10/Oct/2026 09:12:44] "GET /api/manage/decision-report HTTP/1.1" 202 -
+127.0.0.1 - - [10/Oct/2026 09:12:45] "GET /api/manage/decision-report HTTP/1.1" 202 -
+127.0.0.1 - - [10/Oct/2026 09:12:45] "GET /api/manage/decision-report HTTP/1.1" 202 -
+127.0.0.1 - - [10/Oct/2026 09:12:45] "GET /api/manage/decision-report HTTP/1.1" 202 -
+127.0.0.1 - - [10/Oct/2026 09:12:46] "GET /api/manage/decision-report HTTP/1.1" 202 -
+127.0.0.1 - - [10/Oct/2026 09:12:46] "GET /api/manage/decision-report HTTP/1.1" 202 -
+127.0.0.1 - - [10/Oct/2026 09:12:46] "GET /api/manage/decision-report HTTP/1.1" 202 -
+127.0.0.1 - - [10/Oct/2026 09:12:47] "GET /api/manage/decision-report HTTP/1.1" 202 -
+127.0.0.1 - - [10/Oct/2026 09:12:47] "GET /api/manage/decision-report HTTP/1.1" 202 -
+127.0.0.1 - - [10/Oct/2026 09:12:48] "GET /api/manage/decision-report HTTP/1.1" 202 -
+127.0.0.1 - - [10/Oct/2026 09:12:48] "GET /api/manage/decision-report HTTP/1.1" 202 -
+127.0.0.1 - - [10/Oct/2026 09:12:48] "GET /api/manage/decision-report HTTP/1.1" 202 -
+127.0.0.1 - - [10/Oct/2026 09:12:48] "GET /api/manage/decision-report HTTP/1.1" 202 -
+127.0.0.1 - - [10/Oct/2026 09:12:48] "GET /api/manage/decision-report HTTP/1.1" 202 -
+127.0.0.1 - - [10/Oct/2026 09:12:48] "GET /api/manage/decision-report HTTP/1.1" 202 -
+127.0.0.1 - - [10/Oct/2026 09:12:49] "GET /api/manage/decision-report HTTP/1.1" 202 -
+127.0.0.1 - - [10/Oct/2026 09:12:49] "GET /api/manage/decision-report HTTP/1.1" 202 -
+127.0.0.1 - - [10/Oct/2026 09:12:49] "GET /api/manage/decision-report HTTP/1.1" 202 -
+127.0.0.1 - - [10/Oct/2026 09:12:49] "GET /api/manage/decision-report HTTP/1.1" 202 -
+127.0.0.1 - - [10/Oct/2026 09:12:49] "GET /api/manage/decision-report HTTP/1.1" 202 -
+127.0.0.1 - - [10/Oct/2026 09:12:49] "GET /api/manage/decision-report HTTP/1.1" 202 -
+127.0.0.1 - - [10/Oct/2026 09:12:49] "GET /api/manage/decision-report HTTP/1.1" 202 -
+127.0.0.1 - - [10/Oct/2026 09:12:49] "GET /api/manage/decision-report HTTP/1.1" 202 -
+127.0.0.1 - - [10/Oct/2026 09:12:49] "GET /api/manage/decision-report HTTP/1.1" 202 -
+127.0.0.1 - - [10/Oct/2026 09:12:49] "GET /api/manage/decision-report HTTP/1.1" 202 -
+127.0.0.1 - - [10/Oct/2026 09:12:50] "GET /api/manage/decision-report HTTP/1.1" 202 -
+127.0.0.1 - - [10/Oct/2026 09:12:50] "GET /api/manage/decision-report HTTP/1.1" 202 -
+127.0.0.1 - - [10/Oct/2026 09:12:51] "GET /api/manage/decision-report HTTP/1.1" 200 -
+ok
+test_bulk_creation_and_assignment_validate_entire_batch (test_management.ManagementWorkflowTest.test_bulk_creation_and_assignment_validate_entire_batch) ... 127.0.0.1 - - [10/Oct/2026 09:12:51] "POST /api/manage/bootstrap HTTP/1.1" 201 -
+127.0.0.1 - - [10/Oct/2026 09:12:52] "POST /api/manage/members-bulk HTTP/1.1" 201 -
+127.0.0.1 - - [10/Oct/2026 09:12:52] "POST /api/manage/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:12:52] "POST /api/manage/members-bulk HTTP/1.1" 400 -
+127.0.0.1 - - [10/Oct/2026 09:12:52] "GET /api/manage/overview HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:12:53] "POST /api/manage/room HTTP/1.1" 201 -
+127.0.0.1 - - [10/Oct/2026 09:12:53] "POST /api/manage/assign-bulk HTTP/1.1" 400 -
+127.0.0.1 - - [10/Oct/2026 09:12:53] "GET /api/manage/overview HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:12:53] "POST /api/manage/assign-bulk HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:12:53] "GET /api/manage/overview HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:12:53] "POST /api/manage/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:12:53] "POST /api/manage/assign-bulk HTTP/1.1" 403 -
+ok
+test_existing_first_admin_becomes_super_admin (test_management.ManagementWorkflowTest.test_existing_first_admin_becomes_super_admin) ... ok
+test_super_admin_can_manage_admins_and_revoke_access (test_management.ManagementWorkflowTest.test_super_admin_can_manage_admins_and_revoke_access) ... 127.0.0.1 - - [10/Oct/2026 09:12:54] "POST /api/manage/bootstrap HTTP/1.1" 201 -
+127.0.0.1 - - [10/Oct/2026 09:12:55] "GET /api/manage/overview HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:12:55] "POST /api/manage/administrator HTTP/1.1" 201 -
+127.0.0.1 - - [10/Oct/2026 09:12:55] "POST /api/manage/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:12:55] "POST /api/manage/member HTTP/1.1" 201 -
+127.0.0.1 - - [10/Oct/2026 09:12:56] "POST /api/manage/room HTTP/1.1" 201 -
+127.0.0.1 - - [10/Oct/2026 09:12:56] "POST /api/manage/assign HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:12:56] "POST /api/manage/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:12:56] "GET /api/manage/overview HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:13:15] "GET /api/rooms/a84939e4fa4e HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:13:15] "POST /api/manage/account-password HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:13:16] "GET /api/rooms/a84939e4fa4e HTTP/1.1" 403 -
+127.0.0.1 - - [10/Oct/2026 09:13:16] "POST /api/manage/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:13:16] "GET /api/manage/overview HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:13:16] "GET /api/rooms/a84939e4fa4e HTTP/1.1" 202 -
+127.0.0.1 - - [10/Oct/2026 09:13:16] "GET /api/rooms/a84939e4fa4e HTTP/1.1" 202 -
+127.0.0.1 - - [10/Oct/2026 09:13:16] "GET /api/rooms/a84939e4fa4e HTTP/1.1" 202 -
+127.0.0.1 - - [10/Oct/2026 09:13:16] "GET /api/rooms/a84939e4fa4e HTTP/1.1" 202 -
+127.0.0.1 - - [10/Oct/2026 09:13:16] "GET /api/rooms/a84939e4fa4e HTTP/1.1" 202 -
+127.0.0.1 - - [10/Oct/2026 09:13:16] "GET /api/rooms/a84939e4fa4e HTTP/1.1" 202 -
+127.0.0.1 - - [10/Oct/2026 09:13:17] "GET /api/rooms/a84939e4fa4e HTTP/1.1" 202 -
+127.0.0.1 - - [10/Oct/2026 09:13:17] "GET /api/rooms/a84939e4fa4e HTTP/1.1" 202 -
+127.0.0.1 - - [10/Oct/2026 09:13:17] "GET /api/rooms/a84939e4fa4e HTTP/1.1" 202 -
+127.0.0.1 - - [10/Oct/2026 09:13:17] "GET /api/rooms/a84939e4fa4e HTTP/1.1" 202 -
+127.0.0.1 - - [10/Oct/2026 09:13:17] "GET /api/rooms/a84939e4fa4e HTTP/1.1" 202 -
+127.0.0.1 - - [10/Oct/2026 09:13:17] "GET /api/rooms/a84939e4fa4e HTTP/1.1" 202 -
+127.0.0.1 - - [10/Oct/2026 09:13:17] "GET /api/rooms/a84939e4fa4e HTTP/1.1" 202 -
+127.0.0.1 - - [10/Oct/2026 09:13:31] "GET /api/rooms/a84939e4fa4e HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:13:31] "GET /api/manage/overview HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:13:31] "GET /api/rooms/a84939e4fa4e HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:13:31] "POST /api/manage/administrator HTTP/1.1" 403 -
+127.0.0.1 - - [10/Oct/2026 09:13:32] "POST /api/manage/account-password HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:13:32] "GET /api/rooms/a84939e4fa4e HTTP/1.1" 403 -
+127.0.0.1 - - [10/Oct/2026 09:13:32] "GET /api/manage/overview HTTP/1.1" 403 -
+127.0.0.1 - - [10/Oct/2026 09:13:32] "POST /api/manage/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:13:32] "GET /api/manage/overview HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:13:32] "GET /api/rooms/a84939e4fa4e HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:13:32] "POST /api/manage/account-status HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:13:32] "GET /api/rooms/a84939e4fa4e HTTP/1.1" 403 -
+127.0.0.1 - - [10/Oct/2026 09:13:32] "GET /api/manage/overview HTTP/1.1" 403 -
+127.0.0.1 - - [10/Oct/2026 09:13:32] "POST /api/manage/login HTTP/1.1" 403 -
+127.0.0.1 - - [10/Oct/2026 09:13:32] "POST /api/manage/account-status HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:13:32] "POST /api/manage/login HTTP/1.1" 200 -
+ok
+test_crossmonth_options_assignment_and_start_use_same_authority (test_management_room_configuration.ManagementRoomConfigurationTests.test_crossmonth_options_assignment_and_start_use_same_authority) ... 127.0.0.1 - - [10/Oct/2026 09:13:33] "POST /api/manage/bootstrap HTTP/1.1" 201 -
+127.0.0.1 - - [10/Oct/2026 09:13:33] "POST /api/manage/room HTTP/1.1" 201 -
+127.0.0.1 - - [10/Oct/2026 09:13:33] "GET /api/world/rooms/28ff734610e7?view=organizer HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:13:33] "POST /api/manage/member HTTP/1.1" 201 -
+127.0.0.1 - - [10/Oct/2026 09:13:34] "POST /api/manage/assign HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:13:34] "POST /api/manage/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:13:34] "GET /api/manage/overview HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:13:34] "POST /api/manage/start HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:13:34] "GET /api/world/rooms/28ff734610e7?view=enterprise HTTP/1.1" 200 -
+ok
+test_invalid_explicit_options_do_not_create_or_change_management (test_management_room_configuration.ManagementRoomConfigurationTests.test_invalid_explicit_options_do_not_create_or_change_management) ... 127.0.0.1 - - [10/Oct/2026 09:13:35] "POST /api/manage/bootstrap HTTP/1.1" 201 -
+127.0.0.1 - - [10/Oct/2026 09:13:35] "POST /api/manage/room HTTP/1.1" 400 -
+127.0.0.1 - - [10/Oct/2026 09:13:36] "POST /api/manage/room HTTP/1.1" 400 -
+127.0.0.1 - - [10/Oct/2026 09:13:36] "POST /api/manage/room HTTP/1.1" 400 -
+127.0.0.1 - - [10/Oct/2026 09:13:36] "POST /api/manage/room HTTP/1.1" 400 -
+127.0.0.1 - - [10/Oct/2026 09:13:36] "POST /api/manage/room HTTP/1.1" 400 -
+127.0.0.1 - - [10/Oct/2026 09:13:36] "POST /api/manage/room HTTP/1.1" 400 -
+ok
+test_legacy_missing_options_preserve_month_end (test_management_room_configuration.ManagementRoomConfigurationTests.test_legacy_missing_options_preserve_month_end) ... 127.0.0.1 - - [10/Oct/2026 09:13:37] "POST /api/manage/bootstrap HTTP/1.1" 201 -
+127.0.0.1 - - [10/Oct/2026 09:13:37] "POST /api/manage/room HTTP/1.1" 201 -
+127.0.0.1 - - [10/Oct/2026 09:13:37] "GET /api/world/rooms/0ce2464ed8e1?view=organizer HTTP/1.1" 200 -
+ok
+test_market_calendar_does_not_claim_month_end_or_weekend_is_open (test_market_availability.MarketAvailabilityTests.test_market_calendar_does_not_claim_month_end_or_weekend_is_open) ... ok
+test_pausing_time_keeps_legitimate_market_open (test_market_availability.MarketAvailabilityTests.test_pausing_time_keeps_legitimate_market_open) ... ok
+test_physical_and_terminal_states_take_precedence_over_calendar (test_market_availability.MarketAvailabilityTests.test_physical_and_terminal_states_take_precedence_over_calendar) ... ok
+test_cold_overview_202_contains_only_public_account_and_the_authenticated_target (test_member_implicit_room_http.MemberImplicitRoomHTTPTests.test_cold_overview_202_contains_only_public_account_and_the_authenticated_target) ... 127.0.0.1 - - [10/Oct/2026 09:13:40] "POST /api/manage/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:13:40] "GET /api/manage/overview?room_id=unit00000001 HTTP/1.1" 202 -
+127.0.0.1 - - [10/Oct/2026 09:13:40] "GET /api/manage/overview?room_id=unit00000000 HTTP/1.1" 403 -
+127.0.0.1 - - [10/Oct/2026 09:13:40] "GET /api/manage/overview HTTP/1.1" 202 -
+127.0.0.1 - - [10/Oct/2026 09:13:40] "GET /api/manage/overview?room_id=unit00000001 HTTP/1.1" 202 -
+127.0.0.1 - - [10/Oct/2026 09:13:41] "GET /api/manage/overview?room_id=unit00000001 HTTP/1.1" 202 -
+127.0.0.1 - - [10/Oct/2026 09:13:41] "GET /api/manage/overview?room_id=unit00000001 HTTP/1.1" 202 -
+127.0.0.1 - - [10/Oct/2026 09:13:41] "GET /api/manage/overview?room_id=unit00000001 HTTP/1.1" 202 -
+127.0.0.1 - - [10/Oct/2026 09:13:41] "GET /api/manage/overview?room_id=unit00000001 HTTP/1.1" 202 -
+127.0.0.1 - - [10/Oct/2026 09:13:41] "GET /api/manage/overview?room_id=unit00000001 HTTP/1.1" 200 -
+ok
+test_disjoint_members_use_their_own_implicit_room_without_weakening_explicit_scope (test_member_implicit_room_http.MemberImplicitRoomHTTPTests.test_disjoint_members_use_their_own_implicit_room_without_weakening_explicit_scope) ... 127.0.0.1 - - [10/Oct/2026 09:13:45] "POST /api/manage/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:13:45] "GET /api/manage/overview HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:13:45] "GET /api/world?view=enterprise HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:13:45] "GET /api/manage/overview?room_id=unit00000001 HTTP/1.1" 403 -
+127.0.0.1 - - [10/Oct/2026 09:13:45] "GET /api/world?view=enterprise&room_id=unit00000001 HTTP/1.1" 403 -
+127.0.0.1 - - [10/Oct/2026 09:13:45] "GET /api/world/rooms/unit00000001?view=enterprise HTTP/1.1" 403 -
+127.0.0.1 - - [10/Oct/2026 09:13:45] "GET /api/world?view=organizer HTTP/1.1" 403 -
+127.0.0.1 - - [10/Oct/2026 09:13:45] "POST /api/manage/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:13:45] "GET /api/manage/overview HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:13:45] "GET /api/world?view=enterprise HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:13:45] "GET /api/manage/overview?room_id=unit00000000 HTTP/1.1" 403 -
+127.0.0.1 - - [10/Oct/2026 09:13:45] "GET /api/world?view=enterprise&room_id=unit00000000 HTTP/1.1" 403 -
+127.0.0.1 - - [10/Oct/2026 09:13:45] "GET /api/world/rooms/unit00000000?view=enterprise HTTP/1.1" 403 -
+127.0.0.1 - - [10/Oct/2026 09:13:45] "GET /api/world?view=organizer HTTP/1.1" 403 -
+ok
+test_teacher_default_and_unclaimed_member_do_not_inherit_another_identity (test_member_implicit_room_http.MemberImplicitRoomHTTPTests.test_teacher_default_and_unclaimed_member_do_not_inherit_another_identity) ... 127.0.0.1 - - [10/Oct/2026 09:13:48] "POST /api/manage/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:13:48] "GET /api/manage/overview HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:13:48] "GET /api/world?view=organizer HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:13:48] "POST /api/manage/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:13:48] "GET /api/manage/overview HTTP/1.1" 403 -
+127.0.0.1 - - [10/Oct/2026 09:13:48] "GET /api/world?view=enterprise HTTP/1.1" 403 -
+127.0.0.1 - - [10/Oct/2026 09:13:49] "POST /api/manage/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:13:49] "GET /api/manage/overview HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:13:49] "GET /api/world?view=enterprise HTTP/1.1" 200 -
+ok
+test_missing_sample_stays_explicit_and_month_correction_preserves_history (test_monthly_contract_adjustments.MonthlyContractAdjustments.test_missing_sample_stays_explicit_and_month_correction_preserves_history) ... ok
+test_partial_month_end_is_not_claimed_as_final_monthly_reference (test_monthly_contract_adjustments.MonthlyContractAdjustments.test_partial_month_end_is_not_claimed_as_final_monthly_reference) ... ok
+test_production_restart_rebuilds_original_and_adjustment_identically (test_monthly_contract_adjustments.MonthlyContractAdjustments.test_production_restart_rebuilds_original_and_adjustment_identically) ... ok
+test_teacher_json_exports_nonzero_adjustments_and_matches_archive (test_monthly_contract_adjustments.MonthlyContractAdjustments.test_teacher_json_exports_nonzero_adjustments_and_matches_archive) ... ok
+test_batch_24_then_cancel_24_costs_25_and_replays (test_room.RoomTests.test_batch_24_then_cancel_24_costs_25_and_replays) ... ok
+test_batch_invalid_row_is_atomic_and_one_remaining_action_suffices (test_room.RoomTests.test_batch_invalid_row_is_atomic_and_one_remaining_action_suffices) ... ok
+test_cancellation_rejects_multiple_periods_and_counts_same_period_once (test_room.RoomTests.test_cancellation_rejects_multiple_periods_and_counts_same_period_once) ... ok
+test_empty_legacy_room_can_reopen_with_new_roster (test_room.RoomTests.test_empty_legacy_room_can_reopen_with_new_roster) ... ok
+test_http_room_tokens_and_organizer_controls (test_room.RoomTests.test_http_room_tokens_and_organizer_controls) ... 127.0.0.1 - - [10/Oct/2026 09:15:19] "POST /api/rooms HTTP/1.1" 201 -
+127.0.0.1 - - [10/Oct/2026 09:15:19] "POST /api/rooms/5890bcd4f068/lobby HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:15:35] "POST /api/rooms/5890bcd4f068/join HTTP/1.1" 201 -
+127.0.0.1 - - [10/Oct/2026 09:15:35] "POST /api/rooms/5890bcd4f068/join HTTP/1.1" 201 -
+127.0.0.1 - - [10/Oct/2026 09:15:35] "POST /api/rooms/5890bcd4f068/start HTTP/1.1" 403 -
+127.0.0.1 - - [10/Oct/2026 09:15:40] "POST /api/rooms/5890bcd4f068/start HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:15:40] "GET /api/rooms/5890bcd4f068 HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:15:40] "GET /api/rooms/5890bcd4f068 HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:15:40] "GET /api/rooms/5890bcd4f068 HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:15:41] "POST /api/rooms/5890bcd4f068/orders-batch HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:15:42] "POST /api/rooms/5890bcd4f068/cancel-period HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:15:42] "POST /api/rooms/5890bcd4f068/cancel-period HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:15:43] "POST /api/rooms/5890bcd4f068/cancel-period HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:15:44] "POST /api/rooms/5890bcd4f068/cancel-period HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:15:44] "POST /api/rooms/5890bcd4f068/cancel-period HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:15:45] "POST /api/rooms/5890bcd4f068/cancel-period HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:15:46] "POST /api/rooms/5890bcd4f068/cancel-period HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:15:46] "POST /api/rooms/5890bcd4f068/cancel-period HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:15:47] "POST /api/rooms/5890bcd4f068/cancel-period HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:15:47] "POST /api/rooms/5890bcd4f068/cancel-period HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:15:48] "POST /api/rooms/5890bcd4f068/cancel-period HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:15:49] "POST /api/rooms/5890bcd4f068/cancel-period HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:15:49] "POST /api/rooms/5890bcd4f068/cancel-period HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:15:50] "POST /api/rooms/5890bcd4f068/cancel-period HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:15:51] "POST /api/rooms/5890bcd4f068/cancel-period HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:15:51] "POST /api/rooms/5890bcd4f068/cancel-period HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:15:52] "POST /api/rooms/5890bcd4f068/cancel-period HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:15:52] "POST /api/rooms/5890bcd4f068/cancel-period HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:15:53] "POST /api/rooms/5890bcd4f068/cancel-period HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:15:53] "POST /api/rooms/5890bcd4f068/cancel-period HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:15:54] "POST /api/rooms/5890bcd4f068/cancel-period HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:15:54] "POST /api/rooms/5890bcd4f068/cancel-period HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:15:55] "POST /api/rooms/5890bcd4f068/cancel-period HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:15:55] "POST /api/rooms/5890bcd4f068/cancel-period HTTP/1.1" 200 -
+ok
+test_industrial_seat_schedule_changes_shared_price_and_private_load (test_room.RoomTests.test_industrial_seat_schedule_changes_shared_price_and_private_load) ... ok
+test_large_buyer_can_clear_deeper_order_book (test_room.RoomTests.test_large_buyer_can_clear_deeper_order_book) ... ok
+test_large_generator_can_move_tight_market_more_than_small_generator (test_room.RoomTests.test_large_generator_can_move_tight_market_more_than_small_generator) ... ok
+test_retail_portfolio_and_vpp_control_change_real_load (test_room.RoomTests.test_retail_portfolio_and_vpp_control_change_real_load) ... ok
+test_room_replay_keeps_ai_clock_and_settlement_deterministic (test_room.RoomTests.test_room_replay_keeps_ai_clock_and_settlement_deterministic) ... ok
+test_roster_scale_portfolios_and_annual_preset (test_room.RoomTests.test_roster_scale_portfolios_and_annual_preset) ... ok
+test_two_humans_share_book_but_not_private_orders (test_room.RoomTests.test_two_humans_share_book_but_not_private_orders) ... ok
+test_complete_own_trades_weighted_contract_and_host_boundary (test_room_queries.RoomQueryTests.test_complete_own_trades_weighted_contract_and_host_boundary) ... ok
+test_realtime_publication_and_independent_replayable_day_ahead (test_room_queries.RoomQueryTests.test_realtime_publication_and_independent_replayable_day_ahead) ... ok
+test_balanced_meter_tampering_cannot_hide_in_the_clearing_pool (test_shared_physical.SharedPhysicalTests.test_balanced_meter_tampering_cannot_hide_in_the_clearing_pool) ... ok
+test_batch_rejection_cannot_leave_orders_in_live_indexes (test_shared_physical.SharedPhysicalTests.test_batch_rejection_cannot_leave_orders_in_live_indexes) ... ok
+test_forecast_reads_do_not_advance_or_expose_future_actuals (test_shared_physical.SharedPhysicalTests.test_forecast_reads_do_not_advance_or_expose_future_actuals) ... ok
+test_physical_failure_commits_neither_inventory_nor_cash (test_shared_physical.SharedPhysicalTests.test_physical_failure_commits_neither_inventory_nor_cash) ... ok
+test_registered_ownership_and_dc_balance_independent_of_contracts (test_shared_physical.SharedPhysicalTests.test_registered_ownership_and_dc_balance_independent_of_contracts) ... ok
+test_single_delivery_and_multi_share_identical_physical_prefix (test_shared_physical.SharedPhysicalTests.test_single_delivery_and_multi_share_identical_physical_prefix) ... ok
+test_solo_midnight_and_room_ten_am_share_one_physical_prefix (test_shared_physical.SharedPhysicalTests.test_solo_midnight_and_room_ten_am_share_one_physical_prefix) ... ok
+test_storage_hydro_and_task_inventory_survive_midnight (test_shared_physical.SharedPhysicalTests.test_storage_hydro_and_task_inventory_survive_midnight) ... ok
+test_teacher_event_is_published_only_after_its_physical_interval (test_shared_physical.SharedPhysicalTests.test_teacher_event_is_published_only_after_its_physical_interval) ... ok
+test_generator_recovery_uses_opposite_spread_and_hydro_is_exempt (test_spot_v6.SpotV6Tests.test_generator_recovery_uses_opposite_spread_and_hydro_is_exempt) ... ok
+test_later_notice_overrides_original_v6_without_mutating_history (test_spot_v6.SpotV6Tests.test_later_notice_overrides_original_v6_without_mutating_history) ... ok
+test_saved_match_without_spot_snapshot_keeps_legacy_settlement (test_spot_v6.SpotV6Tests.test_saved_match_without_spot_snapshot_keeps_legacy_settlement) ... ok
+test_user_volume_difference_and_recovery_have_separate_lines (test_spot_v6.SpotV6Tests.test_user_volume_difference_and_recovery_have_separate_lines) ... ok
+test_corrupt_checkpoint_rejected (test_training_clock.TrainingClockTests.test_corrupt_checkpoint_rejected) ... ok
+test_no_catchup_and_single_due (test_training_clock.TrainingClockTests.test_no_catchup_and_single_due) ... ok
+test_pause_resume_remaining_and_restart (test_training_clock.TrainingClockTests.test_pause_resume_remaining_and_restart) ... ok
+test_phase_boundary_pauses_without_changing_same_phase (test_training_clock.TrainingClockTests.test_phase_boundary_pauses_without_changing_same_phase) ... ok
+test_strict_options_and_minimum_windows (test_training_clock.TrainingClockTests.test_strict_options_and_minimum_windows) ... ok
+test_clock_options_validate_bounds_and_default_to_manual (test_training_clock_room.TrainingClockRoomTests.test_clock_options_validate_bounds_and_default_to_manual) ... ok
+test_decision_index_failure_keeps_committed_clock_and_retries_from_archive (test_training_clock_room.TrainingClockRoomTests.test_decision_index_failure_keeps_committed_clock_and_retries_from_archive) ... ok
+test_due_consumes_one_step_and_http_closes_trades_at_15 (test_training_clock_room.TrainingClockRoomTests.test_due_consumes_one_step_and_http_closes_trades_at_15) ... 127.0.0.1 - - [10/Oct/2026 09:25:18] "POST /api/rooms HTTP/1.1" 201 -
+127.0.0.1 - - [10/Oct/2026 09:25:34] "POST /api/rooms/301d0ce57032/join HTTP/1.1" 201 -
+127.0.0.1 - - [10/Oct/2026 09:25:39] "POST /api/rooms/301d0ce57032/start HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:25:39] "POST /api/rooms/301d0ce57032/clock-pause HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:25:43] "POST /api/rooms/301d0ce57032/clock-end-trading HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:25:43] "POST /api/rooms/301d0ce57032/orders HTTP/1.1" 400 -
+127.0.0.1 - - [10/Oct/2026 09:25:43] "POST /api/rooms/301d0ce57032/clock-step HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:25:44] "POST /api/rooms/301d0ce57032/clock-step HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:25:44] "POST /api/rooms/301d0ce57032/clock-step HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:25:46] "POST /api/rooms/301d0ce57032/clock-step HTTP/1.1" 200 -
+ok
+test_full_day_ticks_match_advance_day_and_keep_post_cutoff_ai (test_training_clock_room.TrainingClockRoomTests.test_full_day_ticks_match_advance_day_and_keep_post_cutoff_ai) ... ok
+test_manual_point20_and_delivery_steps_map_to_existing_ticks (test_training_clock_room.TrainingClockRoomTests.test_manual_point20_and_delivery_steps_map_to_existing_ticks) ... ok
+test_restart_restores_clock_paused_and_checks_economic_cursor (test_training_clock_room.TrainingClockRoomTests.test_restart_restores_clock_paused_and_checks_economic_cursor) ... ok
+test_save_failure_discards_candidate_and_stops_automatic_retry (test_training_clock_room.TrainingClockRoomTests.test_save_failure_discards_candidate_and_stops_automatic_retry) ... ok
+test_start_save_failure_does_not_publish_a_running_room (test_training_clock_room.TrainingClockRoomTests.test_start_save_failure_does_not_publish_a_running_room) ... ok
+test_tick_failure_discards_partial_ai_tick (test_training_clock_room.TrainingClockRoomTests.test_tick_failure_discards_partial_ai_tick) ... ok
+test_bounds_allow_one_trillionth_and_reject_larger_overrun (test_v6_fallback.V6FallbackTests.test_bounds_allow_one_trillionth_and_reject_larger_overrun) ... ok
+test_four_recovery_directions_use_reference_spread (test_v6_fallback.V6FallbackTests.test_four_recovery_directions_use_reference_spread) ... ok
+test_invalid_own_price_uses_reference_without_changing_signed_cash (test_v6_fallback.V6FallbackTests.test_invalid_own_price_uses_reference_without_changing_signed_cash) ... ok
+test_missing_reference_is_pending_but_zero_exposure_is_known (test_v6_fallback.V6FallbackTests.test_missing_reference_is_pending_but_zero_exposure_is_known) ... ok
+test_valid_own_price_wins_and_reference_metadata_is_reported (test_v6_fallback.V6FallbackTests.test_valid_own_price_wins_and_reference_metadata_is_reported) ... ok
+test_completed_day_and_no_free_shutdown_profit (test_world.WorldTests.test_completed_day_and_no_free_shutdown_profit) ... ok
+test_dc_kirchhoff_and_capacity_randomized (test_world.WorldTests.test_dc_kirchhoff_and_capacity_randomized) ... ok
+test_deterministic_replay_and_tamper_detection (test_world.WorldTests.test_deterministic_replay_and_tamper_detection) ... ok
+test_drain_roundoff_does_not_block_next_interval (test_world.WorldTests.test_drain_roundoff_does_not_block_next_interval) ... ok
+test_forecast_reads_no_future_and_is_immutable (test_world.WorldTests.test_forecast_reads_no_future_and_is_immutable) ... ok
+test_future_seeds_not_in_participant_observation (test_world.WorldTests.test_future_seeds_not_in_participant_observation) ... ok
+test_invalid_inputs_fail (test_world.WorldTests.test_invalid_inputs_fail) ... ok
+test_invalid_restored_state_rejected (test_world.WorldTests.test_invalid_restored_state_rejected) ... ok
+test_market_fills_feed_paired_cash_ledger (test_world.WorldTests.test_market_fills_feed_paired_cash_ledger) ... ok
+test_meter_mutation_cannot_hide_in_clearing_pool (test_world.WorldTests.test_meter_mutation_cannot_hide_in_clearing_pool) ... ok
+test_no_contract_is_valid (test_world.WorldTests.test_no_contract_is_valid) ... ok
+test_physical_controls_change_dispatch_not_just_a_price_adder (test_world.WorldTests.test_physical_controls_change_dispatch_not_just_a_price_adder) ... ok
+test_returned_results_do_not_mutate_history (test_world.WorldTests.test_returned_results_do_not_mutate_history) ... ok
+test_settlement_failure_does_not_commit_physics (test_world.WorldTests.test_settlement_failure_does_not_commit_physics) ... ok
+test_solver_failure_is_atomic (test_world.WorldTests.test_solver_failure_is_atomic) ... ok
+test_storage_water_energy_and_task_conservation (test_world.WorldTests.test_storage_water_energy_and_task_conservation) ... ok
+test_zero_supply_and_disconnected_grid (test_world.WorldTests.test_zero_supply_and_disconnected_grid) ... ok
+test_archived_claimed_completion_must_match_replayed_physics (test_world_clock.WorldClockTests.test_archived_claimed_completion_must_match_replayed_physics) ... ok
+test_clock_tick_changes_physical_revision_and_is_not_a_free_prep_step (test_world_clock.WorldClockTests.test_clock_tick_changes_physical_revision_and_is_not_a_free_prep_step) ... ok
+test_deadline_save_failure_blocks_order_without_consuming_action (test_world_clock.WorldClockTests.test_deadline_save_failure_blocks_order_without_consuming_action) ... ok
+test_expired_trading_deadline_advances_physics_before_rejecting_order (test_world_clock.WorldClockTests.test_expired_trading_deadline_advances_physics_before_rejecting_order) ... ok
+test_failed_background_physical_step_does_not_publish (test_world_clock.WorldClockTests.test_failed_background_physical_step_does_not_publish) ... ok
+test_mismatched_clock_cursor_is_rejected_on_replay (test_world_clock.WorldClockTests.test_mismatched_clock_cursor_is_rejected_on_replay) ... ok
+test_other_member_economic_mutation_rejects_stale_revision (test_world_clock.WorldClockTests.test_other_member_economic_mutation_rejects_stale_revision) ... ok
+test_physical_delivery_tick_invalidates_old_revision_and_member_cannot_control_phase (test_world_clock.WorldClockTests.test_physical_delivery_tick_invalidates_old_revision_and_member_cannot_control_phase) ... ok
+test_restore_pauses_clock_and_replays_physical_cursor (test_world_clock.WorldClockTests.test_restore_pauses_clock_and_replays_physical_cursor) ... ok
+test_mixed_valid_invalid_batch_does_not_partially_match_or_charge (test_world_concurrency.WorldConcurrencyTests.test_mixed_valid_invalid_batch_does_not_partially_match_or_charge) ... 127.0.0.1 - - [10/Oct/2026 09:29:39] "POST /api/manage/bootstrap HTTP/1.1" 201 -
+127.0.0.1 - - [10/Oct/2026 09:29:39] "POST /api/manage/member HTTP/1.1" 201 -
+127.0.0.1 - - [10/Oct/2026 09:29:39] "POST /api/manage/member HTTP/1.1" 201 -
+127.0.0.1 - - [10/Oct/2026 09:29:39] "POST /api/manage/member HTTP/1.1" 201 -
+127.0.0.1 - - [10/Oct/2026 09:29:40] "POST /api/manage/room HTTP/1.1" 201 -
+127.0.0.1 - - [10/Oct/2026 09:29:40] "POST /api/manage/assign HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:29:40] "POST /api/manage/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:29:40] "POST /api/manage/assign HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:29:41] "POST /api/manage/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:29:41] "POST /api/manage/assign HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:29:41] "POST /api/manage/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:29:57] "POST /api/manage/start HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:29:57] "GET /api/manage/overview?room_id=cc41a2e5c117 HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:29:57] "GET /api/manage/overview?room_id=cc41a2e5c117 HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:29:57] "POST /api/rooms/cc41a2e5c117/orders HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:29:58] "POST /api/rooms/cc41a2e5c117/orders-batch HTTP/1.1" 400 -
+127.0.0.1 - - [10/Oct/2026 09:29:58] "POST /api/rooms/cc41a2e5c117/orders-batch HTTP/1.1" 400 -
+127.0.0.1 - - [10/Oct/2026 09:29:58] "POST /api/rooms/cc41a2e5c117/orders-batch HTTP/1.1" 400 -
+ok
+test_parallel_role_and_room_scope_denials_leave_both_rooms_unchanged (test_world_concurrency.WorldConcurrencyTests.test_parallel_role_and_room_scope_denials_leave_both_rooms_unchanged) ... 127.0.0.1 - - [10/Oct/2026 09:30:15] "POST /api/manage/bootstrap HTTP/1.1" 201 -
+127.0.0.1 - - [10/Oct/2026 09:30:15] "POST /api/manage/member HTTP/1.1" 201 -
+127.0.0.1 - - [10/Oct/2026 09:30:15] "POST /api/manage/member HTTP/1.1" 201 -
+127.0.0.1 - - [10/Oct/2026 09:30:15] "POST /api/manage/member HTTP/1.1" 201 -
+127.0.0.1 - - [10/Oct/2026 09:30:16] "POST /api/manage/room HTTP/1.1" 201 -
+127.0.0.1 - - [10/Oct/2026 09:30:16] "POST /api/manage/assign HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:30:16] "POST /api/manage/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:30:16] "POST /api/manage/assign HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:30:16] "POST /api/manage/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:30:17] "POST /api/manage/assign HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:30:17] "POST /api/manage/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:30:36] "POST /api/manage/start HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:30:36] "GET /api/world/rooms/a5077d9e4138?view=trade HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:30:36] "POST /api/world/rooms/a5077d9e4138/orders?view=trade HTTP/1.1" 403 -
+127.0.0.1 - - [10/Oct/2026 09:30:36] "POST /api/world/rooms/a5077d9e4138/advance?view=trade HTTP/1.1" 403 -
+127.0.0.1 - - [10/Oct/2026 09:30:36] "POST /api/world/rooms/isolated0001/orders?view=trade HTTP/1.1" 403 -
+ok
+test_same_revision_duplicate_cancel_commits_once_then_conflicts (test_world_concurrency.WorldConcurrencyTests.test_same_revision_duplicate_cancel_commits_once_then_conflicts) ... 127.0.0.1 - - [10/Oct/2026 09:30:37] "POST /api/manage/bootstrap HTTP/1.1" 201 -
+127.0.0.1 - - [10/Oct/2026 09:30:37] "POST /api/manage/member HTTP/1.1" 201 -
+127.0.0.1 - - [10/Oct/2026 09:30:37] "POST /api/manage/member HTTP/1.1" 201 -
+127.0.0.1 - - [10/Oct/2026 09:30:37] "POST /api/manage/member HTTP/1.1" 201 -
+127.0.0.1 - - [10/Oct/2026 09:30:38] "POST /api/manage/room HTTP/1.1" 201 -
+127.0.0.1 - - [10/Oct/2026 09:30:38] "POST /api/manage/assign HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:30:38] "POST /api/manage/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:30:38] "POST /api/manage/assign HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:30:39] "POST /api/manage/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:30:39] "POST /api/manage/assign HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:30:39] "POST /api/manage/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:30:55] "POST /api/manage/start HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:30:55] "GET /api/manage/overview?room_id=5ee1f69b04ab HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:30:55] "POST /api/rooms/5ee1f69b04ab/orders HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:30:55] "GET /api/world/rooms/5ee1f69b04ab?view=trade HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:30:56] "POST /api/world/rooms/5ee1f69b04ab/cancel?view=trade HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:30:56] "POST /api/world/rooms/5ee1f69b04ab/cancel?view=trade HTTP/1.1" 409 -
+ok
+test_same_revision_duplicate_order_commits_once_then_conflicts (test_world_concurrency.WorldConcurrencyTests.test_same_revision_duplicate_order_commits_once_then_conflicts) ... 127.0.0.1 - - [10/Oct/2026 09:31:15] "POST /api/manage/bootstrap HTTP/1.1" 201 -
+127.0.0.1 - - [10/Oct/2026 09:31:15] "POST /api/manage/member HTTP/1.1" 201 -
+127.0.0.1 - - [10/Oct/2026 09:31:15] "POST /api/manage/member HTTP/1.1" 201 -
+127.0.0.1 - - [10/Oct/2026 09:31:15] "POST /api/manage/member HTTP/1.1" 201 -
+127.0.0.1 - - [10/Oct/2026 09:31:16] "POST /api/manage/room HTTP/1.1" 201 -
+127.0.0.1 - - [10/Oct/2026 09:31:16] "POST /api/manage/assign HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:31:16] "POST /api/manage/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:31:16] "POST /api/manage/assign HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:31:16] "POST /api/manage/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:31:16] "POST /api/manage/assign HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:31:17] "POST /api/manage/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:31:34] "POST /api/manage/start HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:31:34] "GET /api/world/rooms/656512190970?view=trade HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:31:34] "POST /api/world/rooms/656512190970/orders?view=trade HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:31:34] "POST /api/world/rooms/656512190970/orders?view=trade HTTP/1.1" 409 -
+ok
+test_terminal_match_and_cancel_race_has_only_serializable_outcomes (test_world_concurrency.WorldConcurrencyTests.test_terminal_match_and_cancel_race_has_only_serializable_outcomes) ... 127.0.0.1 - - [10/Oct/2026 09:31:59] "POST /api/manage/bootstrap HTTP/1.1" 201 -
+127.0.0.1 - - [10/Oct/2026 09:32:00] "POST /api/manage/member HTTP/1.1" 201 -
+127.0.0.1 - - [10/Oct/2026 09:32:00] "POST /api/manage/member HTTP/1.1" 201 -
+127.0.0.1 - - [10/Oct/2026 09:32:00] "POST /api/manage/member HTTP/1.1" 201 -
+127.0.0.1 - - [10/Oct/2026 09:32:01] "POST /api/manage/room HTTP/1.1" 201 -
+127.0.0.1 - - [10/Oct/2026 09:32:01] "POST /api/manage/assign HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:32:01] "POST /api/manage/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:32:01] "POST /api/manage/assign HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:32:01] "POST /api/manage/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:32:01] "POST /api/manage/assign HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:32:02] "POST /api/manage/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:32:17] "POST /api/manage/start HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:32:23] "GET /api/manage/overview?room_id=78d3e74c7c14 HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:32:23] "GET /api/manage/overview?room_id=78d3e74c7c14 HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:32:23] "POST /api/rooms/78d3e74c7c14/orders HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:32:24] "POST /api/rooms/78d3e74c7c14/cancel HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:32:24] "POST /api/rooms/78d3e74c7c14/orders HTTP/1.1" 200 -
+ok
+test_original_terminal_trade_drives_workbench_96_point_bill_and_month_end (test_world_http_views.WorldHttpViewTests.test_original_terminal_trade_drives_workbench_96_point_bill_and_month_end) ... 127.0.0.1 - - [10/Oct/2026 09:32:53] "POST /api/manage/bootstrap HTTP/1.1" 201 -
+127.0.0.1 - - [10/Oct/2026 09:32:53] "POST /api/manage/member HTTP/1.1" 201 -
+127.0.0.1 - - [10/Oct/2026 09:32:53] "POST /api/manage/member HTTP/1.1" 201 -
+127.0.0.1 - - [10/Oct/2026 09:32:53] "POST /api/manage/member HTTP/1.1" 201 -
+127.0.0.1 - - [10/Oct/2026 09:32:55] "POST /api/manage/room HTTP/1.1" 201 -
+127.0.0.1 - - [10/Oct/2026 09:32:55] "POST /api/manage/assign HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:32:55] "POST /api/manage/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:32:55] "POST /api/manage/assign HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:32:55] "POST /api/manage/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:32:55] "POST /api/manage/assign HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:32:55] "POST /api/manage/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:33:14] "POST /api/manage/start HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:33:14] "GET /api/world/rooms/42abdf2ff382?view=enterprise HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:33:14] "GET /api/manage/overview?room_id=42abdf2ff382 HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:33:14] "GET /api/manage/overview?room_id=42abdf2ff382 HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:33:15] "POST /api/rooms/42abdf2ff382/orders HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:33:15] "POST /api/rooms/42abdf2ff382/orders HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:33:15] "GET /api/world/rooms/42abdf2ff382?view=enterprise HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:33:15] "GET /api/world/rooms/42abdf2ff382?view=public HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:33:15] "GET /api/world/rooms/42abdf2ff382?view=organizer HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:33:26] "POST /api/world/rooms/42abdf2ff382/advance?view=organizer HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:33:26] "GET /api/world/rooms/42abdf2ff382?view=organizer HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:33:37] "POST /api/world/rooms/42abdf2ff382/advance?view=organizer HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:33:38] "GET /api/world/rooms/42abdf2ff382?view=organizer HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:33:58] "POST /api/world/rooms/42abdf2ff382/advance?view=organizer HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:33:58] "GET /api/world/rooms/42abdf2ff382?view=enterprise HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:33:58] "GET /api/rooms/42abdf2ff382 HTTP/1.1" 200 -
+ok
+test_owned_battery_plan_changes_exposure_then_physical_meter_and_ledger (test_world_http_views.WorldHttpViewTests.test_owned_battery_plan_changes_exposure_then_physical_meter_and_ledger) ... 127.0.0.1 - - [10/Oct/2026 09:33:59] "POST /api/manage/bootstrap HTTP/1.1" 201 -
+127.0.0.1 - - [10/Oct/2026 09:34:00] "POST /api/manage/member HTTP/1.1" 201 -
+127.0.0.1 - - [10/Oct/2026 09:34:00] "POST /api/manage/member HTTP/1.1" 201 -
+127.0.0.1 - - [10/Oct/2026 09:34:00] "POST /api/manage/member HTTP/1.1" 201 -
+127.0.0.1 - - [10/Oct/2026 09:34:01] "POST /api/manage/room HTTP/1.1" 201 -
+127.0.0.1 - - [10/Oct/2026 09:34:01] "POST /api/manage/assign HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:34:01] "POST /api/manage/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:34:01] "POST /api/manage/assign HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:34:01] "POST /api/manage/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:34:01] "POST /api/manage/assign HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:34:02] "POST /api/manage/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:34:17] "POST /api/manage/start HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:34:18] "GET /api/world/rooms/1059c303627b?view=enterprise HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:34:18] "POST /api/world/rooms/1059c303627b/plan?view=enterprise HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:34:18] "GET /api/world/rooms/1059c303627b?view=organizer HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:34:19] "POST /api/world/rooms/1059c303627b/advance?view=organizer HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:34:19] "GET /api/world/rooms/1059c303627b?view=enterprise HTTP/1.1" 200 -
+ok
+test_real_post_scope_denied_views_spoofing_and_navigation_are_immutable (test_world_http_views.WorldHttpViewTests.test_real_post_scope_denied_views_spoofing_and_navigation_are_immutable) ... 127.0.0.1 - - [10/Oct/2026 09:34:19] "POST /api/manage/bootstrap HTTP/1.1" 201 -
+127.0.0.1 - - [10/Oct/2026 09:34:20] "POST /api/manage/member HTTP/1.1" 201 -
+127.0.0.1 - - [10/Oct/2026 09:34:20] "POST /api/manage/member HTTP/1.1" 201 -
+127.0.0.1 - - [10/Oct/2026 09:34:20] "POST /api/manage/member HTTP/1.1" 201 -
+127.0.0.1 - - [10/Oct/2026 09:34:21] "POST /api/manage/room HTTP/1.1" 201 -
+127.0.0.1 - - [10/Oct/2026 09:34:21] "POST /api/manage/assign HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:34:21] "POST /api/manage/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:34:21] "POST /api/manage/assign HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:34:21] "POST /api/manage/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:34:21] "POST /api/manage/assign HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:34:21] "POST /api/manage/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:34:37] "POST /api/manage/start HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:34:37] "GET /api/world/rooms/d0524a517b69?view=enterprise HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:34:37] "POST /api/world/rooms/d0524a517b69/orders?view=trade HTTP/1.1" 400 -
+127.0.0.1 - - [10/Oct/2026 09:34:37] "GET /api/world/rooms/d0524a517b69?view=organizer HTTP/1.1" 403 -
+127.0.0.1 - - [10/Oct/2026 09:34:37] "POST /api/world/rooms/d0524a517b69/clock-step?view=organizer HTTP/1.1" 403 -
+127.0.0.1 - - [10/Oct/2026 09:34:37] "GET /api/world/rooms/d0524a517b69?view=public HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:34:37] "GET /api/world/rooms/d0524a517b69?view=enterprise HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:34:37] "GET /api/world/rooms/d0524a517b69?view=trade HTTP/1.1" 200 -
+127.0.0.1 - - [10/Oct/2026 09:34:37] "GET /api/world/rooms/d0524a517b69?view=trade HTTP/1.1" 200 -
+ok
+test_real_launch_views_and_rotated_credentials_use_configured_repository (test_world_launch.ModuleLaunchTests.test_real_launch_views_and_rotated_credentials_use_configured_repository) ... ok
+test_failed_order_save_keeps_order_and_decision_log_atomic (test_world_review.WorldReviewTests.test_failed_order_save_keeps_order_and_decision_log_atomic) ... ok
+test_published_observations_are_account_bound_and_both_sides_log_fills (test_world_review.WorldReviewTests.test_published_observations_are_account_bound_and_both_sides_log_fills) ... ok
+test_pure_clock_settings_do_not_change_observation_but_delivery_does (test_world_review.WorldReviewTests.test_pure_clock_settings_do_not_change_observation_but_delivery_does) ... ok
+test_vpp_storage_plan_is_supported_in_same_authority_practice_room (test_world_review.WorldReviewTests.test_vpp_storage_plan_is_supported_in_same_authority_practice_room) ... ok
+test_client_observations_are_account_bound_and_reconstructed_when_foreign (test_world_views.WorldViewTests.test_client_observations_are_account_bound_and_reconstructed_when_foreign) ... ok
+test_forecast_is_issued_snapshot_and_public_history_uses_only_committed_rows (test_world_views.WorldViewTests.test_forecast_is_issued_snapshot_and_public_history_uses_only_committed_rows) ... ok
+test_nested_member_projections_keep_economic_fields_in_enterprise_only (test_world_views.WorldViewTests.test_nested_member_projections_keep_economic_fields_in_enterprise_only) ... ok
+test_organizer_view_is_explicit_and_denial_cannot_mutate (test_world_views.WorldViewTests.test_organizer_view_is_explicit_and_denial_cannot_mutate) ... ok
+test_reading_views_and_pausing_clock_leave_economics_replayable (test_world_views.WorldViewTests.test_reading_views_and_pausing_clock_leave_economics_replayable) ... ok
+test_assigned_seats_are_account_scoped_and_private_state_is_projected (test_world_web.WorldWebTests.test_assigned_seats_are_account_scoped_and_private_state_is_projected) ... ok
+test_delivery_settlement_and_scenario_inputs_are_replayable (test_world_web.WorldWebTests.test_delivery_settlement_and_scenario_inputs_are_replayable) ... ok
+test_failed_physics_keeps_physical_candidate_unpublished (test_world_web.WorldWebTests.test_failed_physics_keeps_physical_candidate_unpublished) ... ok
+test_failed_save_does_not_publish_started_room (test_world_web.WorldWebTests.test_failed_save_does_not_publish_started_room) ... ok
+test_managed_start_requires_a_claim_without_publishing_physics (test_world_web.WorldWebTests.test_managed_start_requires_a_claim_without_publishing_physics) ... ok
+test_self_selection_requires_self_mode_and_uses_real_seat_id (test_world_web.WorldWebTests.test_self_selection_requires_self_mode_and_uses_real_seat_id) ... ok
+test_stale_revision_quantity_limits_and_atomic_cross_seat_match_replay (test_world_web.WorldWebTests.test_stale_revision_quantity_limits_and_atomic_cross_seat_match_replay) ... ok
+test_unknown_action_fields_and_actor_spoof_are_rejected (test_world_web.WorldWebTests.test_unknown_action_fields_and_actor_spoof_are_rejected) ... ok
+
+----------------------------------------------------------------------
+Ran 196 tests in 1893.553s
+
+OK

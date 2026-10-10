@@ -1,0 +1,5 @@
+﻿# 待推提交人工审核
+PUSH-AUDIT.json扫描全部16增量提交的76个独立变化blob及新handoff文本；无私钥/真实Bearer/GitHubtoken命中。11项json-credential均位于临时unittest账户构造与登录的公开静态合成fixture常量，不是本轮运行账号的密码、令牌或会话；没有复制任何synthetic-fixture-login/helper值、management.json、浏览器storage state、rawroom认证digests或依赖目录。代码里的临时测试输入不应被解释为可登录现有房间的凭据。扫描不是无秘密的数学保证，保留分类与范围。
+尚有旧局raw经济+身份archive/SQLite及>100MB训练ZIP只在本机，LOCAL-LARGE-EVIDENCE列hash/用途；不谎称可跨机无损续接。新原局可按DATA-REBUILD安全重建经济初态，但新roomID/时间戳/观察版本不同。
+## 文件校验边界
+DELIVERY-FILES列本次交接文件的原字节大小与SHA256，handoff目录.gitattributes仅在此目录关闭行尾转换以保存原失败和补丁字节，不修改全局Git配置。原补丁的context空行及原报告EOF空行令git diff --check报whitespace；这些是归档原件，未格式化或应用。新业务代码无本轮未提交diff。manifest本身及随后添加的此说明/.gitattributes不在其自引用清单内，Git对象SHA是最终权威版本。

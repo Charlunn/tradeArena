@@ -1,0 +1,31 @@
+--- a/create_counterfactual_fixture.py
++++ b/create_counterfactual_fixture.py
+@@ -55,7 +55,9 @@
+     dirty=subprocess.check_output(['git','-C',str(repo),'status','--porcelain','--untracked-files=no'],text=True)
+     if dirty.strip(): raise ValueError('tracked source dirty; final frozen code required')
+     if fingerprint(repo)!=args.expected_fingerprint: raise ValueError('final engine fingerprint guard failed')
+-    if os.environ.get('USERNAME','').lower()!='lenovo': raise ValueError('Lenovo identity required')
++    if sys.version_info[:2] != (3,12) or not sys.flags.utf8_mode or not sys.dont_write_bytecode: raise ValueError('Python3.12 -B -X utf8 required')
++    identity=subprocess.check_output(['whoami'],text=True,encoding='utf-8').strip()
++    if identity.lower()!=args.expected_identity.lower() or not identity.lower().endswith('\\lenovo'): raise ValueError('exact normal full Windows identity required')
+     password=os.environ.get(args.password_env)
+     if not password or not 8<=len(password)<=128: raise ValueError('root must supply a new virtual password through the named environment variable')
+     return repo,target,out,password
+@@ -63,6 +65,8 @@
+ def create(args):
+     repo,target,out,password=guarded_paths(args)
+     plan=projected_fixture(args.scope,args.prefix)
++    plan['variants']=[v for v in plan['variants'] if v['label']==args.variant]
++    if len(plan['variants'])!=1: raise ValueError('exactly one frozen variant per fresh data directory required')
+     sys.path.insert(0,str(repo))
+     # Import after read-only source guards. Server import does not read its
+     # default Management object; replace directories before any save is called.
+@@ -120,7 +124,7 @@
+ 
+ def main():
+     p=argparse.ArgumentParser();p.add_argument('--scope',choices=('contract','all'),default='contract');p.add_argument('--prefix',default='qcf73')
+-    p.add_argument('--describe',action='store_true');p.add_argument('--repo');p.add_argument('--data-dir');p.add_argument('--business-out')
++    p.add_argument('--variant',required=True,choices=tuple(SCENARIOS));p.add_argument('--expected-identity',required=True);p.add_argument('--describe',action='store_true');p.add_argument('--repo');p.add_argument('--data-dir');p.add_argument('--business-out')
+     p.add_argument('--expected-sha');p.add_argument('--expected-fingerprint');p.add_argument('--password-env',default='PR8_SYNTHETIC_PASSWORD')
+     a=p.parse_args()
+     if not re.fullmatch('[a-z][a-z0-9_]{2,7}',a.prefix):p.error('prefix must be 3-8 lowercase ASCII characters')

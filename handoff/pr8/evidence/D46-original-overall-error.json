@@ -1,0 +1,147 @@
+{
+  "events": [
+    {
+      "utc": "2026-10-10T02:19:44.378Z",
+      "method": "GET",
+      "path": "/login",
+      "status": 200
+    },
+    {
+      "utc": "2026-10-10T02:19:44.470Z",
+      "method": "GET",
+      "path": "/static/login.css",
+      "status": 200
+    },
+    {
+      "utc": "2026-10-10T02:19:44.471Z",
+      "method": "GET",
+      "path": "/static/login.js",
+      "status": 200
+    },
+    {
+      "utc": "2026-10-10T02:19:44.511Z",
+      "method": "GET",
+      "path": "/api/manage/bootstrap",
+      "status": 200
+    },
+    {
+      "utc": "2026-10-10T02:19:44.521Z",
+      "method": "GET",
+      "path": "/static/login-resource-bg.png",
+      "status": 200
+    },
+    {
+      "utc": "2026-10-10T02:19:44.972Z",
+      "method": "GET",
+      "path": "/login",
+      "status": 200
+    },
+    {
+      "utc": "2026-10-10T02:19:45.001Z",
+      "method": "GET",
+      "path": "/static/login.css",
+      "status": 200
+    },
+    {
+      "utc": "2026-10-10T02:19:45.002Z",
+      "method": "GET",
+      "path": "/static/login.js",
+      "status": 200
+    },
+    {
+      "utc": "2026-10-10T02:19:45.009Z",
+      "method": "GET",
+      "path": "/api/manage/bootstrap",
+      "status": 200
+    },
+    {
+      "utc": "2026-10-10T02:19:45.013Z",
+      "method": "GET",
+      "path": "/static/login-resource-bg.png",
+      "status": 200
+    },
+    {
+      "utc": "2026-10-10T02:19:45.259Z",
+      "method": "POST",
+      "path": "/api/manage/login",
+      "status": 200
+    },
+    {
+      "utc": "2026-10-10T02:19:45.269Z",
+      "method": "GET",
+      "path": "/manage",
+      "status": 200
+    },
+    {
+      "utc": "2026-10-10T02:19:45.286Z",
+      "method": "GET",
+      "path": "/static/manage.css",
+      "status": 200
+    },
+    {
+      "utc": "2026-10-10T02:19:45.286Z",
+      "method": "GET",
+      "path": "/static/manage-bulk.css",
+      "status": 200
+    },
+    {
+      "utc": "2026-10-10T02:19:45.288Z",
+      "method": "GET",
+      "path": "/static/common-shell.css",
+      "status": 200
+    },
+    {
+      "utc": "2026-10-10T02:19:45.288Z",
+      "method": "GET",
+      "path": "/static/source-fidelity.css",
+      "status": 200
+    },
+    {
+      "utc": "2026-10-10T02:19:45.289Z",
+      "method": "GET",
+      "path": "/static/manage.js",
+      "status": 200
+    },
+    {
+      "utc": "2026-10-10T02:19:45.323Z",
+      "method": "GET",
+      "path": "/api/meta",
+      "status": 200
+    },
+    {
+      "utc": "2026-10-10T02:19:45.367Z",
+      "method": "GET",
+      "path": "/api/manage/overview",
+      "status": 202
+    },
+    {
+      "utc": "2026-10-10T02:19:47.595Z",
+      "method": "GET",
+      "path": "/api/manage/overview",
+      "status": 202
+    },
+    {
+      "utc": "2026-10-10T02:19:50.026Z",
+      "method": "GET",
+      "path": "/api/manage/overview",
+      "status": 202
+    },
+    {
+      "utc": "2026-10-10T02:19:52.053Z",
+      "method": "GET",
+      "path": "/api/manage/overview",
+      "status": 202
+    },
+    {
+      "utc": "2026-10-10T02:19:54.133Z",
+      "method": "GET",
+      "path": "/api/manage/overview",
+      "status": 202
+    }
+  ],
+  "errors": [
+    "locator.waitFor: Timeout 10000ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('#members-body tr').first() to be visible\u001b[22m\n\n    at C:\\Users\\Lenovo\\Documents\\ChatGPT\\gamble\\output\\playwright\\pr8-full-20261008\\round5-20261010\\tools\\root-login-diagnostic255.cjs:34:46"
+  ],
+  "normalClose": true,
+  "boundary": "One teacher login only; no business mutations, no credential/session stores read, no member authentication retry; only public member table text"
+}

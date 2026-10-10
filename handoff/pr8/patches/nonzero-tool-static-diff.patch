@@ -1,0 +1,95 @@
+--- initial/nonzero-ui-driver-initial-v6.cjs
++++ second50/nonzero-ui-driver-second50-v1.cjs
+@@ -4,7 +4,7 @@
+ const ROOT='C:/Users/Lenovo/Documents/ChatGPT/gamble/output/playwright/pr8-full-20261008/round3-audit/missing-reference/ui-firstcollect-tools',OUTER='C:/Users/Lenovo/Documents/ChatGPT/gamble',ORIGIN='http://127.0.0.1:18775';
+ const args={};for(let i=2;i<process.argv.length;i++){const k=process.argv[i];assert.ok(['--fixture','--stage','--output'].includes(k),'unknown argument');assert.ok(!args[k]);args[k]=process.argv[++i];assert.ok(args[k]);}
+ for(const k of ['--fixture','--stage','--output'])assert.ok(args[k],'missing '+k);
+-assert.ok(['first40','frozen50'].includes(args['--stage']));
++assert.ok(['second50'].includes(args['--stage']));
+ assert.equal(process.env.USERNAME?.toLowerCase(),'lenovo');
+ assert.equal(path.resolve(process.cwd()).toLowerCase(),path.resolve(OUTER).toLowerCase());
+ const inside=p=>path.resolve(p).toLowerCase().startsWith(path.resolve(ROOT).toLowerCase()+path.sep);
+@@ -25,7 +25,7 @@
+ }
+ function serviceGuard(min=1){return ui.processGuard(fixture.data_dir,process.env.PR8_EXPECTED_COMMAND_SHA,min);}
+ 
+-sourceGuard();const service=serviceGuard(1.7);fs.mkdirSync(out,{recursive:true});
++assert.match(process.env.PR8_EXPECTED_COMMAND_SHA||'',/^[a-f0-9]{64}$/,'Explicit pinned listener command SHA required');sourceGuard();const service=serviceGuard(1.7);fs.mkdirSync(out,{recursive:true});
+ const red=s=>String(s).replaceAll(password,'[REDACTED]').replace(/Bearer\s+[^\s"'\\]+/gi,'Bearer [REDACTED]').replace(/((?:token|password|authorization|cookie)\s*[:=]\s*)[^\s,;]+/gi,'$1[REDACTED]');
+ const errors=[],contexts=[],pages=[],drains=new Map();let businessPosts=0;let browser,result;
+ const write=(name,value)=>fs.writeFileSync(path.join(out,name),JSON.stringify(value,null,2)+'\n',{flag:'wx'});
+@@ -43,7 +43,7 @@
+     if(original.status()===200)payloads.set(request,await original.json());
+     await route.fulfill({response:original});await original.dispose();return;
+    }
+-   if(request.method()==='POST'&&u.pathname!=='/api/manage/login'){assert.equal(args['--stage'],'first40','Frozen50 has no business POST');assert.equal(u.pathname,`/api/rooms/${fixture.room_id}/orders`);assert.equal(errors.length,0);sourceGuard();serviceGuard();assert.ok(businessPosts<2,'Two actor single submissions only');businessPosts++;}
++   if(request.method()==='POST'&&u.pathname!=='/api/manage/login'){assert.equal(args['--stage'],'second50','Only second50 business POST allowed');assert.equal(u.pathname,`/api/rooms/${fixture.room_id}/orders`);assert.equal(errors.length,0);sourceGuard();serviceGuard();assert.ok(businessPosts<2,'Two actor single submissions only');businessPosts++;}
+    // POST is continued exactly once from normal page click; never route.fetch.
+    await route.continue();
+   }catch(e){fail('route',e);await route.abort('failed').catch(()=>{});}
+@@ -59,7 +59,7 @@
+ (async()=>{try{
+  browser=await require(packagePath).chromium.launch({channel:'chrome',headless:true,chromiumSandbox:true});
+  const gen=await open('gen',1440),load=await open('load',390);sourceGuard();serviceGuard();
+- const callback=require('./nonzero-ui-callback-initial.cjs');
++ const callback=require('./nonzero-ui-callback-second50.cjs');
+  result=await callback(args['--stage'],{gen,load,fixture,output:path.join(out,'callback'),actualPayloadReader,beforeWrite:()=>{assert.equal(errors.length,0);sourceGuard();serviceGuard();}});
+  assert.equal(errors.length,0);sourceGuard();serviceGuard();
+ }catch(e){fail('failure',e);process.exitCode=1;for(const[role,p]of pages)if(!p.isClosed()){await p.locator('#login-password').fill('').catch(()=>{});await p.screenshot({path:path.join(out,'failure-'+role+'.png')}).catch(err=>fail('failure-screenshot',err));}}
+--- initial/nonzero-ui-callback-initial.cjs
++++ second50/nonzero-ui-callback-second50.cjs
+@@ -6,11 +6,11 @@
+ const red=s=>String(s).replace(/Bearer\s+[^\s"'\\]+/gi,'Bearer [REDACTED]').replaceAll(process.env.PR8_SYNTHETIC_PASSWORD||'NEVER_A_REAL_SECRET','[REDACTED]');
+ function clean(v){if(Array.isArray(v))return v.map(clean);if(v&&typeof v==='object')return Object.fromEntries(Object.entries(v).filter(([k])=>!/(token|password|secret|digest|authorization|cookie)/i.test(k)).map(([k,x])=>[k,clean(x)]));return typeof v==='string'?red(v):v;}
+ module.exports=async function collectNonzeroStage(stage,{gen,load,fixture,output,actualPayloadReader,beforeWrite}){
+- assert.ok(['first40','frozen50'].includes(stage));assert.equal(fixture.status,'INITIAL_FIXTURE_CREATED_NOT_UI_ACCEPTANCE');assert.equal(fixture.initial_user_contract_ratio,0);assert.equal(fixture.teacher_username,'nzref_teacher','separate nzref fixture required');assert.notEqual(fixture.room_id,'3d88f6acff8a','existing missing-reference case excluded');
++ assert.ok(['second50'].includes(stage));assert.equal(fixture.status,'INITIAL_FIXTURE_CREATED_NOT_UI_ACCEPTANCE');assert.equal(fixture.initial_user_contract_ratio,0);assert.equal(fixture.teacher_username,'nzref_teacher','separate nzref fixture required');assert.notEqual(fixture.room_id,'3d88f6acff8a','existing missing-reference case excluded');
+  assert.equal(fixture.members.gen.seat_id,'gen_thermal_001');assert.equal(fixture.members.load.seat_id,'load_cement_002');assert.equal(process.env.USERNAME?.toLowerCase(),'lenovo');
+  assert.equal(cp.execFileSync('git',['-C',fixture.repo,'rev-parse','HEAD'],{encoding:'utf8'}).trim(),fixture.frozen_commit_sha);assert.equal(cp.execFileSync('git',['-C',fixture.repo,'status','--porcelain','--untracked-files=no'],{encoding:'utf8'}).trim(),'');
+  const out=path.resolve(output);assert.ok(out.startsWith(path.resolve(ROOT)+path.sep)&&!fs.existsSync(out),'new tools-child output required');fs.mkdirSync(out,{recursive:true});
+- const n=stage==='first40'?40:50,price=stage==='first40'?180:284,day='2026-10-31',h=12,rid=fixture.room_id,events=[],errors=[];
++ const n=50,price=284,day='2026-10-31',h=12,rid=fixture.room_id,events=[],errors=[];
+  const write=(name,v)=>fs.writeFileSync(path.join(out,name),JSON.stringify(clean(v),null,2)+'\n',{flag:'wx'});
+  const error=(kind,e)=>{const r={kind,message:red(e.stack||e.message||e)};errors.push(r);if(!fs.existsSync(path.join(out,'FIRST_ERROR.json')))write('FIRST_ERROR.json',r);};
+  const listeners=[];for(const p of [gen,load]){const pe=e=>error('pageerror',e),ce=m=>{if(m.type()==='error')error('console',m.text());};p.on('pageerror',pe);p.on('console',ce);listeners.push([p,pe,ce]);}
+@@ -21,20 +21,34 @@
+  async function enterprise(p,role,label){return observed(p,fixture.member_URL+'&delivery_day='+day,'/api/world',role,true,label);}
+  async function fusion(p,role,label){return observed(p,`/room?room=${rid}&delivery_day=${day}&hour=${h}`,`/api/rooms/${rid}`,role,false,label);}
+  async function submit(p,role,beforeCount){const before=await fusion(p,role,'before-'+role);assert.equal(before.own.orders.length,beforeCount,'no duplicate or unknown previous orders');const side=role==='gen'?'sell':'buy';assert.equal(before.own.side,side);assert.ok(before.earliest_delivery<=day&&day<=before.month_end);assert.ok(before.own[side==='sell'?'available_sell_mwh':'available_buy_mwh'][h]>=.010);
+-  if(stage==='first40')assert.equal(before.recent_trades.length,0);else{assert.equal(before.recent_trades.length,1);assert.equal(before.recent_trades[0].price,.180);assert.equal(before.recent_trades[0].delivery_day,day);assert.equal(before.recent_trades[0].period,h);}
++  assert.equal(before.own.actions_used,1);{assert.equal(before.recent_trades.length,1);assert.equal(before.recent_trades[0].price,.180);assert.equal(before.recent_trades[0].delivery_day,day);assert.equal(before.recent_trades[0].period,h);}
+   await p.locator(`[data-room-trade="${h}"]`).click();await p.locator('#room-quick-form').waitFor({state:'visible'});assert.equal(await p.locator('#room-quick-form').getAttribute('data-day'),day);const priceInput=p.locator('#room-quick-price'),min=Number(await priceInput.getAttribute('min')||0),max=Number(await priceInput.getAttribute('max')||Infinity);assert.ok(price>=min&&price<=max,'actual normal UI tariff/price bounds disallow case');await p.locator(`input[name="room-quick-side"][value="${side}"]`).check();await p.locator('#room-quick-qty').fill('0.010');await priceInput.fill(String(price));await p.screenshot({path:path.join(out,'filled-'+role+'.png')});assert.equal(errors.length,0);
+   const response=p.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname===`/api/rooms/${rid}/orders`,{timeout:600000});response.catch(()=>{});assert.equal(typeof beforeWrite,'function');beforeWrite();await p.locator('#room-quick-form button[type=submit]').click();const actual=await response;assert.equal(actual.status(),200,'unknown/rejected POST: no resubmit');const body=actual.request().postDataJSON();assert.equal(body.side,side);assert.equal(body.delivery_day,day);assert.equal(body.period,h);assert.equal(body.price,price/1000);assert.equal(body.quantity_mwh,.010);events.push({kind:'ordinary-UI-POST',role,width:p.viewportSize().width,http:actual.status(),body:{side:body.side,delivery_day:body.delivery_day,period:body.period,price:body.price,quantity_mwh:body.quantity_mwh}});
+   await p.locator('#fusion-room-modal').waitFor({state:'hidden',timeout:600000});const after=await fusion(p,role,'after-'+role);assert.equal(after.own.orders.length,beforeCount+1);assert.equal(after.own.orders.at(-1).price,price/1000);return after;}
+  try{assert.equal(new URL(gen.url()).origin,ORIGIN);assert.equal(new URL(load.url()).origin,ORIGIN);assert.deepEqual([gen.viewportSize().width,load.viewportSize().width].sort((a,b)=>a-b),[390,1440],'two ordinary submission widths required');
+   const genInput=await enterprise(gen,'gen','gen-input');const own=await enterprise(load,'load','load-input');
+   for(const p of [genInput,own]){assert.equal(p.own.ledger.length,n,'actual full realized rows required');assert.ok(p.own.initial_contracts.every(r=>r.quantity_mwh.every(q=>q===0)),'actual new zero opening portfolio required');assert.ok(p.own.ledger.every(r=>Number.isFinite(r.price_yuan_per_mwh)&&Number.isFinite(r.meter_mwh)),'actual opening tariff/meter evidence required');}
+-  if(stage==='frozen50'){const target=(own.own.ledger||[]).filter(r=>r.day==='2026-10-29'&&[48,49].includes(r.point));assert.equal(target.length,2,'already committed physical rows48/49 required');
++  if(stage==='second50'){const target=(own.own.ledger||[]).filter(r=>r.day==='2026-10-29'&&[48,49].includes(r.point));assert.equal(target.length,2,'already committed physical rows48/49 required');
+    const guarded=target.map(r=>{assert.equal(r.contract_mwh,0,'opening/own contract must not mask public-reference change');assert.equal(r.contract_price_yuan_per_kwh,.180);assert.equal(r.reference_scope,'calendar_month_hour');assert.equal(r.as_of_trade_count,1);assert.equal(r.recovery_pending,false);const M=Number(r.meter_mwh),P=Number(r.price_yuan_per_mwh)/1000;assert.ok(Number.isFinite(M)&&Number.isFinite(P));const estimate=800*M*(Math.max(.232-P,0)-Math.max(.180-P,0));return{point:r.point,M,P,original_reference:.180,independent_final_reference:.232,positive_trigger:M>0&&P<.232,nonbinding_number_estimate_yuan:estimate,raw_original_row:r};});
+    write('actual-before-second-trigger-guards.json',{status:'ACTUAL_ROWS_CAPTURED_REQUIRES_DECIMAL_ARCHIVE_AUDIT',rows:guarded});assert.ok(guarded.every(r=>r.positive_trigger&&r.nonbinding_number_estimate_yuan>0),'STOP_NOT_VERIFIED_NONZERO: actual meter/tariff does not activate independent recovery difference');}
+-  if(stage==='frozen50'){for(const [role,p]of [['gen',gen],['load',load]]){const book=await fusion(p,role,'frozen50-onefill-'+role);assert.equal(book.own.orders.length,1);assert.equal(book.recent_trades.length,1);const t=book.recent_trades[0];assert.equal(t.price,.180);assert.equal(t.quantity_mwh,.010);assert.equal(t.delivery_day,day);assert.equal(t.period,h);assert.equal(t.buyer_id,fixture.members.load.seat_id);assert.equal(t.seller_id,fixture.members.gen.seat_id);}return {status:'FROZEN50_TRIGGER_VERIFIED_NOT_MONTHLY_ADJUSTMENT',stage,room_id:rid,second284_included:false};}
+-  const beforeCount=stage==='first40'?0:1;const sold=await submit(gen,'gen',beforeCount);assert.equal(sold.own.orders.at(-1).remaining_mwh,.010);const bought=await submit(load,'load',beforeCount);assert.equal(bought.recent_trades.length,beforeCount+1);const trade=bought.recent_trades.at(-1);assert.equal(trade.delivery_day,day);assert.equal(trade.period,h);assert.equal(trade.price,price/1000);assert.equal(trade.quantity_mwh,.010);assert.equal(trade.buyer_id,fixture.members.load.seat_id);assert.equal(trade.seller_id,fixture.members.gen.seat_id);assert.ok(trade.id&&trade.buy_order_id&&trade.sell_order_id);if(stage==='frozen50'){const first=bought.recent_trades[0];assert.notEqual(trade.id,first.id);assert.notEqual(trade.buy_order_id,first.buy_order_id);assert.notEqual(trade.sell_order_id,first.sell_order_id);}write('actual-matched-trade.json',trade);
+-  for(const [role,p]of [['gen',gen],['load',load]]){for(const w of [1440,390]){await p.setViewportSize({width:w,height:900});await enterprise(p,role,role+'-matched-'+w);}}
+-  assert.equal(errors.length,0);return{status:'STAGE_COLLECTED_NOT_MONTHLY_NONZERO_PASS',stage,trade,room_id:rid};
++  // Complete both actors' first-fill/order/opportunity guards before any write.
++  let firstTrade;
++  for(const [role,p]of [['gen',gen],['load',load]]){
++    const book=await fusion(p,role,'before-second50-firstfill-'+role);
++    assert.equal(book.own.orders.length,1,'Exactly one prior own order; unknown/duplicate outcome stops');
++    assert.equal(book.own.actions_used,1,'Exactly one prior opportunity per actor');const permittedSide=role==='gen'?'sell':'buy';assert.equal(book.own.side,permittedSide);assert.ok(book.earliest_delivery<=day&&day<=book.month_end);assert.ok(book.own[permittedSide==='sell'?'available_sell_mwh':'available_buy_mwh'][h]>=.010);
++    assert.equal(book.recent_trades.length,1,'Exactly one prior fill required');
++    const t=book.recent_trades[0],o=book.own.orders[0],side=role==='gen'?'sell':'buy';
++    assert.equal(t.price,.180);assert.equal(t.quantity_mwh,.010);assert.equal(t.delivery_day,day);assert.equal(t.period,h);
++    assert.equal(t.buyer_id,fixture.members.load.seat_id);assert.equal(t.seller_id,fixture.members.gen.seat_id);
++    assert.ok(t.id&&t.buy_order_id&&t.sell_order_id);assert.equal(o.id,role==='gen'?t.sell_order_id:t.buy_order_id);
++    assert.equal(o.side,side);assert.equal(o.quantity_mwh,.010);assert.equal(o.price,.180);assert.equal(o.delivery_day,day);assert.equal(o.period,h);
++    if(firstTrade)assert.equal(t.id,firstTrade.id);else firstTrade=t;
++    await p.screenshot({path:path.join(out,'before-second50-firstfill-'+role+'.png')});
++  }
++  const beforeCount=1;const sold=await submit(gen,'gen',beforeCount);assert.equal(sold.own.orders.at(-1).remaining_mwh,.010);assert.equal(sold.own.actions_used,2);const bought=await submit(load,'load',beforeCount);assert.equal(bought.recent_trades.length,beforeCount+1);const trade=bought.recent_trades.at(-1);assert.equal(trade.delivery_day,day);assert.equal(trade.period,h);assert.equal(trade.price,price/1000);assert.equal(trade.quantity_mwh,.010);assert.equal(trade.buyer_id,fixture.members.load.seat_id);assert.equal(trade.seller_id,fixture.members.gen.seat_id);assert.ok(trade.id&&trade.buy_order_id&&trade.sell_order_id);if(stage==='second50'){const first=bought.recent_trades[0];assert.notEqual(trade.id,first.id);assert.notEqual(trade.buy_order_id,first.buy_order_id);assert.notEqual(trade.sell_order_id,first.sell_order_id);}assert.equal(bought.own.actions_used,2);assert.equal(bought.recent_trades[0].quantity_mwh,.010);assert.equal(bought.recent_trades[0].price,.180);assert.equal(bought.recent_trades[0].id,firstTrade.id);const mean=(bought.recent_trades[0].price*bought.recent_trades[0].quantity_mwh+trade.price*trade.quantity_mwh)/(bought.recent_trades[0].quantity_mwh+trade.quantity_mwh);assert.ok(Math.abs(mean-.232)<1e-12);write('actual-matched-trade.json',trade);write('independent-twofill-mean.json',{prices:[.180,.284],quantities:[.010,.010],mean_yuan_per_kwh:mean,expected_decimal_mean:'.232',status:'TWO_FILLS_ONLY_NOT_MONTHLY_ADJUSTMENT'});
++  for(const [role,p]of [['gen',gen],['load',load]]){for(const w of [1440,390]){await p.setViewportSize({width:w,height:900});const final=await enterprise(p,role,role+'-matched-'+w);assert.equal(final.own.actions_used,2);assert.equal(final.own.orders.length,2);}}
++  assert.equal(errors.length,0);return{status:'SECOND50_TWO_FILLS_NOT_MONTHLY_ADJUSTMENT',stage,trade,room_id:rid,points:50};
+  }catch(e){error('failure',e);for(const[role,p]of[['gen',gen],['load',load]])await p.screenshot({path:path.join(out,'failure-'+role+'.png')}).catch(()=>{});throw e;}
+  finally{for(const[p,pe,ce]of listeners){p.off('pageerror',pe);p.off('console',ce);}write('results.json',{status:errors.length?'STOP_NOT_VERIFIED_NONZERO':'STAGE_COLLECTED_NOT_MONTHLY_NONZERO_PASS',stage,room_id:rid,count:n,frozen_commit_sha:fixture.frozen_commit_sha,events,errors,boundary:'Root owns authenticated pages, source/FP/sandbox/service guards and normal close. Callback never starts/advances/launches or repeats POST; nonzero trigger is actual pre-second frozen rows, final amount must be checked independently with Decimal from actual month-end export.'});}
+ };

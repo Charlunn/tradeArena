@@ -1,0 +1,11 @@
+{
+  "status": "AST4_STATIC_PASS_NOT_RUN",
+  "files": [
+    "create_counterfactual_fixture.py",
+    "create_r06_short_fixture.py",
+    "r06_solar_point40_pair.py",
+    "r06_thermal_point40_pair.py"
+  ],
+  "arena_imported": false,
+  "constructors_or_tests_executed": false
+}

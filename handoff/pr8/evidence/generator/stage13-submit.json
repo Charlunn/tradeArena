@@ -1,0 +1,245 @@
+{
+  "startedUtc": "2026-10-10T02:32:01.716Z",
+  "http": [
+    {
+      "status": 200,
+      "url": "http://127.0.0.1:18778/login",
+      "utc": "2026-10-10T02:32:02.421Z"
+    },
+    {
+      "status": 200,
+      "url": "http://127.0.0.1:18778/static/login.css",
+      "utc": "2026-10-10T02:32:02.537Z"
+    },
+    {
+      "status": 200,
+      "url": "http://127.0.0.1:18778/static/login.js",
+      "utc": "2026-10-10T02:32:02.538Z"
+    },
+    {
+      "status": 200,
+      "url": "http://127.0.0.1:18778/static/login-resource-bg.png",
+      "utc": "2026-10-10T02:32:02.584Z"
+    },
+    {
+      "status": 200,
+      "url": "http://127.0.0.1:18778/api/manage/bootstrap",
+      "utc": "2026-10-10T02:32:02.592Z"
+    },
+    {
+      "status": 200,
+      "url": "http://127.0.0.1:18778/api/manage/login",
+      "utc": "2026-10-10T02:32:02.933Z"
+    },
+    {
+      "status": 200,
+      "url": "http://127.0.0.1:18778/manage",
+      "utc": "2026-10-10T02:32:02.944Z"
+    },
+    {
+      "status": 200,
+      "url": "http://127.0.0.1:18778/static/manage.css",
+      "utc": "2026-10-10T02:32:02.962Z"
+    },
+    {
+      "status": 200,
+      "url": "http://127.0.0.1:18778/static/manage-bulk.css",
+      "utc": "2026-10-10T02:32:02.962Z"
+    },
+    {
+      "status": 200,
+      "url": "http://127.0.0.1:18778/static/common-shell.css",
+      "utc": "2026-10-10T02:32:02.962Z"
+    },
+    {
+      "status": 200,
+      "url": "http://127.0.0.1:18778/static/source-fidelity.css",
+      "utc": "2026-10-10T02:32:02.963Z"
+    },
+    {
+      "status": 200,
+      "url": "http://127.0.0.1:18778/static/manage.js",
+      "utc": "2026-10-10T02:32:02.985Z"
+    },
+    {
+      "status": 200,
+      "url": "http://127.0.0.1:18778/api/meta",
+      "utc": "2026-10-10T02:32:03.004Z"
+    },
+    {
+      "status": 200,
+      "url": "http://127.0.0.1:18778/api/manage/overview",
+      "utc": "2026-10-10T02:32:03.024Z"
+    },
+    {
+      "status": 200,
+      "url": "http://127.0.0.1:18778/room?room=3540be05ea15&delivery_day=2026-10-31&hour=12",
+      "utc": "2026-10-10T02:32:03.100Z"
+    },
+    {
+      "status": 200,
+      "url": "http://127.0.0.1:18778/static/reference-components.css",
+      "utc": "2026-10-10T02:32:03.152Z"
+    },
+    {
+      "status": 200,
+      "url": "http://127.0.0.1:18778/static/room-reference.css",
+      "utc": "2026-10-10T02:32:03.153Z"
+    },
+    {
+      "status": 200,
+      "url": "http://127.0.0.1:18778/static/room.js",
+      "utc": "2026-10-10T02:32:03.155Z"
+    },
+    {
+      "status": 200,
+      "url": "http://127.0.0.1:18778/static/room-pages.js",
+      "utc": "2026-10-10T02:32:03.158Z"
+    },
+    {
+      "status": 200,
+      "url": "http://127.0.0.1:18778/api/manage/overview?room_id=3540be05ea15",
+      "utc": "2026-10-10T02:32:03.188Z"
+    },
+    {
+      "status": 200,
+      "url": "http://127.0.0.1:18778/api/meta",
+      "utc": "2026-10-10T02:32:03.234Z"
+    },
+    {
+      "status": 200,
+      "url": "http://127.0.0.1:18778/api/rooms/3540be05ea15?delivery_day=2026-10-31",
+      "utc": "2026-10-10T02:32:03.261Z"
+    },
+    {
+      "status": 200,
+      "url": "http://127.0.0.1:18778/api/rooms/3540be05ea15/orders",
+      "utc": "2026-10-10T02:32:04.005Z"
+    },
+    {
+      "status": 200,
+      "url": "http://127.0.0.1:18778/api/rooms/3540be05ea15?delivery_day=2026-10-31",
+      "utc": "2026-10-10T02:32:04.021Z"
+    }
+  ],
+  "console": [
+    {
+      "type": "verbose",
+      "text": "[DOM] Input elements should have autocomplete attributes (suggested: \"username\"): (More info: https://goo.gl/9p2vKq) %o",
+      "url": "http://127.0.0.1:18778/manage",
+      "utc": "2026-10-10T02:32:02.993Z"
+    },
+    {
+      "type": "verbose",
+      "text": "[DOM] Input elements should have autocomplete attributes (suggested: \"username\"): (More info: https://goo.gl/9p2vKq) %o",
+      "url": "http://127.0.0.1:18778/manage",
+      "utc": "2026-10-10T02:32:02.993Z"
+    },
+    {
+      "type": "verbose",
+      "text": "[DOM] Password forms should have (optionally hidden) username fields for accessibility: (More info: https://goo.gl/9p2vKq) %o",
+      "url": "http://127.0.0.1:18778/manage",
+      "utc": "2026-10-10T02:32:02.993Z"
+    }
+  ],
+  "pageerrors": [],
+  "post": [
+    {
+      "url": "http://127.0.0.1:18778/api/manage/login",
+      "body": "[redacted]",
+      "utc": "2026-10-10T02:32:02.716Z"
+    },
+    {
+      "url": "http://127.0.0.1:18778/api/rooms/3540be05ea15/orders",
+      "body": "{\"side\":\"sell\",\"delivery_day\":\"2026-10-31\",\"period\":10,\"price\":0.284,\"quantity_mwh\":1,\"observation_version\":\"8793c98e361e33b51945fc926b53ca67494fc12117040231049066a5802c3bfc\"}",
+      "utc": "2026-10-10T02:32:03.465Z"
+    }
+  ],
+  "businessSubmission": {
+    "deliveryDay": "2026-10-31",
+    "period": "10:00-11:00",
+    "side": "sell",
+    "quantityMWh": 1,
+    "priceYuanPerMWh": 284
+  },
+  "inputs": [
+    {
+      "type": "text",
+      "name": "",
+      "id": "nav-search",
+      "min": "",
+      "max": "",
+      "step": "",
+      "value": "",
+      "aria": "快速查找菜单"
+    },
+    {
+      "type": "text",
+      "name": "",
+      "id": "fusion-room-unit",
+      "min": "",
+      "max": "",
+      "step": "",
+      "value": "水电站 001（仿真）",
+      "aria": "当前交易单元"
+    },
+    {
+      "type": "radio",
+      "name": "room-quick-side",
+      "id": "",
+      "min": "",
+      "max": "",
+      "step": "",
+      "value": "buy",
+      "aria": null
+    },
+    {
+      "type": "radio",
+      "name": "room-quick-side",
+      "id": "",
+      "min": "",
+      "max": "",
+      "step": "",
+      "value": "sell",
+      "aria": null
+    },
+    {
+      "type": "number",
+      "name": "",
+      "id": "room-quick-qty",
+      "min": "0.001",
+      "max": "8.74",
+      "step": "0.001",
+      "value": "",
+      "aria": null
+    },
+    {
+      "type": "number",
+      "name": "",
+      "id": "room-quick-price",
+      "min": "80",
+      "max": "284",
+      "step": "0.001",
+      "value": "",
+      "aria": null
+    }
+  ],
+  "preSubmitValues": [
+    {
+      "value": "1",
+      "min": "0.001",
+      "max": "8.74",
+      "step": "0.001"
+    },
+    {
+      "value": "284",
+      "min": "80",
+      "max": "284",
+      "step": "0.001"
+    }
+  ],
+  "submissionStatus": 200,
+  "submissionUrl": "http://127.0.0.1:18778/api/rooms/3540be05ea15/orders",
+  "url": "http://127.0.0.1:18778/room?room=3540be05ea15&delivery_day=2026-10-31&hour=12",
+  "body": "仿真 电力交易平台\n模拟训练\n仿真 · 非真实交易平台\n发电交易员\n⌄\n常规菜单\n交易菜单\n融合交易\n连续竞价交易申报\n融合交易首页\n交易信息查询\n成交信息查询\n融合交易结果查询\n中长期交易\n交易公告\n集中竞价\n结果查询\n合同管理\n中长期合同曲线查询\n中长期合同曲线查询-加权均价\n结算管理\n结算单查询\n现货查询\n实时出清查询\n日前出清查询\n训练世界\n企业工作台与公开信息\n连续竞价交易申报\n当前位置： 首页 / 融合交易 / 连续竞价交易申报\n2026年10月29日融合交易（2026-10-31）\n选择交易单元：\n批量上报\n我的交易信息\n刷新\n合约交易中 · 手动（无自动计时） · 0/20 步 · 仿真 10:00 · 暂停仅冻结时间，连续竞价仍按有效对手盘撮合；集中竞价需组织者统一出清。\n操作：已用 1 / 700 · 剩余 699\n详细信息\n时段类型\t最新价\n(元/MWh)\t买1\n(价/量)\t买2\n(价/量)\t买3\n(价/量)\t卖1\n(价/量)\t卖2\n(价/量)\t卖3\n(价/量)\t持有量\n(MWh)\t未成交量\n(MWh)\t可买量\n(MWh)\t可卖量\n(MWh)\t操作\n00:00-01:00\t—\t—\t—\t—\t—\t—\t—\t0.000\t0.000\t0.000\t8.740\t＋−\n01:00-02:00\t—\t—\t—\t—\t—\t—\t—\t0.000\t0.000\t0.000\t8.740\t＋−\n02:00-03:00\t—\t—\t—\t—\t—\t—\t—\t0.000\t0.000\t0.000\t8.740\t＋−\n03:00-04:00\t—\t—\t—\t—\t—\t—\t—\t0.000\t0.000\t0.000\t8.740\t＋−\n04:00-05:00\t—\t—\t—\t—\t—\t—\t—\t0.000\t0.000\t0.000\t8.740\t＋−\n05:00-06:00\t—\t—\t—\t—\t—\t—\t—\t0.000\t0.000\t0.000\t8.740\t＋−\n06:00-07:00\t—\t—\t—\t—\t—\t—\t—\t0.000\t0.000\t0.000\t8.740\t＋−\n07:00-08:00\t—\t—\t—\t—\t—\t—\t—\t0.000\t0.000\t0.000\t8.740\t＋−\n08:00-09:00\t—\t—\t—\t—\t—\t—\t—\t0.000\t0.000\t0.000\t8.740\t＋−\n09:00-10:00\t—\t—\t—\t—\t—\t—\t—\t0.000\t0.000\t0.000\t8.740\t＋−\n10:00-11:00\t—\t—\t—\t—\t284.000\n1.000\n\t—\t—\t0.000\t1.000\t0.000\t7.740\t＋−\n11:00-12:00\t—\t—\t—\t—\t—\t—\t—\t0.000\t0.000\t0.000\t8.740\t＋−\n12:00-13:00\t—\t—\t—\t—\t—\t—\t—\t0.000\t0.000\t0.000\t8.740\t＋−\n13:00-14:00\t—\t—\t—\t—\t—\t—\t—\t0.000\t0.000\t0.000\t8.740\t＋−\n14:00-15:00\t—\t—\t—\t—\t—\t—\t—\t0.000\t0.000\t0.000\t8.740\t＋−\n15:00-16:00\t—\t—\t—\t—\t—\t—\t—\t0.000\t0.000\t0.000\t8.740\t＋−\n16:00-17:00\t—\t—\t—\t—\t—\t—\t—\t0.000\t0.000\t0.000\t8.740\t＋−\n17:00-18:00\t—\t—\t—\t—\t—\t—\t—\t0.000\t0.000\t0.000\t8.740\t＋−\n18:00-19:00\t—\t—\t—\t—\t—\t—\t—\t0.000\t0.000\t0.000\t8.740\t＋−\n19:00-20:00\t—\t—\t—\t—\t—\t—\t—\t0.000\t0.000\t0.000\t8.740\t＋−\n20:00-21:00\t—\t—\t—\t—\t—\t—\t—\t0.000\t0.000\t0.000\t8.740\t＋−\n21:00-22:00\t—\t—\t—\t—\t—\t—\t—\t0.000\t0.000\t0.000\t8.740\t＋−\n22:00-23:00\t—\t—\t—\t—\t—\t—\t—\t0.000\t0.000\t0.000\t8.740\t＋−\n23:00-24:00\t—\t—\t—\t—\t—\t—\t—\t0.000\t0.000\t0.000\t8.740\t＋−\n委托已提交。"
+}

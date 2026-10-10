@@ -1,0 +1,5 @@
+﻿Windows native environment (machine-specific)
+Python: 3.12.14; C:/Users/Lenovo/Documents/Codex/2026-10-05/task/pr8-acceptance/venv312/Scripts/python.exe
+Node: v24.19.0; C:/Program Files/nodejs/node.exe
+Google Chrome: 154.0.8037.98; C:/Program Files/Google/Chrome/Application/chrome.exe
+Playwright: exact installed package version not re-read; existing SDK cache documented in ENVIRONMENT.md

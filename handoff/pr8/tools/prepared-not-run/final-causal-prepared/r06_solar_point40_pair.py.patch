@@ -1,0 +1,23 @@
+--- a/r06_solar_point40_pair.py
++++ b/r06_solar_point40_pair.py
+@@ -1,12 +1,16 @@
+ """Bounded cross-scenario observed-input audit; no arena imports."""
++import argparse
+ import hashlib
+ import json
+ from pathlib import Path
+ 
+-ROOT = Path(__file__).resolve().parent.parent
+-CASES = ROOT / 'round3-audit/missing-reference/ui-firstcollect-tools'
+-DIRS = ('r06-solar-a-match41-20261009T1158', 'r06-solar-b-start-match41-20261009T1202')
+-OUTPUT = Path(__file__).with_name('R06-SOLAR-POINT40-PAIR-INDEPENDENT.json')
++_p=argparse.ArgumentParser()
++_p.add_argument('--case-a',required=True,type=Path);_p.add_argument('--case-b',required=True,type=Path);_p.add_argument('--output',required=True,type=Path)
++_args=_p.parse_args()
++CASES=Path('/')
++DIRS=(_args.case_a.resolve(),_args.case_b.resolve())
++OUTPUT=_args.output.resolve()
++
+ 
+ 
+ def main():

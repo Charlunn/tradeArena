@@ -1,0 +1,18 @@
+{
+  "create_counterfactual_fixture.py": "2b623df3000efa9fe20e4c8fb42f4d578478c82ff1f392dc1a0a487d75aabc00",
+  "create_counterfactual_fixture.py.patch": "11526b6bc2d4e6ef3c54691acf05217cd4f09d94ca9476aafb340eb45911fee5",
+  "create_r06_short_fixture.py": "b49db1ecc1a0d27f3fcb839066e4f94b4c41710c7dfaaf552b854ffd493e5edb",
+  "create_r06_short_fixture.py.patch": "1db273c5fb392adbb2e0f26fe2e49505ee5a232b2e4f3f3eb2d7a21239adf6bd",
+  "final-ui-guards.cjs": "26a3c4abddbf6b03ae2a452d03a89e39c4a23c0ab20c1a3a5266856c50a3d822",
+  "final-ui-guards.patch": "0eaf928f7946f4f174a5bf224c6f15cd56e545a42ecfd634d402fc659c52ed0d",
+  "HANDOFF-NOT-RUN.md": "ba429f97630019db82d9108a9f00dabb177c4286aeba3d40d3253011e0d2b57e",
+  "r06_solar_point40_pair.py": "1f42c5a858f73f814e72a6632e27f615e6f171e5736cefa8c87cfa4eeba41bbc",
+  "r06_solar_point40_pair.py.patch": "f9bf3fdf722dedd1cc49f128d7a68130c983915b69ac8fa75a3f186ea0dd453e",
+  "r06_thermal_point40_pair.py": "85cd3987b754f289faa6fa5a2902afe107828ab353f9994bbce831dfb048638d",
+  "r06_thermal_point40_pair.py.patch": "e3890e7d83e88400cba8a220b4b4760f2daa6a38b6cb2eca1fb8308d05752be9",
+  "original/create_counterfactual_fixture.py": "c5220c5763384c9c0dfced17f86029a0bbcdd89c0e8ccfd7f2d271ad61b23790",
+  "original/create_r06_short_fixture.py": "2c2e0af24f0ac176e31aa559be4879165d7881043578fbce49eaf2c6ab957d51",
+  "original/r06-ui-guards.cjs": "b029c2ef341586620d5e5aabc0557c5350f7a2b9a435e0764734c69a03e37d02",
+  "original/r06_solar_point40_pair.py": "00d7c89357b9874368e24e43a384c91e7879aaeb1c5e1a0b900d0a02e4875213",
+  "original/r06_thermal_point40_pair.py": "90aff72fe4cabc5f7796c84962d0649cfb554b1d4f380ded4138c92ff0ad28df"
+}

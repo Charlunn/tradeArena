@@ -1,0 +1,33 @@
+﻿# Round5 活动检查点（2026-10-10）
+当前顺序按用户新指令：先应用剩余补丁并回归，再补冻结清单、最终全流程。旧260数据不迁移到新指纹，不重做已接受动作；剩余必测不删减。
+初始实测2026-10-10T00:56:09Z CHARLUNCPT-WORK\Lenovo/free4.142GiB/total15.553GiB。
+fix-repo基线be5，剩余16补丁正常apply exit0（13文件含3新增，git diff--stat只计10 tracked）。未提交。
+HTTP3用例实际通过18.895s，run_check实际exit0/source diff记录；包括cold202公开身份目标、other403和ready200。最初路径误置及PS ErrorActionStop把Python stderr warning当异常的包装器原错误保留于工具chunk55d4ab/719364与first-run-path-error；不能把包装器0当测试PASS。现用已有run_check捕获真进程退出。
+D41 pending组件18逻辑cases0错误，但root查看cross-page-lock390发现四按钮挤压/裁切。限定修复pending-attempt包裹/padding+wrap/autoheight，并新增全部按钮viewport/文本不裁切断言。新pending-components-layout-fix18cases全通过，root查看两行按钮全部文字完整PNG；首次截图/结果原件保留，不能称首次视觉通过。
+ui-state组件首次1case通过后room入口30s超时。根因测试overviewfixture缺room.id，真实新恢复要求same目标并正确拒绝该不完整fixture；补两个既有componentfixture的room.id，不降业务校验。corrected-fixture正在跑，原error/results保留。暂无完整真实房间回归/盲验/最终矩阵结论。
+一个heavy槽归root浏览器组件；Sol只静态准备资源采样runner不启动测试。后续记录系统minFree/自有子树工作集与privatebytes的离散实测峰，不能称连续峰值。沙箱保持，Python完整3.12.14 UTF8，normal身份不改。
+
+已提交336c2e8d23f42321e4b708a21b3ac5de46d40f5a，14files348+/34-（含REPAIR_NOTES实际行为说明）。trackedclean/旧260不动。原误建空output目录只按已列路径逐级空目录删除，无递归/业务删除。ui-state corrected4casesPASS；accepted组件PASS，资源runner实际0/complete/sourceunchanged，8samples自有同时WS最高.529GiB/private.370GiB/systemminfree4.297GiB，仅离散峰值。
+全unit在source336带资源runner唯一heavy session18873，尚未结束；CF准备新336七主体两房真实UI回归（只针对缺陷，非1350最终业务验收），Sol仅独立静态安全/状态审查。任何旧SHA/组件或7主体结果不得代替最终default规模全流程。持续推进，不阶段结束等待用户。
+
+实际remote只读20261010正常SSH StrictHostKeyChecking=yes/BatchMode=yes/ConnectTimeout10 ls-remote成功exit0：feature/unified-market-world仍bd7b7f0f7309a7d4a890e20d3a3c16b52e690c0f；使用OLD真实origin，不是fix-repo local origin，未fetch/push/配置/密钥读取。详remote-pr8-readonly.log/status。
+Sol静态发现D21竞价日期字段也随非法/历史formday全部disabled，可能无法同页改合法day，待CF真实复现；source336不改（全unit运行中），只准备最小外部patch。归D21原冻结回归，不扩业务。暂不声称D21修复闭合。
+
+全unit仍source336/session18873（无新server/browser）。01:13:41UTC samplefree2.802GiB/ownWS.289/private1.197；只读top process名字/内存计数保存system-memory-readonly-0114.json，无commands/credentials/termination。不能把系统free下降都算测试峰或断言泄漏。初始4.142不是后续long budget的自动许可，后续每stage实际预算；不因long不足停止其他安全short。
+真实UI工具CF已完成NOT_RUN，7×2新fixture/src336FP285b306d63688167010cc5f1e071b05b7bf7d83f122fc02794136cd274f336ef/18777。优先真实yearzero和auction-history复现冻结缺陷，先不应用准备D21补丁。其它实际成员入口/D39focus/D43native/D41原POSTaccepted响应丢失/auction闭窗均待执行，非最终1350矩阵。exactcommand PREPARED-NOT-RUN.md。
+R13最小外部逐日durable checkpoint准备中，只有完整advance日命令落账后才能保存进度，inflight异常不能盲重提；record_decisionsTrue对齐server，正常保存SQLite不丢日志，新真实budget仍未知。无业务源改变。
+
+01:34UTC：source336全unit session18873仍正常运行，world organizer HTTP推进持续200；无FAIL终态，勿重复启动。独立review纠正FINAL-COVERAGE-TRACKER为实读最新点：nzref142d=50两笔成交已完成，原七房/储能四房均768，storage仅390B成员crossfile缺，四R06=64/practice424。禁止重复已接受动作。发布清单准备无发布动作。CF已修constructor null status/error不得0；仍未启动actual fixture/UI。提交前组件PASS精确属be5+diff，不能写clean336执行。
+
+01:35UTC：196全unit1893.553s OK，真childexit0，source336clean前后相同；wrapperexit1/completefalse因sampling-coverage读取错误，原resource-query-errors.json保留。1898离散样本ownWS峰2591383552/private3590713344/systemminfree685318144 bytes，不能称完整资源PASS或连续峰。18873已结束heavy槽释放，下一仅新2x7 fixture+D21/D38只读实际复现；全月需独立budget，不停止安全短流程。
+
+01:44UTC：真实336两宽D21历史Nov2日期禁用/D38year0实际400后断连不可纠正已复现（0businessPOST）；root实际查看390PNG。两个SDK与18777正常关闭（CtrlC exit1准确属中断），端口无监听/free4.013。root应用最小JS日期修复并提交255e00eec97fdafbeebb3756e8b9851fc5be217d，trackedclean/FP不变。Nodecheck两文件/gitdiffcheck0。CF接续唯一heavy新pin255/fresh2x7fixture依次日期实际纠正、entry、labels/table、真POST响应丢失、最后闭窗；不继承336结果。全unit最终255仍需串行执行。resource最小权限外部runner已应用/ASTONLY，原unit sampling错误保留。replay外部正常load改到独立完整archive+SQLitecopy以免原最终证据被deferredappend写入，ASTONLY，未执行R13。
+
+01:53UTC：255实际短回归已归档live-regression-255-tools/HANDOFF-255-20261010T0153.md。root实际view dates合法390/量价submit滚动390/mytrades横滚390/A跨页pending1440/Bpending390/闭窗390。A a6e07cdfd87c=60delivery/BUYorder1 used1；B51f1c279fe3d=40trading/SELLorder1 used1，各.01@200，无成交，无重提。entry原exit1/D45scopePASS/唯一expectedGET403+无URLconsole403原overallFAIL保留；lostorder原toolTimeout/close原EEXIST/startslashguard未business分别保留，明确纠正不业务重试。longtable/realorderwriteOSError仍NOT_RUN。
+唯一heavy转final255教师真实新数据服务18778，exec session58349，root资源wrapper PID36464→实际venvparent27716→listener17984，ownerCHARLUNCPT-WORK\Lenovo/commandsha5d0d322b99645445f3395fda42640710d690ae23d22e83cee0a35e07ad1c52e0；resource samples独立记录正常有限query新工具。数据final255-business/data空白新建，source255clean/FP285b不变。Luna /root/r5_teacher_blind接URL/虚拟账号/业务目标，不给源码路线答案，开始默认规模原局管理/三角色账号分配/start保持paused，后续成员经营和同房跨月。root不另开heavy。最终全unit分模块inventory29files/196准备已AST，尚未跑；telemetryonly拒绝可保留UNKNOWN而继续预算安全模块，不把资源不完整误写PASS。
+
+01:58UTC teacherLuna报告：真实bootstrap201/login成功、普通建房201；页面确认Oct29–Nov5/seed73/正常/手动/NPC关闭。尚无成员/未start，无接受结果不明；准备3成员。根实际看桌面配置前截图，该截图NPC仍默认启用，不能将其冒充最终NPC关闭证据；最终需老师创建后实际页面记录。仅root服务58349运行/资源limitedquery读数正常，free约3.07GiB。teacher采集器passwordvalue误纳入输出已停止修正，虚拟测试密码不复制新文件，不读取真实credential/session，原工具类错误不得当业务PASS。
+
+02:26UTC：实际原局ID纠正为3540be05ea15（root早消息少e，不曾用错ID发业务API）。teacher255管理三角色已建+start200/1350/NPCfalse/40paused，根view实际members+afterstart；初始GEN helper正确意图403原因UNKNOWN，未改业务auth代码。user明确仅reset r5final_gen/load/retail已批准；root正常UI3×reset200/requesthelper一致boolean和len15，GENauth200/本人管理入口visible，SDKnormalclosed/0交易；reset-three-virtual4ab-actual/resource child0 wrapper0 complete。
+D46实际原生横滚容器390/889/scroll0→499/cards20→-479确认；停原service58349 CtrlC1/端口及自有PID消失，但resource finalstatus丢失，原samples/logs+observed-after-interrupt不编造complete。commit4ab9f31eb561e99e7e5333cd7d2dd767f8a8d439仅mobileCSS+notes/FP285b不变，正常重启same-data经济40/archive正常兼容，非强载跨FP。4ab geometry原生手势left0/card20/inputbutton全部几何assert完成+rootviewPNG；附带teacher管理10s等冷202超时整体child1，限定geometry效果不可冒称整scriptPASS。
+当前唯一heavy服务18778 session75473/data final255-business/data/SHA4ab，sourceclean；GEN新Luna业务接续、LOAD/retail各独立Luna待命。LOAD首次bundled chromium缺失0GET/POST，已给既有Chromechannel/sandboxtrue技术配置不下载；GEN把技术PID误作port32220，connectionrefused0POST原错保留，已固定18778字面一次纠正无需app重配。root后续不向盲tester给PID。最终4ab全unit/R13/月/原局终场练习/三角色交易/其他冻结矩阵仍未完成；不称merge/release-ready。
