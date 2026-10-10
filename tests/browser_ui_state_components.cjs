@@ -18,7 +18,7 @@ async function setup(width){context=await browser.newContext({viewport:{width,he
 await context.route('**/*',async route=>{const request=route.request(),url=new URL(request.url());if(url.origin!==origin)return route.abort();
   const json=(payload,status=200)=>route.fulfill({status,contentType:'application/json',body:JSON.stringify(payload)});
   if(url.pathname==='/api/world')return mode==='restore'?json({code:'room_restoring'},202):json(world);
-  if(url.pathname==='/api/manage/overview')return json({account:{name:'组件本人',role:'member'},room_session:{id:roomId,token:'synthetic-seat-token'}});
+  if(url.pathname==='/api/manage/overview')return json({account:{name:'组件本人',username:'component-user',role:'member'},room:{id:roomId},room_session:{id:roomId,token:'synthetic-seat-token'}});
   if(url.pathname==='/api/meta')return json({default_rules:{version:'fixture',trading_weekdays_only:true,fusion_price_min:.01,fusion_price_max:1}});
   if(url.pathname===`/api/world/rooms/${roomId}/plan`){posts++;await pause(500);world.own.plan.mode=request.postDataJSON().mode;return json(world);}
   if(url.pathname===`/api/rooms/${roomId}`){fusion.selected_delivery_day=url.searchParams.get('delivery_day')||day;return json(fusion);}

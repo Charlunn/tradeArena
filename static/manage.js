@@ -79,6 +79,7 @@
     $('summary-day').textContent=room?.trading_day||'—';
     $('summary-members').textContent=overview.members.filter(m=>m.seat_id&&m.room_id===room?.id).length;
     $('create-room').hidden=!!room&&!room.finished;
+    if(workspaceEntry&&room?.finished){workspaceEntry.textContent='同题练习 / 原局复盘（'+room.id+'）';if($('create-room').previousElementSibling!==workspaceEntry)$('create-room').before(workspaceEntry);}else if(workspaceEntry)workspaceEntry.textContent='世界管理';
     $('room-actions').hidden=!room;
     $('management-training-controls').hidden=!room?.started||room.finished;
     $('enter-room').hidden=!room;

@@ -103,3 +103,10 @@ body.query-view{grid-template-rows:50px 36px 35px 0 auto}.nav-item{height:auto;m
   .compact-book>span,.compact-capacity>span{display:block}
   .compact-book b{font-weight:400}
 }
+
+.my-trades-list{min-width:0;overflow-x:hidden;overflow-y:auto;max-height:65vh}
+.my-trades-table-scroll{max-width:100%;overflow-x:auto}
+.my-trades-table-scroll table{min-width:900px}
+.pending-attempt{padding:16px 20px}
+.pending-attempt .modal-actions{flex-wrap:wrap}
+.pending-attempt .modal-actions button{height:auto;min-height:32px;max-width:100%;white-space:normal}

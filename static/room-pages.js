@@ -74,7 +74,16 @@
     try { auction = await api(`/api/rooms/${state.session.id}/auction`); if (current === 'auction' || current === 'auctionResults') draw(true); }
     catch (e) { notice(e.message, true); } finally { auctionLoading = false; }
   }
+  let auctionBusy=false;
+  function auctionDayOpen(day){const room=state.room;return !!room&&!state.busy&&!auctionBusy&&!state.syncUnavailable&&!state.pendingAttempt&&marketState(room)==='open'&&day>=room.earliest_delivery&&day<=room.month_end;}
+  function syncAuctionControls(){
+    const form=$('auction-form'),open=auctionDayOpen(form?.elements.day?.value||state.selectedDay);
+    if(form){for(const node of form.querySelectorAll('input,select,button'))if(node.id!=='auction-template')node.disabled=!open;
+      let note=$('auction-window-status');if(!note){note=document.createElement('p');note.id='auction-window-status';note.className='query-note';note.setAttribute('role','status');form.prepend(note);}note.textContent=open?'当前交易窗口开放。':'当前交易窗口已关闭或正在同步，草稿保留；请等待合法窗口。';}
+    for(const button of host.querySelectorAll('[data-auction-cancel]')){const order=auction?.orders?.find(o=>String(o.id)===button.dataset.auctionCancel);button.disabled=!auctionDayOpen(order?.delivery_day||button.dataset.auctionDay);}
+  }
   function draw(rebuild = false) {
+    syncAuctionControls();
     $('room-screen').hidden = current !== 'fusion';
     host.hidden = current === 'fusion';
     $('delivery-tabs').hidden = current !== 'fusion';
@@ -142,16 +151,17 @@
         cols=['申报编号','交割日期','时段类型','方向','申报电量（MWh）','报价（元/MWh）','状态'];
         rows=(auction.orders||[]).filter(o=>matches(o.delivery_day,`${o.id} ${o.status}`)).map(o=>[o.id,o.delivery_day,hour(o.period),o.side==='buy'?'买入':'卖出',number(o.quantity_mwh),number(o.price*1000),o.status]);
         const form=room.own?`<form id="auction-form" class="auction-form"><div class="query-filter"><label>交割日<input name="day" type="date" min="${room.earliest_delivery||room.month_end}" max="${room.month_end}" value="${state.selectedDay}" required></label><label>方向<select name="side">${['buy','sell'].filter(s=>room.own.side==='both'||s===room.own.side).map(s=>`<option value="${s}">${s==='buy'?'买入':'卖出'}</option>`).join('')}</select></label><button class="el-button el-button--primary el-button--medium" type="submit" ${!room.started||room.finished?'disabled':''}>申 报</button>${button('auction-template','导出模板')}${button('auction-import','导入CSV')}${button('auction-init','申报初始化')}<input id="auction-file" type="file" accept=".csv" hidden></div><p class="query-note">选择1–24个时段，整批申报消耗1次机会。已报内容请先按时段撤销，再重新申报。</p><p class="table-scroll-hint">左右滑动查看完整表格、状态和右侧操作。</p><div class="query-table-scroll"><table class="query-table auction-entry"><thead><tr><th>选择</th><th>序号</th><th>交易单元名称</th><th>交易时间段</th><th>分时段编号</th><th>时段范围</th><th>阶梯段</th><th>电量（MWh）</th><th>电价（元/MWh）</th><th>申报状态</th></tr></thead><tbody>${Array.from({length:24},(_,p)=>`<tr data-auction-period="${p}"><td><input type="checkbox" name="pick" value="${p}" aria-label="选择${p}时段"></td><td>${p+1}</td><td>${safe(name())}</td><td>单日小时段</td><td>${p+1}</td><td>${hour(p)}</td><td>1</td><td><input class="auction-quantity" type="number" min="0.001" step="0.001" aria-label="${p}时段申报电量"></td><td><input class="auction-price" type="number" min="0.001" step="0.001" aria-label="${p}时段申报价"></td><td>待申报</td></tr>`).join('')}</tbody></table></div></form>`:'<p class="query-note">观察席位可查询全场申报。竞价出清由管理后台执行。</p>';
-        content = form + '<h3>已申报记录</h3>' + table(cols,rows) + `<div class="auction-cancels">${(auction.orders||[]).filter(o=>o.status==='open' && room.own).map(o=>`<button class="query-link" data-auction-cancel="${o.id}">撤销 ${safe(o.id)} · ${safe(o.delivery_day)} ${hour(o.period)}</button>`).join('')}</div>`;
+        content = form + '<h3>已申报记录</h3>' + table(cols,rows) + `<div class="auction-cancels">${(auction.orders||[]).filter(o=>o.status==='open' && room.own).map(o=>`<button class="query-link" data-auction-cancel="${o.id}" data-auction-day="${safe(o.delivery_day)}">撤销 ${safe(o.id)} · ${safe(o.delivery_day)} ${hour(o.period)}</button>`).join('')}</div>`;
       }
     }
     if (rebuild || !$('query-results')) frame(content,hint);
     else { const scrolls=[...host.querySelectorAll('.query-table-scroll')].map(n=>({top:n.scrollTop,left:n.scrollLeft}));$('query-results').innerHTML=content;host.querySelectorAll('.query-table-scroll').forEach((n,i)=>{n.scrollTop=scrolls[i]?.top||0;n.scrollLeft=scrolls[i]?.left||0;});const note=host.querySelector('.query-note'); if(note) note.textContent=hint; }
+    syncAuctionControls();
   }
   host.addEventListener('submit',async e=>{
     e.preventDefault(); const values=Object.fromEntries(new FormData(e.target));
     if(e.target.id==='query-filter') { if(values.start&&values.end&&values.start>values.end) { notice('开始日期不能晚于结束日期',true); return; } filter={...filter,...values}; draw(true); }
-    if(e.target.id==='auction-form') { const selected=[...e.target.querySelectorAll('[data-auction-period]')].filter(r=>r.querySelector('[name=pick]').checked);if(!selected.length){notice('请选择申报时段',true);return;}const orders=selected.map(r=>({delivery_day:values.day,period:Number(r.dataset.auctionPeriod),side:values.side,price:Number(r.querySelector('.auction-price').value)/1000,quantity_mwh:Number(r.querySelector('.auction-quantity').value)}));if(orders.some(o=>!Number.isFinite(o.price)||o.price<=0||!Number.isFinite(o.quantity_mwh)||o.quantity_mwh<=0)){notice('请填写所选时段的有效电量和价格',true);return;}const submit=e.target.querySelector('[type=submit]'); submit.disabled=true; try { await api(`/api/rooms/${state.session.id}/auction-submit`,{orders}); notice(`集中竞价已申报${orders.length}个时段，消耗1次机会`); auction=null;await loadAuction(); await refresh(); } catch(err) { notice(err.message,true); submit.disabled=false; } }
+    if(e.target.id==='auction-form') { if(!auctionDayOpen(values.day)){notice('当前竞价窗口未开放，请等待合法窗口。',true);return;}const selected=[...e.target.querySelectorAll('[data-auction-period]')].filter(r=>r.querySelector('[name=pick]').checked);if(!selected.length){notice('请选择申报时段',true);return;}const orders=selected.map(r=>({delivery_day:values.day,period:Number(r.dataset.auctionPeriod),side:values.side,price:Number(r.querySelector('.auction-price').value)/1000,quantity_mwh:Number(r.querySelector('.auction-quantity').value)}));if(orders.some(o=>!Number.isFinite(o.price)||o.price<=0||!Number.isFinite(o.quantity_mwh)||o.quantity_mwh<=0)){notice('请填写所选时段的有效电量和价格',true);return;}const submit=e.target.querySelector('[type=submit]'); submit.disabled=true;auctionBusy=true;syncAuctionControls(); try { if(!(await act('auction-submit',{orders})))return; notice(`集中竞价已申报${orders.length}个时段，消耗1次机会`); auction=null;await loadAuction(); await refresh(); } catch(err) { notice(err.message,true); } finally {auctionBusy=false;syncAuctionControls(); } }
   });
   host.addEventListener('click', async e=>{
     const target=e.target.closest('button'); if(!target)return;
@@ -160,11 +170,11 @@
     if(target.id==='auction-announcement')showFusionModal('集中竞价 · 交易公告',`<div class="query-detail"><h3>基本信息</h3>交易名称：${safe(state.room.trading_day)} 集中竞价（仿真）<br>交易主体：培训房间已分配主体<br>交易方式：集中申报、由组织者统一出清<br>执行日期：${safe(state.room.earliest_delivery||'无')} 至 ${safe(state.room.month_end)}<br>分时段：每日24个小时段<br>其他事宜：与融合交易共用申报机会和电量约束，未出清申报不会立即成交。<div class="modal-actions"><button id="enter-auction" class="primary">进入申报</button><button data-modal-close>关闭</button></div></div>`);
     if(target.id==='auction-announcement')$('enter-auction').onclick=()=>{location.hash='auction';go('auction');};
     if(target.id==='query-reset'){filter={};draw(true);}
-    if(target.id==='auction-init')$('auction-form').reset();
+    if(target.id==='auction-init'&&auctionDayOpen($('auction-form')?.elements.day?.value)){$('auction-form').reset();syncAuctionControls();}
     if(target.id==='auction-template')downloadFile('集中竞价模板.csv','\ufeff时段,电量MWh,价格元每MWh\r\n'+Array.from({length:24},(_,p)=>`${p},,`).join('\r\n'),'text/csv;charset=utf-8');
-    if(target.id==='auction-import')$('auction-file').click();
+    if(target.id==='auction-import'&&auctionDayOpen($('auction-form')?.elements.day?.value))$('auction-file').click();
     if(target.id==='query-export'){const csv='\ufeff'+[headers,...shown].map(r=>r.map(v=>'"'+String(v??'').replaceAll('"','""')+'"').join(',')).join('\r\n');downloadFile(`${pages[current][1]}.csv`,csv,'text/csv;charset=utf-8');}
-    if(target.dataset.auctionCancel){try { await api(`/api/rooms/${state.session.id}/auction-cancel`,{order_ids:[Number(target.dataset.auctionCancel)]}); notice('竞价申报已撤销'); auction=null;await refresh();await loadAuction(); }catch(err){notice(err.message,true);} }
+    if(target.dataset.auctionCancel){const order=auction?.orders?.find(o=>String(o.id)===target.dataset.auctionCancel);if(!auctionDayOpen(order?.delivery_day||target.dataset.auctionDay)){notice('当前撤销窗口未开放。',true);return;}auctionBusy=true;syncAuctionControls();try { await api(`/api/rooms/${state.session.id}/auction-cancel`,{order_ids:[Number(target.dataset.auctionCancel)]}); notice('竞价申报已撤销'); auction=null;await refresh();await loadAuction(); }catch(err){notice(err.message,true);}finally{auctionBusy=false;syncAuctionControls();} }
     if(target.dataset.statement){
       const s=(state.room.query_data?.settlements||[]).filter(s=>matches(s.delivery_day,name()))[Number(target.dataset.statement)]; if(!s)return;
       const savedHeaders=headers,savedRows=shown;
@@ -177,7 +187,7 @@
   });
   host.addEventListener('change',async e=>{
     if(e.target.id==='curve-points'){filter.points=e.target.value;draw(true);}
-    if(e.target.id==='auction-file'){const file=e.target.files[0];if(!file)return;const rows=(await file.text()).replace(/^\uFEFF/,'').trim().split(/\r?\n/).slice(1).map(r=>r.split(',')).filter(r=>r[1]||r[2]);if(!rows.length||rows.length>24||new Set(rows.map(r=>r[0])).size!==rows.length||rows.some(([p,q,v])=>!/^\d+$/.test(p)||Number(p)>23||!Number.isFinite(Number(q))||Number(q)<=0||!Number.isFinite(Number(v))||Number(v)<=0)){notice('CSV无效，请按模板填写0–23时段、电量和价格',true);return;}for(const[p,q,v]of rows){const row=host.querySelector(`[data-auction-period="${Number(p)}"]`);row.querySelector('[name=pick]').checked=true;row.querySelector('.auction-quantity').value=q;row.querySelector('.auction-price').value=v;}notice(`已导入${rows.length}个时段，点击申报提交`);}
+    if(e.target.id==='auction-file'){if(!auctionDayOpen($('auction-form')?.elements.day?.value))return;const file=e.target.files[0];if(!file)return;const rows=(await file.text()).replace(/^\uFEFF/,'').trim().split(/\r?\n/).slice(1).map(r=>r.split(',')).filter(r=>r[1]||r[2]);if(!rows.length||rows.length>24||new Set(rows.map(r=>r[0])).size!==rows.length||rows.some(([p,q,v])=>!/^\d+$/.test(p)||Number(p)>23||!Number.isFinite(Number(q))||Number(q)<=0||!Number.isFinite(Number(v))||Number(v)<=0)){notice('CSV无效，请按模板填写0–23时段、电量和价格',true);return;}for(const[p,q,v]of rows){const row=host.querySelector(`[data-auction-period="${Number(p)}"]`);row.querySelector('[name=pick]').checked=true;row.querySelector('.auction-quantity').value=q;row.querySelector('.auction-price').value=v;}notice(`已导入${rows.length}个时段，点击申报提交`);}
   });
   window.renderRoomPage = () => draw();
   go(location.hash.slice(1));

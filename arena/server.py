@@ -944,7 +944,14 @@ class ArenaHandler(BaseHTTPRequestHandler):
                     room_id = query.get("room_id", [account.get("room_id") if account["role"] == "member" else data["room_id"]])[0]
                     if room_id:
                         from .world_api import resolve
-                        resolve(__import__(__name__, fromlist=["ROOMS"]), room_id, account, data)
+                        try:
+                            resolve(__import__(__name__, fromlist=["ROOMS"]), room_id, account, data)
+                        except RoomRestoring as exc:
+                            self._json(202, {"code": "room_restoring", "restoring": exc.status,
+                                             "error": "正在恢复培训房间，请稍候。",
+                                             "account": MANAGEMENT.public_account(account),
+                                             "room_id": room_id}, retry_after=2)
+                            return
                     room = self._room(["api", "rooms", room_id]) if room_id else None
                     room_info = None
                     if room:
@@ -1667,6 +1674,8 @@ class ArenaHandler(BaseHTTPRequestHandler):
             self.end_headers()
             return
         files = {
+            ("favicon.ico",): ("favicon.svg", "image/svg+xml"),
+            ("static", "favicon.svg"): ("favicon.svg", "image/svg+xml"),
             (): (self.home_page, "text/html; charset=utf-8"),
             ("room",): ("room.html", "text/html; charset=utf-8"),
             ("manage",): ("manage.html", "text/html; charset=utf-8"),

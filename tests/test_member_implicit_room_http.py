@@ -4,7 +4,9 @@ Focused D45 regression. HTTP success is not browser login-flow acceptance.
 """
 import json
 from http.server import ThreadingHTTPServer
-from threading import Thread
+from threading import Thread, Event
+from unittest.mock import patch
+import time
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
@@ -110,3 +112,43 @@ class MemberImplicitRoomHTTPTests(WorldAPITestCase):
             self.assertIsNone(payload["room"])
             self.assertNotIn("own", payload)
 
+    def test_cold_overview_202_contains_only_public_account_and_the_authenticated_target(self):
+        token = self.login("bob")
+        del server.ROOMS[self.room_b]
+        entered, release = Event(), Event()
+        original = server.load_room
+
+        def paused_load(*args, **kwargs):
+            entered.set()
+            if not release.wait(10):
+                raise AssertionError("cold fixture was not released")
+            return original(*args, **kwargs)
+
+        with patch.object(server, "load_room", side_effect=paused_load):
+            try:
+                status, pending = self.request("/api/manage/overview?room_id=" + self.room_b, token=token)
+                self.assertEqual(status, 202)
+                self.assertTrue(entered.wait(2))
+                self.assertEqual(set(pending), {"code", "restoring", "error", "account", "room_id"})
+                self.assertEqual(pending["room_id"], self.room_b)
+                self.assertEqual(pending["restoring"]["room_id"], self.room_b)
+                self.assertEqual(set(pending["account"]), {"username", "name", "role", "mode", "seat_id", "room_id", "enabled"})
+                self.assertEqual(pending["account"]["username"], "bob")
+                self.assertNotIn("token", pending)
+                self.assertNotIn("room_session", pending)
+                self.assertNotIn("room", pending)
+                self.assertNotIn("own", pending)
+                self.assertEqual(self.request("/api/manage/overview?room_id=" + self.room_a, token=token)[0], 403)
+                status, implicit = self.request("/api/manage/overview", token=token)
+                self.assertEqual(status, 202)
+                self.assertEqual(implicit["room_id"], self.room_b)
+            finally:
+                release.set()
+            for _ in range(200):
+                status, ready = self.request("/api/manage/overview?room_id=" + self.room_b, token=token)
+                if status != 202:
+                    break
+                time.sleep(.05)
+            self.assertEqual(status, 200)
+            self.assertEqual(ready["room"]["id"], self.room_b)
+            self.assertEqual(ready["seat"]["id"], "gen_hydro_001")
