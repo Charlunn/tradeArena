@@ -8,5 +8,8 @@
 #restore-progress { width: 100%; max-width: 36rem; }
 .setup-summary,.training-next{display:block;padding:10px 12px;background:#f4f8fc;border-left:3px solid #1688de;color:#36516b!important;line-height:1.65;margin:12px 0!important}
 .assignment-controls{flex-wrap:wrap}.assignment-controls .assign-kind{min-width:120px!important;width:120px}
+.member-table{min-width:1120px}
+.member-table :is(th,td):nth-child(4){min-width:140px;white-space:nowrap}
+.member-table :is(th,td):nth-child(5){width:280px;min-width:240px;white-space:normal;word-break:normal;overflow-wrap:break-word;line-height:1.6}
 .training-operation{padding:10px 12px;margin:12px 0;border-left:3px solid #1688de;background:#f4f8fc;line-height:1.7}.training-operation p{color:#36516b!important;margin-bottom:8px!important}.training-operation button{margin:4px 8px 0 0;white-space:normal;height:auto;min-height:34px}.selected-subject{display:block;flex-basis:100%;max-width:48ch;white-space:normal;overflow-wrap:anywhere;line-height:1.6;color:#36516b}
 @media(max-width:760px){.panel form label{max-width:100%}.panel input,.panel select{min-width:0;max-width:100%}.panel form{align-items:stretch}.claim-row{flex-wrap:wrap}.claim-row select{width:100%;max-width:100%}.claim-row button{width:100%}.setup-summary{overflow-wrap:anywhere}.header-right{gap:8px}.brand{gap:8px}}

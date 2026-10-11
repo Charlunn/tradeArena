@@ -530,7 +530,11 @@ def save_room(room_id: str, room: TrainingRoom, *, directory: Path | None = None
                "clock": room.clock.export(), "clock_cursor": room.clock_cursor()}
     target = directory / f"{room_id}.json"
     pending = directory / f"{room_id}.tmp"
-    pending.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
+    # Keep the complete archive, but avoid a full JSON string and its UTF-8
+    # copy coexisting with the live room and private economic candidate.
+    # Only a successfully closed temporary file crosses the commit boundary.
+    with pending.open("w", encoding="utf-8") as stream:
+        json.dump(payload, stream, ensure_ascii=False)
     pending.replace(target)
     if room.pending_decisions:
         try:
