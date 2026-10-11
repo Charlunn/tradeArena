@@ -1,0 +1,64 @@
+{
+  "base_commit": "fd7e66706f201c2a6c4508caa43daa7a21739b24",
+  "engine_fingerprint": "923a455d311cf14a111fbb2f03fea0dcc8a6318624712503ace07b27b09ec930",
+  "checks": [
+    {
+      "name": "ux-review-node",
+      "command": [
+        "node",
+        "--test",
+        "tests/test_training_operation.cjs",
+        "tests/test_manage_sync.cjs",
+        "tests/test_logout_state.cjs",
+        "tests/test_page_logout_lifecycle.cjs",
+        "tests/test_room_modal_state.cjs",
+        "tests/test_room_boot_dependencies.cjs",
+        "tests/test_review_presentation.cjs"
+      ],
+      "exit_code": 0,
+      "start_utc": "2026-10-11T23:15:40.421725+00:00",
+      "end_utc": "2026-10-11T23:15:40.725299+00:00",
+      "seconds": 0.303574,
+      "log_sha256": "08dde020c0bd34fb6548b8d0b902a2198578b95fa4ec1ddba7718acf64256e78",
+      "tests": 41,
+      "raw_log": "ux-review-node.log"
+    },
+    {
+      "name": "ux-review-http",
+      "command": [
+        "python",
+        "-m",
+        "unittest",
+        "tests.test_static_http"
+      ],
+      "exit_code": 0,
+      "start_utc": "2026-10-11T23:15:40.725705+00:00",
+      "end_utc": "2026-10-11T23:15:43.066619+00:00",
+      "seconds": 2.340914,
+      "log_sha256": "e4d55995bfb1ff49b4a07af352ccb80150b1c323d570599c4675929c39b8cfdf",
+      "tests": 4,
+      "raw_log": "ux-review-http.log"
+    }
+  ],
+  "ui_acceptance": false,
+  "full_suite_rerun": false,
+  "large_month_benchmark_rerun": false,
+  "production_html_scripts_from_http": true,
+  "dom_adapter": true,
+  "api_transport_in_node_is_synthetic": true,
+  "native_new_candidate_acceptance": false,
+  "source_sha256": {
+    "static/manage.css": "30eaf13cada6a7aea2a0d883df193c8702ebaed6bae03741d8c54e671727d3f9",
+    "static/manage.js": "21c4a413ab76453ea78e7bcb037510e838a0cb6240de5a59c1cc001d7c225db7",
+    "static/room-pages.js": "ef04fe0758501b6fd55f4a1194420276bae180068ffd5c0ee291e829c0ac6d58",
+    "static/room-reference.css": "1190188709bdbb52cc199c2593f4f6c1cf76fe8568f2be48b1449602b979e798",
+    "static/room.js": "30f4303ccd950a2e086bc90f513dbdf9bb1d204690180b6ed0b9c182f9ced192",
+    "static/world-enterprise.html": "637415c078f75872751b5ab526cf23a3bda67a02de77869c026b12aeca1f980e",
+    "static/world-organizer.html": "61cd533e92e2c74c203fb6eff5159714c96b9fc5e930df9e48e870e7a20faa00",
+    "static/world.css": "971ed6cbc729783394280965884268f582c172f52e04723566968118577dadf1",
+    "static/world.js": "19fd9695bdb087dacffb6fd547c06d434341ea5276dcf82414b9c1eaae7fc8e0",
+    "tests/page_boot_smoke.cjs": "a7f1e13ff6d22bfe13b6a72795d616f49a988293c0c35787c06a688b5cbb63f1",
+    "tests/test_review_presentation.cjs": "e684bd9f2123f500685bb505a79df15ff4f726e873caa6477d1ff617ffeb7bbe",
+    "tests/test_static_http.py": "13e95b65db294b33cc36cf24aba8098b6895bc31a8b0326939b45640b06d76ea"
+  }
+}

@@ -1,6 +1,7 @@
 """Real HTTP asset and empty-room checks; not rendered UI acceptance."""
 import json
 import re
+import subprocess
 from html.parser import HTMLParser
 from http.server import ThreadingHTTPServer
 from pathlib import Path
@@ -98,6 +99,21 @@ class StaticHTTPTests(unittest.TestCase):
                 self.assertLess(scripts.index(helper), scripts.index("/static/" + consumer))
                 self.assertTrue(dict(parser.scripts)[helper])
                 self.assertTrue(dict(parser.scripts)["/static/" + consumer])
+
+    def test_http_delivered_training_html_executes_all_original_scripts(self):
+        bundles = []
+        for route in ["/login", "/manage", "/room", "/world/trade", "/world", "/enterprise", "/manage/world"]:
+            _, _, body = self.read(route)
+            html = body.decode()
+            parser = Assets()
+            parser.feed(html)
+            scripts = {path: self.read(path)[2].decode() for path, _ in parser.scripts}
+            bundles.append({"route": route, "html": html, "scripts": scripts})
+        result = subprocess.run(["node", "tests/page_boot_smoke.cjs"], input=json.dumps(bundles),
+                                text=True, capture_output=True, timeout=30)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(result.stdout.count("production script initialization OK:"), len(bundles))
+        print(result.stdout.strip())
 
     def test_fresh_bootstrap_returns_organizer_views_without_a_room(self):
         status, _, raw = self.read("/api/manage/bootstrap", {"username": "fresh-teacher", "password": "synthetic-test-123"})

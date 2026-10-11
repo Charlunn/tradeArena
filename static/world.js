@@ -209,6 +209,20 @@
     if(data.room?.clock_cursor)trainingOperation?.reconcile(data.room.clock_cursor);
     if(view==='organizer'&&pendingBeforeRender&&!trainingOperation?.read())renderOrganizer();
   }
+  function defaultDetails(id,context,open){
+    const node=$(id);if(node&&node.dataset.context!==context){node.dataset.context=context;node.open=open;}
+  }
+  function renderOrganizerRecords(o){
+    html('world-clearing-rows',(o.ledger||[]).map(r=>`<tr><td>${safe(r.day||'—')} ${interval(r.point??r.step)}</td><td>${fmt(r.account_cash_yuan,6)}</td><td>${fmt(r.clearing_pool_cash_yuan,6)}</td><td>${fmt(r.cash_balance_yuan,6)}</td></tr>`).join('')||'<tr><td colspan="4">尚无已交割的全场区间清算。</td></tr>');
+    text('world-audit-scope',`最近 ${o.audit_shown??o.audit?.length??0} / ${o.audit_total??o.audit?.length??0} 条摘要；省略 ${o.audit_omitted??0} 条。完整动作前证据见教师 ZIP。${o.audit_pending_index?` ${o.audit_pending_index} 条已提交证据尚待写入索引。`:''}`);
+    const actions={start:'开赛',orders:'申报','orders-batch':'批量申报',cancel:'撤单','cancel-period':'时段撤单',tick:'推进15分钟',advance:'推进交易日','clock-step':'推进一步','clock-end-trading':'结束交易阶段','ai-round':'AI报价','quote_decision':'AI报价决策','participation_selection':'参与池选择','clock-pause':'暂停时钟','clock-resume':'恢复时钟','auction-submit':'竞价申报','auction-cancel':'竞价撤销','auction-clear':'集中竞价出清','seat_assignment':'主体分配','production-plan':'生产计划','generation-plan':'机组计划'};
+    html('world-audit-rows',(o.audit||[]).map(r=>{
+      const intent=r.intent||{},result=r.outcome||{},source={human:'成员',ai:'策略 AI',organizer:'组织者'}[r.controller]||r.controller||'—';
+      const parameters=[intent.side==null?'':({buy:'买入',sell:'卖出'})[intent.side]||intent.side,intent.quantity_mwh==null?'':`${fmt(intent.quantity_mwh,6)} MWh`,intent.price==null?'':`${fmt(Number(intent.price)*1000,6)} 元/MWh`,intent.order_id==null?'':`委托 #${intent.order_id}`].filter(Boolean).join(' · ');
+      const outcome=result.accepted===true?'已执行':result.accepted===false?`已拒绝 · ${result.reason_code||'未提供原因'}`:'结果见原始记录';
+      return `<tr><td>${safe(r.recorded_at||'—')}<small class="record-identity">${safe(r.id||'')}</small></td><td>${safe(source)}<br>${safe(data.actors?.find(a=>a.id===r.seat_id)?.name||r.seat_id||'—')}</td><td>${safe(r.trading_day||'—')} / ${r.point??'—'}</td><td>${safe(actions[r.kind]||r.kind||'—')}<br>${safe(parameters||'参数见原始记录')}</td><td>${safe(outcome)}</td></tr>`;
+    }).join('')||'<tr><td colspan="5">尚无操作摘要；未操作不推断为主动观望。</td></tr>');
+  }
   function renderPublic(){
     const w=data.public_world||{},weather=w.weather||{};
     text('world-weather',`已知天气：云量 ${fmt(Number(weather.cloud)*100,1)}% · 风力系数 ${fmt(weather.wind_factor)}。已实现节点价：${w.last_prices?Object.entries(w.last_prices).map(([n,p])=>`${nodes[n]||n} ${fmt(p,2)}`).join(' / ')+' 元/MWh':'尚未产生'}`);
@@ -268,6 +282,8 @@
     if($('world-risk-side').dataset.actor!==own?.actor){html('world-risk-side',sides.map(s=>`<option value="${s}">${s==='buy'?'买入':'卖出'}</option>`).join(''));$('world-risk-side').dataset.actor=own?.actor||'';}
     $('world-risk-hour').value=selectedHour;riskPreview();
     const totals=own?.totals,statement=own?.statement_totals,ledger=own?.ledger||[];
+    text('world-ledger-count',`${ledger.length} 条，保留全部区间`);
+    defaultDetails('world-exposure-detail',`${room.id}:${own?.actor||'observer'}:${!!room.completed}`,!room.completed);
     const pending=Number(totals?.pending_reference_points||0),adjustments=own?.settlement_adjustments||[];
     const days=[...new Set(ledger.map(r=>r.day).filter(Boolean))].sort(),months=own?.financial_status?.months||[];
     text('world-ledger-scope',ledger.length?`本房累计已实现：${days[0]||'—'} 至 ${days.at(-1)||'—'}，共 ${ledger.length} 点。所选交割日 ${room.delivery_day} 用于计划与合同查看，不筛选以下累计账单。${months.some(m=>m.calendar_month_finalized)&&months.some(m=>!m.calendar_month_finalized)?' 累计包含已最终结算月份与暂计月份。':''}`:'本房尚无已实现交割账单；所选日期用于计划与合同查看。');
@@ -283,12 +299,17 @@
     disable('world-download',busy||!ledger.length);
     const ledgerTable=$('world-ledger')?.closest('table');if(ledgerTable){const head=ledgerTable.querySelector('thead tr');if(head)head.innerHTML='<th>区间</th><th>状态</th><th>实际电量<br>MWh</th><th>合同电量<br>MWh</th><th>本人合同价<br>元/MWh</th><th>参考价<br>元/MWh</th><th>合同现金<br>元</th><th>量差电费<br>元</th><th>规则回收<br>元</th><th>原账<br>元</th><th>调整<br>元</th><th>最终金额<br>元</th>';}
     html('world-ledger',ledger.length?ledger.map(r=>`<tr><td>${safe(r.day||'')} ${interval(r.point??r.step)}</td><td>${settlementStatus(r.settlement_status)}</td><td>${fmt(r.meter_mwh,6)}</td><td>${fmt(r.contract_mwh,6)}</td><td>${r.contract_price_yuan_per_kwh==null?'—':fmt(Number(r.contract_price_yuan_per_kwh)*1000,6)}<br><small>${safe(contractPriceSource(r.contract_price_source))}</small></td><td>${fmt(r.reference_price_yuan_per_mwh,6)}</td><td>${fmt(r.contract_cash_yuan,6)}</td><td>${fmt(r.spot_cash_yuan,6)}</td><td>${r.recovery_pending?'待结算':fmt(r.recovery_charge_yuan,6)}</td><td>${fmt(r.original_cash_yuan??r.cash_yuan,6)}</td><td>${fmt(r.settlement_adjustment_yuan,6)}</td><td>${rowFinal(own,r)?fmt(Number(r.original_cash_yuan??r.cash_yuan)+Number(r.settlement_adjustment_yuan||0),6):'—'}</td></tr>`).join(''):'<tr><td colspan="12">尚无已交割的个人账单。</td></tr>');
-    if(ledgerTable&&!$('world-financial-audit'))ledgerTable.insertAdjacentHTML('afterend','<div id="world-financial-audit" class="table-scroll"></div>');
+    const auditAnchor=$('world-ledger-detail')||ledgerTable;
+    if(auditAnchor&&!$('world-financial-audit'))auditAnchor.insertAdjacentHTML('afterend','<div id="world-financial-audit" class="financial-audit"></div>');
     const initial=(own?.initial_contracts||[]).filter(c=>(c.delivery_day||c.day)===room.delivery_day);
     const contractRows=initial.flatMap(c=>Array.from({length:24},(_,h)=>{const quantity=Array.isArray(c.quantity_mwh)?c.quantity_mwh[h]:c.quantity_mwh??c.contract_mwh,price=Array.isArray(c.price_yuan_per_kwh)?c.price_yuan_per_kwh[h]:c.price_yuan_per_kwh;return `<tr><td>${safe(c.delivery_day||c.day||'—')}</td><td>${period(h)}</td><td>${fmt(quantity,6)}</td><td>${price==null?'—':fmt(Number(price)*1000,6)}</td><td>${safe(contractPriceSource(c.contract_price_source||c.source||'初始合同'))}</td></tr>`;})).join('')||'<tr><td colspan="5">所选交割日暂无本人初始合同记录。</td></tr>';
     const adjustmentState=a=>{const month=own?.financial_status?.months?.find(m=>m.month===String(a.delivery_day||'').slice(0,7));return ledger.some(r=>r.day===a.delivery_day&&r.recovery_pending)?'pending_reference':(month?month.calendar_month_finalized:own?.financial_status?.calendar_month_finalized)?'final':'provisional';};
     const adjustmentRows=adjustments.map(a=>`<tr><td>${safe(a.delivery_day||'—')}</td><td>${fmt(a.original_total_yuan,2)}</td><td>${fmt(a.adjustment_yuan,2)}</td><td>${settlementStatus(adjustmentState(a))} · ${fmt(a.final_total_yuan,2)}</td><td>${(a.point_rows||[]).length?`<details><summary>${a.point_rows.length} 个调整点</summary><div class="table-scroll"><table class="world-table"><thead><tr><th>点</th><th>原账</th><th>复核后已知金额</th><th>调整</th><th>原回收</th><th>最终回收</th><th>参考价版本</th></tr></thead><tbody>${a.point_rows.map(p=>`<tr><td>${interval(p.point)}</td><td>${fmt(p.original_cash_yuan,6)}</td><td>${fmt(p.final_cash_yuan,6)}<br><small>${settlementStatus(p.settlement_status)}</small></td><td>${fmt(p.adjustment_yuan,6)}</td><td>${fmt(p.original_recovery_yuan,6)}</td><td>${fmt(p.final_recovery_yuan,6)}</td><td>${safe(p.old_reference_version||'—')} → ${safe(p.new_reference_version||'—')}</td></tr>`).join('')}</tbody></table></div></details>`:'—'}</td></tr>`).join('')||'<tr><td colspan="5">尚无月末调整记录。</td></tr>';
-    if($('world-financial-audit'))$('world-financial-audit').innerHTML=`<h3>本人初始合同记录</h3><table class="world-table"><thead><tr><th>交割日</th><th>时段</th><th>电量 MWh</th><th>合同价 元/MWh</th><th>价源</th></tr></thead><tbody>${contractRows}</tbody></table><h3>月末结算调整</h3><table class="world-table"><thead><tr><th>交割日</th><th>原账总额</th><th>追加调整</th><th>已知总额（按状态确认）</th><th>逐点复核</th></tr></thead><tbody>${adjustmentRows}</tbody></table>`;
+    const financialScope=JSON.stringify([room.id,own?.actor||null,room.delivery_day]);
+    const financialDetails=$('world-financial-audit')?.dataset.scope===financialScope?['world-initial-contract-detail','world-adjustment-detail'].filter(id=>$(id)?.open):[];
+    if($('world-financial-audit'))$('world-financial-audit').innerHTML=`<details id="world-initial-contract-detail" class="review-details"><summary>本人初始合同记录（${initial.length*24} 个小时记录）</summary><div class="table-scroll"><table class="world-table"><thead><tr><th>交割日</th><th>时段</th><th>电量 MWh</th><th>合同价 元/MWh</th><th>价源</th></tr></thead><tbody>${contractRows}</tbody></table></div></details><details id="world-adjustment-detail" class="review-details"><summary>月末结算调整（${adjustments.length} 笔；按原状态确认）</summary><div class="table-scroll"><table class="world-table"><thead><tr><th>交割日</th><th>原账总额</th><th>追加调整</th><th>已知总额（按状态确认）</th><th>逐点复核</th></tr></thead><tbody>${adjustmentRows}</tbody></table></div></details>`;
+    if($('world-financial-audit'))$('world-financial-audit').dataset.scope=financialScope;
+    financialDetails.forEach(id=>{if($(id))$(id).open=true;});
     hide('world-result',!room.completed);
     if(room.completed)html('world-result-text',`<p>${fmt(room.total_physical_steps||96,0)} 个物理交割点已完成。本人累计账单净付款 ${fmt(statement?.cumulative_known_yuan,2)} 元（${settlementStatus(statement?.phase)}）。任务、已交付与待完成数量见上方生产状态；结算明细以账本为准。</p>`);
     renderReview(teacher,own);
@@ -296,7 +317,7 @@
   function renderOrganizer(){
     $('world-clock').append($('world-training-operation'));
     const room=data.room,o=data.organizer||{},clock=room.clock,timed=clock?.mode==='timed',running=!!clock?.running,trading=clock?.phase==='trading',delivery=clock?.phase==='delivery';
-    if(room.completed)$('world-teacher').open=true;
+    defaultDetails('world-teacher',`${room.id}:${!!room.completed}`,false);
     hide('world-start',room.started);disable('world-start',busy||room.started||!data.actors?.some(a=>a.claimed));
     if($('world-members-entry')){$('world-members-entry').href='/manage?'+new URLSearchParams({world:room.id})+'#member-section';hide('world-members-entry',room.started);}
     disable('world-tick',busy||!room.started||room.completed||!!clock&&!delivery||timed&&running);disable('world-finish',busy||!room.started||room.completed||!!clock&&!delivery||timed&&running);
@@ -309,7 +330,8 @@
     const scenario=scenarioConfig&&typeof scenarioConfig==='object'?(scenarioConfig.scenario||'normal'):scenarioConfig;
     const opening=o.initial_contracts||{},manifest=opening.manifest||{},adjustmentSummary=o.settlement_adjustments||{};
     text('world-organizer-summary',`情景 ${names[scenario]||scenario||'—'}；种子 ${o.config?.seed??'—'}；日期范围 ${o.config?.start_day||room.start_day} 至 ${o.config?.end_day||room.training_end_day}；当前 ${Object.keys(o.claims||{}).length} 人；已实现物理点 ${o.row_count??o.rows?.length??0} 条、结算记录 ${o.ledger_count??o.ledger?.length??0} 条。\n初始合同簿：${opening.record_count??manifest.opening_record_count??0} 笔，有限开局组合（${manifest.origin==='historical_synthetic_registered_portfolio'?'合成登记组合':'合成组合'}），合同名义金额上限 ${fmt(manifest.fixed_notional_yuan_bound,2)} 元；买方付款上限 ${fmt(manifest.fixed_payment_yuan_bound,2)} 元，卖方收款上限 ${fmt(manifest.fixed_receipt_yuan_bound,2)} 元。它是已配置的有限初始合同，不是无限外部买卖账户。\n月末调整：${adjustmentSummary.record_count??0} 笔，涉及 ${adjustmentSummary.actor_count??0} 个主体。`);
-    html('world-organizer-actors',Object.entries(o.claims||{}).map(([u,a])=>`<tr><td>${safe(u)}</td><td>${safe(data.actors?.find(x=>x.id===a)?.name||a)}</td><td>${safe(data.actors?.find(x=>x.id===a)?.kind||'—')}</td></tr>`).join('')||'<tr><td colspan="3">尚无参与者选择主体。</td></tr>');
+    html('world-organizer-actors',Object.entries(o.claims||{}).map(([u,a])=>`<tr><td data-label="账号">${safe(u)}</td><td data-label="主体">${safe(data.actors?.find(x=>x.id===a)?.name||a)}</td><td data-label="类型">${safe(({generator:'发电企业',industrial:'用电企业',retailer:'售电公司',vpp:'虚拟电厂'})[data.actors?.find(x=>x.id===a)?.kind]||data.actors?.find(x=>x.id===a)?.kind||'—')}</td></tr>`).join('')||'<tr><td colspan="3">尚无参与者选择主体。</td></tr>');
+    renderOrganizerRecords(o);
     text('world-organizer-state',JSON.stringify({config:o.config,state:o.state,assets:o.assets},null,2));text('world-organizer-rows',JSON.stringify({total:o.row_count??o.rows?.length??0,recent:o.rows||[]},null,2));text('world-organizer-audit',`操作审计：最近 ${o.audit_shown??o.audit?.length??0} / ${o.audit_total??o.audit?.length??0} 条摘要，省略 ${o.audit_omitted??0} 条；按最新在前排列。完整动作前证据、全部审计与账目保留在教师 ZIP。${o.audit_pending_index?` ${o.audit_pending_index} 条已提交证据尚待写入索引。`:''}\n`+JSON.stringify({initial_contracts:o.initial_contracts,settlement_adjustments:o.settlement_adjustments,ledger_count:o.ledger_count??o.ledger?.length??0,recent_ledger:o.ledger||[],audit:o.audit},null,2));renderPractice(o.retry,true);
   }
   function renderPractice(retry={},teacher=false){
@@ -335,7 +357,7 @@
     const exposure = {realized_spot_mwh:own?.totals?.realized_spot_mwh,planned_uncovered_mwh:own?.hourly?.reduce((sum,h)=>sum+Number(h.uncovered_mwh||0),0)};
     const impactReference=t=>{const points=(own?.ledger||[]).filter(r=>r.day===t.delivery_day&&Math.floor(Number(r.point??r.step)/4)===t.hour);return points.length===4&&points.every(r=>Number.isFinite(Number(r.reference_price_yuan_per_mwh)))?points.reduce((sum,r)=>sum+Number(r.reference_price_yuan_per_mwh),0)/4:null;};
     $('world-review-exposure').textContent = `训练范围累计已实现现货结算电量 ${fmt(exposure.realized_spot_mwh,6)} MWh（实际计量减已成交净合同；负数为净售电）。当前设定点的计划未覆盖量合计 ${fmt(exposure.planned_uncovered_mwh)} MWh，仅是计划假设，不代表任务已完成后仍需用电，也不是风险估计。`;
-    $('world-impact-rows').innerHTML = review.contract_impacts?.length ? review.contract_impacts.map(t => `<tr><td>${safe(t.delivery_day)} · ${safe(t.trade_id)} / ${period(t.hour)}</td><td>${t.side === 'buy' ? '买入' : '卖出'} ${fmt(t.quantity_mwh,6)}</td><td>${fmt(t.price_yuan_per_mwh,6)}</td><td>${fmt(impactReference(t),6)}</td><td>${fmt(t.effect_yuan,6)}</td><td>${fmt(t.cash_without_this_contract_yuan,6)}</td></tr>`).join('') : '<tr><td colspan="6">没有本人成交合同；未成交或撤销的申报不计为合同收益。</td></tr>';
+    $('world-impact-rows').innerHTML = review.contract_impacts?.length ? review.contract_impacts.map(t => `<tr><td>${safe(t.delivery_day)} · ${safe(t.trade_id)} / ${period(t.hour)}<small class="record-identity">该笔净付款变化 ${fmt(t.effect_yuan,6)} 元</small></td><td>${t.side === 'buy' ? '买入' : '卖出'} ${fmt(t.quantity_mwh,6)}</td><td>${fmt(t.price_yuan_per_mwh,6)}</td><td>${fmt(impactReference(t),6)}</td><td>${fmt(t.effect_yuan,6)}</td><td>${fmt(t.cash_without_this_contract_yuan,6)}</td></tr>`).join('') : '<tr><td colspan="6">没有本人成交合同；未成交或撤销的申报不计为合同收益。</td></tr>';
     const eventName = {order:'下单',orders:'下单','orders-batch':'批量下单','auction-submit':'竞价申报','auction-cancel':'竞价撤销',cancel:'撤单','cancel-period':'时段撤单',trade:'成交',plan:'计划变更','production-plan':'生产计划','generation-plan':'机组计划'};
     $('world-decision-rows').innerHTML = review.events?.length ? review.events.map(e => {
       const o = e.observation || {}, ref = e.observation_ref || {}, request = e.request || e.intent || {}, kind = e.event_type || e.action || e.kind, source = ref.source || o.source;
