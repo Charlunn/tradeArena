@@ -16,6 +16,7 @@ from arena.config import MarketRules, load_rules_for_date
 from arena.room import TrainingRoom, token_hash
 from arena.roster import roster_snapshot
 from arena.physical_world import VERSION
+from arena.compact_records import plain_records
 
 
 def runtime_manifest():
@@ -23,16 +24,17 @@ def runtime_manifest():
     import numpy
     root=Path(__file__).resolve().parent.parent
     names=('arena/core.py','arena/config.py','arena/room.py','arena/physical_world.py',
-           'arena/production.py','arena/generation.py','arena/settlement.py','arena/contract_book.py','worldpilot/world_training.py')
+           'arena/production.py','arena/generation.py','arena/settlement.py','arena/contract_book.py',
+           'arena/compact_records.py','worldpilot/world_training.py')
     return {'python':platform.python_version(),'scipy':scipy.__version__,'numpy':numpy.__version__,
             'solver':'scipy.optimize.linprog/highs',
             'sources':{name:sha256((root/name).read_bytes()).hexdigest() for name in names}}
 
 
 def _digest(room):
-    data={'events':room.market.events,'rows':room.physical.rows,'ledger':room.interval_ledger,
+    data={'events':room.market.events,'rows':list(room.physical.rows),'ledger':room.interval_ledger,
           'monthly_adjustment_ledger':room.monthly_adjustment_ledger,
-          'settlement_adjustments':room.settlement_adjustments,
+          'settlement_adjustments':plain_records(room.settlement_adjustments),
           'state':room.world_snapshot(organizer=True)['physical_state']}
     return sha256(json.dumps(data,sort_keys=True,separators=(',',':'),allow_nan=False).encode()).hexdigest()
 
@@ -132,7 +134,7 @@ class WorldTrainingSession:
                 'spot_rules_snapshot':deepcopy(room.spot_rules),'training_end_day':room.training_end_day.isoformat(),
                 'horizon_days':room.horizon_days,'physical_options':dict(room.physical_options)}
         result = {'version':VERSION,'authority':'TrainingRoom','runtime_manifest':runtime_manifest(),'config':config,
-                'commands':deepcopy(room.commands),'rows':deepcopy(self.world.rows),'ledger':deepcopy(self.ledger),
+                'commands':deepcopy(room.commands),'rows':plain_records(self.world.rows),'ledger':deepcopy(self.ledger),
                 'digest':_digest(room),'summary':self.report()}
         return json.loads(json.dumps(result,allow_nan=False))
 

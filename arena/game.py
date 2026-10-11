@@ -22,6 +22,7 @@ from .production import ProductionModel, profiles
 from .grid import clear_grid
 from .generation import dispatch_day, fleet_config
 from .statement import build_statement
+from .compact_records import plain_records
 
 
 def _rng(*parts: object) -> Random:
@@ -872,7 +873,7 @@ class GameSession:
     def export(self) -> dict:
         return {"snapshot": self.snapshot(), "spot_rules": self.spot_rules,
                 "authority":"shared-sequential-dc-v1",
-                "physical_rows":deepcopy(self.physical.rows),
+                "physical_rows":plain_records(self.physical.rows),
                 "interval_ledger":deepcopy(self._training_room.interval_ledger),
                 "events": self.market.events,
                 "public_spot": self.public_spot, "commands": self.commands}

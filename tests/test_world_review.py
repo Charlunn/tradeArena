@@ -26,7 +26,12 @@ class WorldReviewTests(WorldAPITestCase):
                            if event["kind"] == "orders")
         self.assertEqual(buyer_trade["observation"]["visibility"],
                          "client_referenced_server_snapshot")
-        self.assertIn("client_snapshot", buyer_trade["observation"])
+        self.assertNotIn("client_snapshot", buyer_trade["observation"])
+        self.assertEqual(buyer_trade["observation_ref"]["version"], buyer_before["observation_version"])
+        status, exported = self.world(rid, "review-export", account=self.alice, view="enterprise")
+        self.assertEqual(status, 200, exported)
+        original = next(event for event in exported["review"]["events"] if event["id"] == buyer_trade["id"])
+        self.assertIn("client_snapshot", original["observation"])
         self.assertIn("recorded_at", buyer_trade)
 
         _, seller_view = self.world(rid, account=self.bob)

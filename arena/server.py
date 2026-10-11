@@ -157,37 +157,9 @@ def decision_store() -> DecisionStore:
     return DecisionStore(ROOM_DATA / "decisions.sqlite3")
 
 
-class _ImmutableDict(dict):
-    def _immutable(self, *args, **kwargs):
-        raise TypeError("committed economic record is immutable")
-    __setitem__ = __delitem__ = __ior__ = clear = pop = popitem = setdefault = update = _immutable
-    def __deepcopy__(self, memo):
-        return self
-
-
-class _ImmutableList(list):
-    def _immutable(self, *args, **kwargs):
-        raise TypeError("committed economic record is immutable")
-    __setitem__ = __delitem__ = __iadd__ = __imul__ = append = clear = extend = insert = pop = remove = reverse = sort = _immutable
-    def __deepcopy__(self, memo):
-        return self
-
-
-class _ImmutableTuple(tuple):
-    def __deepcopy__(self, memo):
-        return self
-
-
-def _immutable_record(value):
-    if isinstance(value, (_ImmutableDict, _ImmutableList, _ImmutableTuple)):
-        return value
-    if isinstance(value, dict):
-        return _ImmutableDict({key: _immutable_record(item) for key, item in value.items()})
-    if isinstance(value, list):
-        return _ImmutableList(_immutable_record(item) for item in value)
-    if isinstance(value, tuple):
-        return _ImmutableTuple(_immutable_record(item) for item in value)
-    return value
+from .compact_records import (CompactSequence, ImmutableDict as _ImmutableDict,
+    ImmutableList as _ImmutableList, ImmutableTuple as _ImmutableTuple,
+    immutable_record as _immutable_record, plain_records)
 
 
 def _prepare_export_records(room):
@@ -212,13 +184,18 @@ def _prepare_export_records(room):
         key = "settlements:" + seat_id
         for index in range(counts.get(key, 0), len(rows)):
             rows[index] = replace(rows[index], point_rows=_immutable_record(rows[index].point_rows))
+        if isinstance(rows, CompactSequence):
+            rows.pack_range(counts.get(key, 0), len(rows))
         counts[key] = len(rows)
     for seat_id, rows in room.settlement_adjustments.items():
         key = "adjustments:" + seat_id
         for index in range(counts.get(key, 0), len(rows)):
             rows[index] = _immutable_record(rows[index])
+        if isinstance(rows, CompactSequence):
+            rows.pack_range(counts.get(key, 0), len(rows))
         counts[key] = len(rows)
     room._export_record_counts = counts
+    room.physical.compact_history(room.trading_day.isoformat(), finished=room.finished)
 
 
 @dataclass(frozen=True)
@@ -271,7 +248,7 @@ def capture_training_export(room_id: str, room: TrainingRoom) -> TrainingExportS
             "generation_snapshot", "generation_plans", "generation_weights",
             "_generation_factors_cache", "physical", "interval_ledger",
             "opening_contract_counterparty", "_opening_contract_cache", "_contract_book",
-            "finalized_months", "settlement_adjustments", "monthly_adjustment_ledger",
+            "finalized_months", "_final_settlements", "settlement_adjustments", "monthly_adjustment_ledger",
             "settlement_policy", "settlements", "public_spot", "current_point",
             "started", "finished", "_contract_slots", "_contract_index_revision")
         projection = {key: getattr(room, key) for key in names}
@@ -331,7 +308,7 @@ def training_export(room_id: str, room: TrainingRoom | TrainingExportSnapshot) -
             "reference_policy": "confirmed_gross_directional_quantity_weighted_v1",
             "rounding_policy": "fsum_binary_components_then_decimal_half_up_cents",
             "initial_contract_manifest": deepcopy(room.contract_book.manifest),
-            "settlement_adjustments": deepcopy(room.settlement_adjustments),
+            "settlement_adjustments": plain_records(room.settlement_adjustments),
             "monthly_adjustment_ledger": deepcopy(room.monthly_adjustment_ledger),
             "rules": asdict(room.rules), "spot_rules": room.spot_rules,
             "start_day": room.start_day.isoformat(),
@@ -343,7 +320,7 @@ def training_export(room_id: str, room: TrainingRoom | TrainingExportSnapshot) -
             "commands": [{key: value for key, value in command.items()
                           if key not in {"token_digest", "name"}} for command in room.commands],
             "market_events": room.market.events, "public_spot": room.public_spot,
-            "physical_rows": room.physical.rows, "interval_ledger": room.interval_ledger,
+            "physical_rows": plain_records(room.physical.rows), "interval_ledger": room.interval_ledger,
             "opening_contracts": room.opening_contracts, "training_end_day": room.training_end_day.isoformat(),
             "decisions": list(snapshot.decisions()), "expert_annotations": snapshot.annotations(),
             "subject_analysis": subject_analysis(room, snapshot.summary()["by_seat"]),
@@ -369,8 +346,8 @@ def subject_analysis(room: TrainingRoom, decision_counts: dict[str, int]) -> lis
              "orders": orders.get(seat.id, 0), "trades": trades.get(seat.id, 0),
              "training_evaluation": room.evaluation(seat.id),
              "traded_mwh": round(volumes.get(seat.id, 0.0), 3),
-             "simulated_settlement_yuan": round(fsum(row.total_yuan for row in room.settlements[seat.id]) +
-                 fsum(row["adjustment_yuan"] for row in room.settlement_adjustments.get(seat.id, [])), 2)}
+             "simulated_settlement_yuan": room.statement_totals(seat.id)["closed_day_statement_yuan"],
+             "settlement_rounding_scope": "immutable_daily_cents_plus_existing_daily_adjustments"}
             for seat in room.seats.values()]
 
 

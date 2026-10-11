@@ -8,6 +8,7 @@ from datetime import timedelta
 from hashlib import sha256
 from math import exp, isfinite, pi, sin
 from random import Random
+from .compact_records import CompactSequence, RecordRange, physical_summary, immutable_record
 
 NODES = ('west', 'central', 'east')
 VERSION = 'shared-sequential-dc-v1'
@@ -72,8 +73,9 @@ class PhysicalWorld:
         if scenario not in {'normal','cloudy','outage','congested','tight','light_load'}:
             raise ValueError('unknown physical scenario')
         self.dt = .25; self.step = 0; self.cloud = .35; self.wind_factor = .4
-        self.rows = []; self.events = []; self._forecast_vintages = {}; self._production_cache = {}
+        self.rows = CompactSequence(cache_size=96); self.events = []; self._forecast_vintages = {}; self._production_cache = {}
         self._day_rows = {}; self._daily_tasks = set()
+        self._meter_totals = {}
         weights = {k: sum(p.size_weight for p in roster if p.kind == 'generator' and p.archetype == k)
                    for k in ('hydro','thermal','solar','wind')}
         self.assets = {}
@@ -328,11 +330,62 @@ class PhysicalWorld:
         if row['step'] != self.step: raise ValueError('stale physical candidate')
         self.generator_state=state['generation']; self.production_state=state['production']; self.batteries=state['batteries']
         self.cloud=state['cloud']; self.wind_factor=state['wind_factor']; self.events.extend(state['events'])
-        self._daily_tasks.add(state['day']); self.rows.append(row); self._day_rows.setdefault(row['day'],[]).append(row); self.step+=1
+        self._daily_tasks.add(state['day']); self.rows.append(row)
+        if row['day'] not in self._day_rows:
+            self._day_rows[row['day']] = RecordRange(self.rows, len(self.rows)-1, len(self.rows))
+        else:
+            self._day_rows[row['day']].stop = len(self.rows)
+        self.step+=1
         # Retain only the current day's immutable load preparation cache.
         self._production_cache={key:value for key,value in self._production_cache.items() if key[1]==state['day']}
 
     def day_rows(self, day): return self._day_rows.get(day.isoformat(),[])
+
+    def public_history(self, limit=None):
+        # Packed rows carry small published scalars. Polling never has to decode
+        # every old asset meter/generator dictionary just to redraw this table.
+        if limit is not None and (type(limit) is not int or limit < 1):
+            raise ValueError('invalid public history limit')
+        start = max(0, len(self.rows)-limit) if limit is not None else 0
+        return [physical_summary(row) if 'meters_mwh' in row else dict(row)
+                for row in self.rows.iter_summaries(start=start)]
+
+    def settlement_rows(self, day=None):
+        if day is None:
+            return self.rows.iter_inputs()
+        rows = self._day_rows.get(day.isoformat())
+        if rows is None:
+            return iter(())
+        if isinstance(rows, RecordRange):
+            return self.rows.iter_inputs(rows.start, rows.stop)
+        # Preserve compatibility with existing hand-built in-memory fixtures.
+        return iter(rows)
+
+    def cache_meter_totals(self, day):
+        key = day.isoformat()
+        if key not in self._meter_totals and len(self.day_rows(day)) == 96:
+            rows = list(self.settlement_rows(day))
+            actors = rows[0]['meters_mwh']
+            # Same point order and built-in sum as sum(TrainingRoom._actual).
+            self._meter_totals[key] = immutable_record({
+                actor: sum(row['meters_mwh'].get(actor, 0.) for row in rows) for actor in actors})
+
+    def realized_meter_sum(self, actor, day):
+        self.cache_meter_totals(day)
+        cached = self._meter_totals.get(day.isoformat())
+        if cached is not None:
+            return cached.get(actor, 0.)
+        return sum(row['meters_mwh'].get(actor, 0.) for row in self.settlement_rows(day))
+
+    def compact_history(self, current_day, *, finished=False):
+        # Older hand-built fixtures may still have day lists. Replace their
+        # duplicate owners with views before packing the historical prefix.
+        for day, rows in list(self._day_rows.items()):
+            if not isinstance(rows, RecordRange) and rows:
+                self._day_rows[day] = RecordRange(self.rows, rows[0]['step'], rows[-1]['step']+1)
+        current = self._day_rows.get(current_day)
+        stop = len(self.rows) if finished or current is None else current.start
+        self.rows.pack_before(stop)
 
     def account_meter(self,row,participant):
         if participant.kind in {'retailer','vpp'}:

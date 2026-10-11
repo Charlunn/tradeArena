@@ -2,6 +2,7 @@
 from copy import deepcopy
 from dataclasses import asdict
 from datetime import date, timedelta
+from decimal import Decimal
 from hmac import compare_digest
 from secrets import token_urlsafe
 from uuid import uuid4
@@ -63,6 +64,7 @@ def revision(room): return len(room.commands) + len(room.market.events)
 
 def metrics(room, seat):
     w = room.world_snapshot(seat); result = dict(w.get("own_totals", {}))
+    result["statement_total_yuan"] = w.get("own_statement_totals", {}).get("cumulative_known_yuan", 0)
     result["realized_spot_mwh"] = sum(r["meter_mwh"] - r["contract_mwh"] for r in w.get("own_ledger", []))
     result.update(w.get("production") or {})
     return result
@@ -83,14 +85,16 @@ def market_state(room):
     return "open"
 
 
-def snapshot(server, rid, room, account, data, view, query):
+def snapshot(server, rid, room, account, data, view, query, *, issue_observation=True, include_review_events=True):
     token, seat = identity(room, rid, account, data)
     value = query.get("delivery_day", [None]); value = value[0] if isinstance(value, list) else value
     target = date.fromisoformat(value) if value else room.earliest_delivery or room.month_end
     if not room.start_day <= target <= room.training_end_day: raise ValueError("交割日超出本场范围")
     # The organizer view needs only the teacher-safe book manifest and adjustment
     # counts. Member and public views must never receive those room-wide fields.
-    world = room.world_snapshot(seat, organizer=(view == "organizer"))
+    world = room.world_snapshot(seat if view == "enterprise" else None,
+                                organizer=(view == "organizer"),
+                                history_limit=96 if view == "organizer" else None)
     world["last_prices"] = dict(room.physical.rows[-1]["prices_yuan_per_mwh"]) if room.physical.rows else None
     # Issue the requested delivery-day weather projection from current knowledge,
     # never from a simulated future trajectory or from another participant's plan.
@@ -115,7 +119,11 @@ def snapshot(server, rid, room, account, data, view, query):
                     "rules_version": room.rules.version, "scripted_opponent": room.npc_enabled,
                     "practice": getattr(room, "practice", False), "parent_room_id": getattr(room, "parent_room_id", None)},
            "public_world": {k: deepcopy(world.get(k)) for k in ("step", "time", "weather", "public_notices", "last_prices")},
-           "forecast": deepcopy(world.get("forecast", {})), "history": deepcopy(world.get("history", []))}
+           "forecast": deepcopy(world.get("forecast", {})),
+           "history": deepcopy(world.get("history", []))}
+    if view == "organizer":
+        out.update(history_total=len(room.physical.rows), history_limit=96,
+                   history_omitted=max(0, len(room.physical.rows)-len(out["history"])))
     if view != "public":
         out["actors"] = [{"id": s.id, "name": s.name, "node": s.zone, "side": s.side, "kind": s.kind,
                           "archetype": s.archetype, "claimed": s.is_human,
@@ -141,24 +149,32 @@ def snapshot(server, rid, room, account, data, view, query):
                                "available_sell_mwh": (own.get("available_sell_mwh") or [0.] * 24)[h]})
             out["own"].update(hourly=hourly, ledger=deepcopy(world.get("own_ledger", [])),
                               totals=deepcopy(world.get("own_totals", {})), resources=deepcopy(world.get("resources", {})),
+                              statement_totals=deepcopy(world.get("own_statement_totals", {})),
                               settlement_adjustments=deepcopy(world.get("own_settlement_adjustments", [])),
                               initial_contracts=deepcopy(world.get("own_initial_contracts", [])),
                               financial_status=deepcopy(world.get("financial_status", {})),
+                              portfolio_clients=deepcopy(own.get("portfolio_clients", [])),
                               production=deepcopy(world.get("production")), production_summary=deepcopy(own.get("production")),
                               plan={"mode": room.production[seat].plans.get(target, "normal") if seat in room.production else None,
                                     "can_shift_load": (0 < room.production[seat].profile["flex_hours"] < 24 and room.production[seat].profile["fixed_share"] < 1 and room.production[seat].load_factor > 0) if seat in room.production else None,
                                     "recovery_capacity_mwh": room.production[seat].recovery_capacity_mwh() if seat in room.production else None,
                                     "available_fraction": room.generation_plans.get((seat, target), 1.), "battery_mw": room.battery_plans.get(seat, 0)})
-            out["review"] = {"events": server.decision_store().decisions(rid, seat),
-                             "contract_impacts": room.contract_impacts(seat) if room.finished else [],
-                             "retry": {"state": "created" if getattr(room, "practice_room_id", None) else "available" if room.finished else "unavailable",
-                                       "room_id": getattr(room, "practice_room_id", None)}}
+            out["review"] = (server.decision_store().member_review(rid, seat, room.pending_decisions)
+                             if include_review_events else {"events": [], "evidence_scope": "complete_original_records"})
+            out["review"].update(contract_impacts=room.contract_impacts(seat) if room.finished else [],
+                             retry={"state": "created" if getattr(room, "practice_room_id", None) else "available" if room.finished else "unavailable",
+                                       "room_id": getattr(room, "practice_room_id", None)})
             parent = getattr(room, "parent_room_id", None)
             if room.finished and parent in server.ROOMS:
                 previous, current = metrics(server.ROOMS[parent], seat), metrics(room, seat)
                 out["review"]["comparison"] = {"parent_room_id": parent, "previous": previous, "current": current,
-                                                "difference_cash_yuan": current.get("cash_yuan", 0) - previous.get("cash_yuan", 0)}
+                    "difference_cash_yuan": current.get("cash_yuan", 0) - previous.get("cash_yuan", 0),
+                    "difference_statement_yuan": float(Decimal(str(current["statement_total_yuan"])) -
+                                                       Decimal(str(previous["statement_total_yuan"])))}
     if view == "organizer":
+        store = server.decision_store()
+        audit = store.recent_summaries(rid, limit=30)
+        audit_total = store.summary(rid)["total"]
         claims = {}
         for a in data["accounts"].values():
             if a["role"] != "member": continue
@@ -177,10 +193,14 @@ def snapshot(server, rid, room, account, data, view, query):
                             "settlement_adjustments": deepcopy(world.get("settlement_adjustments", [])),
                             "financial_status": deepcopy(world.get("financial_status", {})),
                             "finalized_months": deepcopy(room.finalized_months),
-                            "audit": server.decision_store().decisions(rid),
+                            "audit": audit, "audit_total": audit_total,
+                            "audit_shown": len(audit), "audit_limit": 30,
+                            "audit_omitted": max(0, audit_total-len(audit)),
+                            "audit_pending_index": len(room.pending_decisions),
+                            "audit_scope": "recent_summaries_full_evidence_in_teacher_zip",
                             "retry": {"state": "created" if getattr(room, "practice_room_id", None) else "available" if room.finished else "unavailable",
                                       "room_id": getattr(room, "practice_room_id", None)}}
-    if seat:
+    if seat and issue_observation:
         from hashlib import sha256
         import json, zlib
         raw = json.dumps(out, sort_keys=True, ensure_ascii=False, allow_nan=False).encode()
@@ -309,6 +329,31 @@ def handle_request(method, parts, query, body, account, directory=None, *, serve
     view = query.get("view", ["enterprise"]); view = view[0] if isinstance(view, list) and len(view) == 1 else view
     if not isinstance(view, str) or view not in VIEWS: raise ValueError("unknown world view")
     if view == "organizer": admin(account)
+    if method == "GET" and len(parts) == 5 and parts[:3] == ["api", "world", "rooms"] and parts[4] == "review-export":
+        if view != "enterprise": raise ValueError("本人复盘导出须使用企业视图")
+        with server.ROOM_LOCK, server.MANAGEMENT_LOCK:
+            data = server.MANAGEMENT.read(); account = data["accounts"][account["username"]]
+            rid = parts[3]; room = resolve(server, rid, account, data); server._drain_room_clock(rid, room)
+            _, seat = identity(room, rid, account, data)
+            if not seat: raise PermissionError("请选择或分配本人主体")
+            exported = snapshot(server, rid, room, account, data, view, query,
+                                issue_observation=False, include_review_events=False)
+            store = server.decision_store(); boundary = store.capture_prefix(rid)
+            pending = tuple(deepcopy(record) for record in room.pending_decisions
+                            if record["room_id"] == rid and record["seat_id"] == seat)
+        # The authoritative financial state and immutable evidence prefix are
+        # captured together. Decode complete originals outside global room/login
+        # locks; concurrent later actions cannot change this export's boundary.
+        own = exported["own"]
+        exported["review"]["events"] = store.member_decisions(rid, seat, pending,
+            rowid_cutoff=boundary["decision_rowid"])
+        return 200, {"room_id": rid, "actor": seat,
+            "scope": "本人完整原始决策证据及结果；不证明阅读，不推断动机",
+            "capture_boundary": {"decision_rowid": boundary["decision_rowid"], "revision": exported["room"]["revision"]},
+            "review": exported["review"],
+            "financial": {"status": own["financial_status"], "totals": own["totals"],
+                "statement_totals": own["statement_totals"], "initial_contracts": own["initial_contracts"],
+                "settlement_adjustments": own["settlement_adjustments"], "ledger": own["ledger"]}}
     with server.ROOM_LOCK, server.MANAGEMENT_LOCK:
         data = server.MANAGEMENT.read(); account = data["accounts"][account["username"]]
         if parts == ["api", "world", "rooms"] and method == "POST":

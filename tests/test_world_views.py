@@ -85,7 +85,12 @@ class WorldViewTests(WorldAPITestCase):
         self.assertEqual(event["kind"], "orders")
         observed = event["observation"]
         self.assertEqual(observed["visibility"], "client_referenced_server_snapshot")
-        self.assertEqual(observed["client_snapshot"],
+        self.assertNotIn("client_snapshot", observed)
+        self.assertEqual(event["observation_ref"]["version"], buyer["observation_version"])
+        status, exported = self.world(rid, "review-export", account=self.alice, view="enterprise")
+        self.assertEqual(status, 200, exported)
+        original = next(row for row in exported["review"]["events"] if row["id"] == event["id"])
+        self.assertEqual(original["observation"]["client_snapshot"],
                          {key: value for key, value in buyer.items()
                           if key != "observation_version"})
         self.assertEqual(event["intent"]["side"], "buy")
