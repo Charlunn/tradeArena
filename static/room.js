@@ -2,6 +2,7 @@ const $ = (id) => document.getElementById(id);
 const safe = (value) => String(value ?? '').replace(/[&<>"']/g, (ch) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
 const fmt = (value, digits = 2) => Number(value ?? 0).toLocaleString('zh-CN', {minimumFractionDigits:digits,maximumFractionDigits:digits});
 const STORAGE = 'elec-trade-arena-room-v1';
+const isLeaving=()=>window.TrainingOperation.isLeaving();
 const routeParams=new URLSearchParams(location.search);
 const requestedRoom=routeParams.get('room')||routeParams.get('room_id');
 const requestedHour=routeParams.has('hour')?Math.max(0,Math.min(23,Number(routeParams.get('hour'))||0)):null;
@@ -19,7 +20,8 @@ const marketLabel = room => ({completed:'已结束',waiting:'待开赛',preparat
 const isTradeOpen = room => !state.syncUnavailable&&marketState(room)==='open' && !!state.selectedDay && room.selected_delivery_day === state.selectedDay && state.selectedDay >= room.earliest_delivery && state.selectedDay <= room.month_end;
 let noticeTimer;
 
-function notice(message, error=false, source='action') {
+function notice(message, error=false, source='action',leavingFeedback=false) {
+  if(isLeaving()&&!leavingFeedback)return;
   const node = $('notice'); node.textContent = message;
   node.dataset.source=source;
   node.classList.toggle('error', error); node.classList.add('show');
@@ -27,10 +29,12 @@ function notice(message, error=false, source='action') {
 }
 
 async function api(path, body, token=state.session?.token) {
+  if(isLeaving())throw new Error('正在退出登录，本页操作已停止。');
   const response = await fetch(path, {method:body === undefined ? 'GET' : 'POST',
     headers:{'Content-Type':'application/json',...(token ? {Authorization:`Bearer ${token}`} : {})},
     ...(body === undefined ? {} : {body:JSON.stringify(body)})});
   const payload = await response.json();
+  if(isLeaving())throw new Error('正在退出登录，本页操作已停止。');
   if (!response.ok || response.status===202 || payload.code==='room_restoring') {const error=new Error(payload.code==='room_restoring'?'房间正在恢复，请稍候，正在自动重连。':payload.error || `请求失败 (${response.status})`);error.status=response.status;error.restoring=response.status===202||payload.code==='room_restoring';if(error.restoring)error.message+=' '+window.RoomRecovery.describe(payload.restoring);throw error;}
   return payload;
 }
@@ -134,6 +138,7 @@ function renderOwn(room) {
 }
 
 function render(room) {
+  if(isLeaving())return;
   state.room = room;
   restorePending();
   state.selectedDay = room.selected_delivery_day || state.selectedDay || room.earliest_delivery || room.month_end;
@@ -189,6 +194,7 @@ function render(room) {
   renderFusionRoom(room);
   refreshQuickTradeContext();
   if (window.renderRoomPage) window.renderRoomPage();
+  refreshOrderModal();
 }
 
 function renderDeliveryTabs(room) {
@@ -223,8 +229,8 @@ function renderFusionRoom(room) {
   $('fusion-room-body').innerHTML=hours.join('');
 }
 
-function closeFusionModal(){ $('fusion-room-modal').hidden=true; $('fusion-room-modal').classList.remove('cancel','bulk'); $('fusion-room-modal-content').replaceChildren(); }
-function showFusionModal(title,html,cancel=false){$('fusion-room-modal-title').textContent=title;$('fusion-room-modal-content').innerHTML=html;$('fusion-room-modal').classList.toggle('cancel',cancel);$('fusion-room-modal').hidden=false;}
+function closeFusionModal(){ state.orderModal=null; $('fusion-room-modal').hidden=true; $('fusion-room-modal').classList.remove('cancel','bulk'); $('fusion-room-modal-content').replaceChildren(); }
+function showFusionModal(title,html,cancel=false){state.orderModal=null;$('fusion-room-modal-title').textContent=title;$('fusion-room-modal-content').innerHTML=html;$('fusion-room-modal').classList.toggle('cancel',cancel);$('fusion-room-modal').hidden=false;}
 function quickTradeSnapshot(hour){
   const room=state.room,own=room.own,day=state.selectedDay;
   if(!own)return null;
@@ -262,6 +268,7 @@ function openRoomTrade(hour){
 }
 
 function refreshQuickTradeContext(){
+  if(isLeaving())return;
   const form=$('room-quick-form');if(!form)return;
   const aligned=form.dataset.day===state.selectedDay&&state.room?.selected_delivery_day===form.dataset.day;
   form.dataset.ready=String(aligned&&!state.syncUnavailable&&isTradeOpen(state.room));
@@ -283,10 +290,41 @@ function updateQuickTradeForm(form){
   const submit=form.querySelector('[type="submit"]');
   if(submit)submit.disabled=!!state.pendingAttempt||state.busy||form.dataset.ready!=='true'||cap<=0;
 }
-function openRoomCancel(hour){
-  const orders=(state.room.own?.orders||[]).filter(order=>order.market_type!=='auction'&&order.delivery_day===state.selectedDay&&order.period===hour&&order.status==='open');
-  const rows=orders.length?`<table><thead><tr><th>选择</th><th>交易主体</th><th>时段</th><th>方向</th><th>电量 (MWh)</th><th>报价 (元/MWh)</th><th>未成交电量</th><th>状态</th></tr></thead><tbody>${orders.map(order=>`<tr><td><input type="checkbox" class="cancel-order" value="${order.id}"></td><td>${safe(state.room.seats.find(seat=>seat.id===state.room.own.seat_id)?.name)}</td><td>${String(hour).padStart(2,'0')}:00</td><td>${order.side==='buy'?'买入':'卖出'}</td><td>${fmt(order.quantity_mwh,3)}</td><td>${fmt(order.price*1000,1)}</td><td>${fmt(order.remaining_mwh,3)}</td><td>未成交</td></tr>`).join('')}</tbody></table>`:'<div class="empty-cancel">当前时段没有可撤销的委托</div>';
-  showFusionModal('快速撤销',`<p class="table-scroll-hint">左右滑动表格查看量价、状态与右侧操作。</p><div class="cancel-list"><p id="room-modal-feedback" role="status" aria-live="polite" class="bulk-feedback"></p><div class="cancel-table-scroll">${rows}</div><div class="modal-actions"><button type="button" data-modal-close>关闭</button>${orders.length?'<button type="button" class="primary" id="room-cancel-confirm">撤销选中</button>':''}</div></div>`,true);
+function ownModalScope(){return state.session?.id&&state.room?.own?.seat_id&&state.username?JSON.stringify([state.session.id,state.room.own.seat_id,state.username]):null;}
+function modalScroll(){return [...document.querySelectorAll('.fusion-room-dialog,.my-trades-list,.my-trades-table-scroll,.cancel-table-scroll')].map(node=>({node,left:node.scrollLeft,top:node.scrollTop}));}
+function restoreModalScroll(saved){saved.forEach(({node,left,top})=>{if(node.isConnected){node.scrollLeft=left;node.scrollTop=top;}});}
+function refreshOrderModal(){
+  const ctx=state.orderModal;if(!ctx||isLeaving())return;
+  if(ctx.scope!==ownModalScope()){closeFusionModal();return;}
+  if(ctx.kind==='cancel')openRoomCancel(ctx.hour,true);
+  if(ctx.kind==='trades')openMyTrades(true,'',true);
+}
+function openRoomCancel(hour,preserve=false){
+  if(isLeaving()||!state.room?.own)return;
+  const scope=ownModalScope(),previous=state.orderModal;
+  if(!scope)return;
+  const reuse=preserve&&previous?.kind==='cancel'&&previous.scope===scope&&!!$('cancel-orders-body');
+  const ctx=reuse?previous:{kind:'cancel',scope,hour,day:state.selectedDay,records:new Map()};
+  const selected=new Set(reuse?[...document.querySelectorAll('.cancel-order:checked')].map(input=>input.value):[]);
+  const current=(state.room.own.orders||[]).filter(order=>order.market_type!=='auction'&&order.delivery_day===ctx.day&&order.period===ctx.hour);
+  const records=new Map(current.map(order=>[String(order.id),{...order}]));
+  for(const id of selected)if(!records.has(id)&&ctx.records.has(id))records.set(id,{...ctx.records.get(id),status:'unavailable'});
+  const orders=[...records.values()].filter(order=>order.status==='open'||selected.has(String(order.id)));
+  ctx.records=records;
+  const seat=state.room.seats.find(item=>item.id===state.room.own.seat_id)?.name||state.room.own.seat_id;
+  const status=order=>({open:order.remaining_mwh<order.quantity_mwh?'部分成交':'未成交',filled:'全部成交，不可撤',cancelled:'已撤销',expired:'已到期',unavailable:'记录待核查，不可撤'})[order.status]||'不可撤';
+  const rows=orders.length?orders.map(order=>`<tr data-order-id="${order.id}"><td><label><input type="checkbox" class="cancel-order" value="${order.id}" aria-label="选择委托 ${order.id}，${order.side==='buy'?'买入':'卖出'}，${fmt(order.price*1000,3)} 元每MWh，剩余 ${fmt(order.remaining_mwh,3)} MWh" ${selected.has(String(order.id))?'checked':''} ${order.status!=='open'&&!selected.has(String(order.id))?'disabled':''}><small>#${order.id}</small></label></td><td>${safe(seat)}</td><td>${String(ctx.hour).padStart(2,'0')}:00</td><td>${order.side==='buy'?'买入':'卖出'}</td><td>${fmt(order.quantity_mwh,3)}</td><td>${fmt(order.price*1000,3)}</td><td>${fmt(order.remaining_mwh,3)}</td><td>${status(order)}</td></tr>`).join(''):'<tr><td colspan="8">当前时段没有可撤销的委托</td></tr>';
+  const saved=reuse?modalScroll():[];
+  if(reuse)$('cancel-orders-body').innerHTML=rows;
+  else showFusionModal('快速撤销',`<div class="cancel-list"><p class="cancel-context">${safe(seat)} · 交割 ${safe(ctx.day)} · ${String(ctx.hour).padStart(2,'0')}:00</p><p class="table-scroll-hint cancel-scroll-hint">左右滑动核对量价；选择列和委托编号固定在左侧。</p><p id="room-modal-feedback" role="status" aria-live="polite" class="bulk-feedback"></p><div class="cancel-table-scroll"><table><colgroup>${[52,192,60,52,86,100,100,96].map(width=>`<col style="width:${width}px">`).join('')}</colgroup><thead><tr><th>选择</th><th>交易主体</th><th>时段</th><th>方向</th><th>电量<br>(MWh)</th><th>报价<br>(元/MWh)</th><th>未成交电量<br>(MWh)</th><th>状态</th></tr></thead><tbody id="cancel-orders-body">${rows}</tbody></table></div><div class="cancel-footer"><p id="cancel-selection-summary" role="status" aria-live="polite"></p><div class="modal-actions"><button type="button" data-modal-close>关闭</button><button type="button" class="primary" id="room-cancel-confirm">撤销选中</button></div></div></div>`,true);
+  state.orderModal=ctx;updateCancelSelection();restoreModalScroll(saved);
+}
+function updateCancelSelection(){
+  const ctx=state.orderModal;if(ctx?.kind!=='cancel'||ctx.scope!==ownModalScope()||!$('cancel-selection-summary'))return;
+  const selected=[...document.querySelectorAll('.cancel-order:checked')].map(input=>ctx.records.get(input.value));
+  const valid=selected.every(order=>order?.status==='open');
+  $('cancel-selection-summary').textContent=selected.length?`已选 ${selected.length} 笔：`+selected.map(order=>order?`#${order.id} ${order.side==='buy'?'买入':'卖出'} · 价格 ${fmt(order.price*1000,3)} 元/MWh · 剩余 ${fmt(order.remaining_mwh,3)} MWh${order.status==='open'?'':'（当前不可撤，请取消此项选择）'}`:'记录待核查，当前不可撤').join('；'):'请选择要撤销的委托；核对编号、价格与剩余电量后确认。';
+  $('room-cancel-confirm').disabled=isLeaving()||state.busy||state.syncUnavailable||marketState(state.room)!=='open'||ctx.day<state.room.earliest_delivery||ctx.day>state.room.month_end||!selected.length||!valid;
 }
 
 async function fetchRoom(day=state.selectedDay) {
@@ -295,7 +333,7 @@ async function fetchRoom(day=state.selectedDay) {
 }
 
 async function refresh() {
-  if (!state.session || state.busy) return false;
+  if (isLeaving() || !state.session || state.busy) return false;
   if (state.polling) return state.readSettled;
   state.polling = true;
   state.readSettled = (async () => {
@@ -304,10 +342,11 @@ async function refresh() {
       do {
         day=state.selectedDay;
         const revision=state.revision||0, room=await fetchRoom(day);
+        if(isLeaving())return false;
         if (!state.busy && revision===(state.revision||0) && day===state.selectedDay) {state.syncUnavailable=false;if($('notice').dataset.source==='sync')$('notice').classList.remove('show');render(room);}
-      } while (!state.busy && day!==state.selectedDay);
+      } while (!isLeaving() && !state.busy && day!==state.selectedDay);
       return !state.busy;
-    } catch (error) { state.syncUnavailable=true;const text=error.restoring?error.message:'连接中断，正在自动重连；当前显示上次同步，操作暂不可用。';$('room-status').textContent=text;document.querySelectorAll('[data-room-trade],[data-room-cancel],#room-bulk,[data-info-cancel],#room-cancel-confirm').forEach(button=>{button.disabled=true;});refreshQuickTradeContext();notice(text,true,'sync');return false; }
+    } catch (error) { if(isLeaving())return false;state.syncUnavailable=true;const text=error.restoring?error.message:'连接中断，正在自动重连；当前显示上次同步，操作暂不可用。';$('room-status').textContent=text;document.querySelectorAll('[data-room-trade],[data-room-cancel],#room-bulk,[data-info-cancel],#room-cancel-confirm').forEach(button=>{button.disabled=true;});refreshQuickTradeContext();notice(text,true,'sync');return false; }
     finally { state.polling=false; }
   })();
   return state.readSettled;
@@ -322,6 +361,7 @@ async function selectDeliveryDay(day) {
 }
 
 function operationFeedback(text,error=false){
+  if(isLeaving())return;
   state.lastActionMessage=text;
   const target=$('room-quick-feedback')||$('bulk-feedback')||$('room-modal-feedback');
   if(target){target.textContent=text;target.classList.toggle('error',error);}else notice(text,error);
@@ -337,11 +377,13 @@ function restorePending(){
   catch{state.pendingAttempt={room:state.session.id,actor:state.room.own.seat_id,username:state.username,status:'unknown',checked:false};}
 }
 function openPendingAttempt(){
+  if(isLeaving())return;
   const attempt=state.pendingAttempt;if(!attempt)return;
   if(attempt.status==='submitting'){operationFeedback('正在提交，请等待结果；当前申报不可重复发送。');return;}
   showFusionModal('申报结果待核查',`<div class="pending-attempt"><p role="status" aria-live="polite">本次申报响应未确认。旧草稿已锁定；请查看真实订单、成交及机会，不要重复提交。</p><p>交割日 ${safe(attempt.day||'')}；关联结果需本人核对，不能根据相似量价确认唯一委托。</p><p id="pending-read-feedback" role="status" aria-live="polite"></p><div class="modal-actions"><button type="button" id="pending-read">刷新核查</button><button type="button" id="pending-my-trades">查看本人交易信息</button><button type="button" id="pending-end" ${attempt.checked&&!state.busy?'':'disabled'}>结束本次待核查，开始新申报</button><button type="button" data-modal-close>关闭</button></div></div>`);
 }
 async function act(action, body={}) {
+  if(isLeaving())return false;
   const submittingOrder=action==='orders'||action==='orders-batch'||action==='auction-submit';
   if(submittingOrder){restorePending();if(state.pendingAttempt){openPendingAttempt();return false;}}
   if (!state.session || state.busy || state.syncUnavailable) return false;
@@ -356,7 +398,7 @@ async function act(action, body={}) {
     return true;
   }
   catch (error) { const unknown=!(error.status===202&&error.restoring)&&(!error.status||error.status>=500||error.restoring);if(submittingOrder&&state.pendingAttempt){if(unknown&&!(error.status===202&&error.restoring&&!accepted)){state.pendingAttempt.status='unknown';state.pendingAttempt.checked=false;persistPending();}else clearPending();}operationFeedback(unknown?'响应尚未确认，请刷新核对实际结果，不要重复提交。':`服务端拒绝：${error.message}`,true);return accepted; }
-  finally { state.busy=false;controls.forEach(({node,disabled})=>{if(node.isConnected)node.disabled=disabled||!!state.syncUnavailable;});refreshQuickTradeContext(); }
+  finally { state.busy=false;controls.forEach(({node,disabled})=>{if(node.isConnected&&!isLeaving())node.disabled=disabled||!!state.syncUnavailable;});if(!isLeaving())updateCancelSelection();refreshQuickTradeContext(); }
 }
 
 function download(name, payload) {
@@ -367,7 +409,7 @@ function download(name, payload) {
 
 $('leave-room').addEventListener('click',showEntry);
 $('nav-search').addEventListener('input',event=>{const query=event.target.value.trim();document.querySelectorAll('.system-sidebar .nav-item').forEach(link=>{link.hidden=!!query&&!link.textContent.includes(query);});});
-$('room-logout').addEventListener('click',async()=>{try{await api('/api/manage/logout',{},sessionStorage.getItem('arena-management-token'));}catch{}sessionStorage.removeItem('arena-management-token');sessionStorage.removeItem('arena-management-username');localStorage.removeItem(STORAGE);location.replace('/login');});
+$('room-logout').addEventListener('click',()=>window.TrainingOperation.logout({token:sessionStorage.getItem('arena-management-token'),stop:()=>{clearInterval(roomTimer);state.revision=(state.revision||0)+1;document.querySelectorAll('button,input,select').forEach(node=>{node.disabled=true;});},feedback:text=>{$('room-status').textContent=text;notice(text,false,'logout',true);}}));
 $('room-refresh').addEventListener('click',async()=>{if(await refresh())notice('盘口已刷新');});
 $('room-details-toggle').addEventListener('click',()=>{const box=$('room-detail-box');box.hidden=!box.hidden;$('room-details-toggle').textContent=box.hidden?'详细信息':'收起详情';$('room-details-toggle').setAttribute('aria-expanded',String(!box.hidden));});
 $('room-depth-toggle').addEventListener('click',()=>{const full=$('fusion-room-panel').classList.toggle('market-depth');$('room-depth-toggle').textContent=full?'简洁盘口':'完整盘口';$('room-depth-toggle').setAttribute('aria-pressed',String(full));document.querySelector('.fusion-room-scroll').scrollLeft=0;});
@@ -378,9 +420,14 @@ $('room-bulk').addEventListener('click',()=>{
   showFusionModal(`批量上报 - ${state.selectedDay} 融合交易`,`<form id="room-bulk-form"><div class="bulk-toolbar"><button type="button" id="bulk-import" class="el-button el-button--primary el-button--medium">导入</button><input id="bulk-import-file" type="file" accept=".csv" hidden><button type="button" id="bulk-export" class="el-button el-button--primary el-button--medium">导 出</button><button type="submit" class="el-button el-button--primary el-button--medium">申 报</button></div><p class="table-scroll-hint">左右滑动表格填写右侧电量和价格；选择时段后统一申报。</p><div class="source-bulk-scroll"><table class="source-bulk-table"><colgroup>${[55,110,120,120,120,220,110,110,110].map(width=>`<col style="width:${width}px">`).join('')}</colgroup><thead><tr><th><input id="bulk-select-all" type="checkbox" aria-label="选择全部时段"></th><th>时段类型</th><th>可买量</th><th>可卖量</th><th>可申报笔数</th><th>买卖方向</th><th>挂牌日电量</th><th>挂牌总电量</th><th>挂牌价格</th></tr></thead><tbody>${rows}</tbody></table></div><p id="bulk-feedback" class="bulk-feedback" role="status"></p></form>`);
   $('fusion-room-modal').classList.add('bulk');
 });
-function openMyTrades(preserve=false,feedback=''){
+function openMyTrades(preserve=false,feedback='',background=false){
+  if(isLeaving())return;
+  const scope=ownModalScope(),ctx=state.orderModal;
+  if(!scope)return;
+  const reuse=preserve&&ctx?.kind==='trades'&&ctx.scope===scope&&!!$('info-day');
+  const saved=reuse?modalScroll():[];
   if(!state.room?.own){notice('正在读取房间，请等待同步完成');return;}
-  const filter=preserve?{day:$('info-day')?.value??state.selectedDay,side:$('info-side')?.value||'',period:$('info-period')?.value||''}:{day:state.selectedDay,side:'',period:''};
+  const filter=background&&reuse?ctx.filter:preserve?{day:$('info-day')?.value??state.selectedDay,side:$('info-side')?.value||'',period:$('info-period')?.value||''}:{day:state.selectedDay,side:'',period:''};
   const all=(state.room.own.orders||[]).filter(order=>order.market_type!=='auction');
   const days=[...new Set([...all.map(order=>order.delivery_day),state.selectedDay])].filter(Boolean).sort();
   const matching=all.filter(order=>(!filter.day||order.delivery_day===filter.day)&&(!filter.side||order.side===filter.side)&&(filter.period===''||String(order.period)===filter.period));
@@ -390,10 +437,12 @@ function openMyTrades(preserve=false,feedback=''){
     const filled=Math.max(0,order.quantity_mwh-order.remaining_mwh),cancelled=order.status==='cancelled';
     const canCancel=!state.busy&&!state.syncUnavailable&&marketState(room)==='open'&&order.delivery_day>=room.earliest_delivery&&order.delivery_day<=room.month_end;
     const declarationStatus=cancelled?'已撤销':order.status==='expired'?`已到期<br><small>未执行 ${fmt(order.remaining_mwh,3)} MWh</small>`:'申报成功';
-    return `<tr data-info-day="${safe(order.delivery_day)}" data-info-period="${order.period}" data-info-side="${order.side}"><td>${safe(seat)}</td><td><strong>交割 ${safe(order.delivery_day)}</strong><br>${String(order.period).padStart(2,'0')}:00-${String(order.period+1).padStart(2,'0')}:00</td><td>${order.side==='buy'?'买入':'卖出'}</td><td>${fmt(order.price*1000,3)}</td><td>${fmt(order.quantity_mwh,3)}</td><td>${fmt(filled,3)}</td><td>${fmt(cancelled?order.remaining_mwh:0,3)}</td><td>${fmt(order.status==='open'?order.remaining_mwh:0,3)}</td><td>${declarationStatus}</td><td>${filled<=0?'未成交':order.remaining_mwh>0?'部分成交':'全部成交'}</td><td>${safe(order.submitted_day||'—')}</td><td>${order.status==='open'?`<button type="button" data-info-cancel="${order.id}" ${canCancel?'':'disabled'} class="el-button el-button--danger el-button--mini">撤销</button>`:'—'}</td></tr>`;
+    return `<tr data-order-id="${order.id}" data-info-day="${safe(order.delivery_day)}" data-info-period="${order.period}" data-info-side="${order.side}"><td>${safe(seat)}</td><td><strong>交割 ${safe(order.delivery_day)}</strong><br>${String(order.period).padStart(2,'0')}:00-${String(order.period+1).padStart(2,'0')}:00</td><td>${order.side==='buy'?'买入':'卖出'}</td><td>${fmt(order.price*1000,3)}</td><td>${fmt(order.quantity_mwh,3)}</td><td>${fmt(filled,3)}</td><td>${fmt(cancelled?order.remaining_mwh:0,3)}</td><td>${fmt(order.status==='open'?order.remaining_mwh:0,3)}</td><td>${declarationStatus}</td><td>${filled<=0?'未成交':order.remaining_mwh>0?'部分成交':'全部成交'}</td><td>${safe(order.submitted_day||'—')}</td><td>${order.status==='open'?`<button type="button" data-info-cancel="${order.id}" ${canCancel?'':'disabled'} class="el-button el-button--danger el-button--mini">撤销</button>`:'—'}</td></tr>`;
   }).join(''):'<tr><td colspan="12">该筛选范围暂无交易申报</td></tr>';
-  showFusionModal('我的交易信息',`<p class="table-scroll-hint my-trades-scroll-hint">左右滑动表格查看量价与状态；操作列固定在右侧。申报日期与交割日分别显示。</p><div class="my-trades-list"><div class="info-filter"><label>交割日 <select id="info-day"><option value="">全部日期</option>${days.map(day=>`<option value="${day}">${day}</option>`).join('')}</select></label><label>买卖方向 <select id="info-side"><option value="">全部</option><option value="buy">买入</option><option value="sell">卖出</option></select></label><label>分时段 <select id="info-period"><option value="">全部</option>${Array.from({length:24},(_,hour)=>`<option value="${hour}">${String(hour).padStart(2,'0')}:00-${String(hour+1).padStart(2,'0')}:00</option>`).join('')}</select></label><button type="button" id="info-query" class="el-button el-button--primary el-button--medium">查 询</button><button type="button" id="info-reset" class="el-button el-button--default el-button--medium">重 置</button></div><p class="query-note my-trades-note">挂牌量为原委托量，成交量为累计成交量；未成交电量仅指当前在途，到期或撤销后为0，不代表全部成交。到期未执行量见申报状态。</p><p id="room-modal-feedback" role="status" aria-live="polite" class="bulk-feedback">${safe(feedback)}</p><div class="my-trades-table-scroll"><table><thead><tr><th>交易单元名称</th><th>时段类型</th><th>交易方向</th><th>挂牌价格</th><th>挂牌日电量</th><th>成交电量</th><th>已撤电量</th><th>未成交电量</th><th>申报状态</th><th>成交状态</th><th>申报日期</th><th>操作</th></tr></thead><tbody>${rows}</tbody></table></div><p class="info-count">共 ${matching.length} 条${matching.length>100?'，显示最近100条，请按交割日筛选':''}</p><div class="modal-actions"><button type="button" data-modal-close>关闭</button></div></div>`,true);
-  $('info-day').value=filter.day||'';$('info-side').value=filter.side;$('info-period').value=filter.period;
+  if(reuse){$('my-trades-body').innerHTML=rows;document.querySelector('.my-trades-list .info-count').textContent=`共 ${matching.length} 条${matching.length>100?'，显示最近100条，请按交割日筛选':''}`;if(feedback)$('room-modal-feedback').textContent=feedback;}
+  else showFusionModal('我的交易信息',`<p class="table-scroll-hint my-trades-scroll-hint">左右滑动表格查看量价与状态；操作列固定在右侧。申报日期与交割日分别显示。</p><div class="my-trades-list"><div class="info-filter"><label>交割日 <select id="info-day"><option value="">全部日期</option>${days.map(day=>`<option value="${day}">${day}</option>`).join('')}</select></label><label>买卖方向 <select id="info-side"><option value="">全部</option><option value="buy">买入</option><option value="sell">卖出</option></select></label><label>分时段 <select id="info-period"><option value="">全部</option>${Array.from({length:24},(_,hour)=>`<option value="${hour}">${String(hour).padStart(2,'0')}:00-${String(hour+1).padStart(2,'0')}:00</option>`).join('')}</select></label><button type="button" id="info-query" class="el-button el-button--primary el-button--medium">查 询</button><button type="button" id="info-reset" class="el-button el-button--default el-button--medium">重 置</button></div><p class="query-note my-trades-note">挂牌量为原委托量，成交量为累计成交量；未成交电量仅指当前在途，到期或撤销后为0，不代表全部成交。到期未执行量见申报状态。</p><p id="room-modal-feedback" role="status" aria-live="polite" class="bulk-feedback">${safe(feedback)}</p><div class="my-trades-table-scroll"><table><thead><tr><th>交易单元名称</th><th>时段类型</th><th>交易方向</th><th>挂牌价格</th><th>挂牌日电量</th><th>成交电量</th><th>已撤电量</th><th>未成交电量</th><th>申报状态</th><th>成交状态</th><th>申报日期</th><th>操作</th></tr></thead><tbody id="my-trades-body">${rows}</tbody></table></div><p class="info-count">共 ${matching.length} 条${matching.length>100?'，显示最近100条，请按交割日筛选':''}</p><div class="modal-actions"><button type="button" data-modal-close>关闭</button></div></div>`,true);
+  if(!background){$('info-day').value=filter.day||'';$('info-side').value=filter.side;$('info-period').value=filter.period;}
+  state.orderModal={kind:'trades',scope,filter:{...filter}};restoreModalScroll(saved);
 }
 $('room-my-trades').addEventListener('click',()=>openMyTrades());
 $('book-day').addEventListener('change', async (event) => {await selectDeliveryDay(event.target.value);});
@@ -442,12 +491,13 @@ $('fusion-room-modal-content').addEventListener('input',event=>{
   if(event.target.id==='room-quick-qty'&&event.target.closest('#room-quick-form'))updateQuickTradeForm(event.target.closest('#room-quick-form'));
 });
 $('fusion-room-modal-content').addEventListener('click',async event=>{
+  if(isLeaving())return;
   if(event.target.id==='info-query'||event.target.id==='info-reset'){
     if(event.target.id==='info-reset'){$('info-day').value=state.selectedDay;$('info-side').value='';$('info-period').value='';}
     openMyTrades(true);return;
   }
   const infoCancel=event.target.closest('[data-info-cancel]');
-  if(infoCancel){if(await act('cancel',{order_id:Number(infoCancel.dataset.infoCancel)})){notice(state.lastActionMessage||'委托已撤销');if($('info-day'))openMyTrades(true,state.lastActionMessage);}return;}
+  if(infoCancel){if(await act('cancel',{order_id:Number(infoCancel.dataset.infoCancel)})){notice(state.lastActionMessage||'委托已撤销');if($('info-day'))openMyTrades(true,state.lastActionMessage,true);}return;}
   if(event.target.id==='bulk-import'){$('bulk-import-file').click();return;}
   if(event.target.id==='bulk-export'){
     const rows=[...document.querySelectorAll('[data-bulk-hour]')];
@@ -457,6 +507,8 @@ $('fusion-room-modal-content').addEventListener('click',async event=>{
   const step=event.target.closest('[data-step-target]');
   if(step){const input=$(step.dataset.stepTarget),next=Number(input.value||0)+Number(step.dataset.step);input.value=Math.max(Number(input.min)||0,Math.round(next*1000)/1000);return;}
   if(event.target.id!=='room-cancel-confirm')return;
+  updateCancelSelection();
+  if(state.orderModal?.scope!==ownModalScope()||$('room-cancel-confirm').disabled)return;
   const ids=[...document.querySelectorAll('.cancel-order:checked')].map(input=>Number(input.value));
   if(!ids.length){notice('请选择要撤销的委托',true);return;}
   if(!(await act('cancel-period',{order_ids:ids})))return;
@@ -464,6 +516,7 @@ $('fusion-room-modal-content').addEventListener('click',async event=>{
 });
 $('fusion-room-modal-content').addEventListener('input',event=>{if(event.target.matches('.bulk-qty')){event.target.closest('tr').querySelector('.bulk-total').value=event.target.value?fmt(event.target.value,3):'';}});
 $('fusion-room-modal-content').addEventListener('change',async event=>{
+  if(event.target.matches('.cancel-order')){updateCancelSelection();return;}
   if(event.target.id==='bulk-select-all')document.querySelectorAll('[name="bulk-hour"]').forEach(input=>{input.checked=event.target.checked;});
   if(event.target.id==='bulk-import-file'){
     const file=event.target.files[0];if(!file)return;
@@ -495,6 +548,7 @@ $('room-vpp-curtail').addEventListener('click',async () => {if(await act('curtai
 for(let hour=0;hour<24;hour++) $('book-period').insertAdjacentHTML('beforeend',`<option value="${hour}">${String(hour).padStart(2,'0')}:00–${String((hour+1)%24).padStart(2,'0')}:00</option>`);
 $('book-period').value=state.selectedPeriod ?? 12;
 async function restoreRoomSession() {
+  if(isLeaving())return;
   const managementToken=sessionStorage.getItem('arena-management-token');
   if (!managementToken) { location.replace('/login'); return; }
   try {
@@ -504,9 +558,12 @@ async function restoreRoomSession() {
     let overviewPath='/api/manage/overview'+(requestedRoom?`?room_id=${encodeURIComponent(requestedRoom)}`:'');
     let response,overview;const restoringControls=[];let overviewTarget=requestedRoom;
     for(;;){
+      if(isLeaving())return;
       response=await fetch(overviewPath,{headers:{Authorization:`Bearer ${managementToken}`}});
+      if(isLeaving())return;
       if(response.status===401){location.replace('/login');return;}
       overview=await response.json();
+      if(isLeaving())return;
       if(response.status!==202||overview.code!=='room_restoring')break;
       if(!overview.account?.username||!overview.room_id||(overviewTarget&&overview.room_id!==overviewTarget))throw new Error('恢复房间或账号上下文不一致，请核对当前入口。');
       overviewTarget=overview.room_id;state.username=overview.account.username;state.syncUnavailable=true;document.body.dataset.roomSync='restoring';
@@ -529,20 +586,22 @@ async function restoreRoomSession() {
     saveSession(session);
     try { state.meta=await api('/api/meta'); } catch { state.meta=null; }
     await refresh();
-  } catch(error) {state.syncUnavailable=true;document.body.dataset.roomSync='unavailable';$('room-status').textContent=`房间连接失败：${error.message}`;notice(`房间连接失败：${error.message}`,true,'sync'); }
+  } catch(error) {if(isLeaving())return;state.syncUnavailable=true;document.body.dataset.roomSync='unavailable';$('room-status').textContent=`房间连接失败：${error.message}`;notice(`房间连接失败：${error.message}`,true,'sync'); }
 }
 restoreRoomSession();
-setInterval(refresh,3000);
+const roomTimer=setInterval(()=>{if(!isLeaving()&&!document.hidden)refresh();},3000);
+window.addEventListener('pagehide',()=>clearInterval(roomTimer));
 
 $('fusion-room-modal-content').addEventListener('click',async event=>{
   const id=event.target.closest('button')?.id;
+  if(isLeaving())return;
   if(id==='pending-my-trades'){openMyTrades();return;}
   if(id==='pending-read'){
     const attempt=state.pendingAttempt;if(!attempt||state.busy)return;
     event.target.disabled=true;
     try{const roomId=state.session?.id,room=await fetchRoom();if(state.pendingAttempt!==attempt||roomId!==attempt.room||state.session?.id!==attempt.room||room.own?.seat_id!==attempt.actor||state.username!==attempt.username)throw new Error('房间或主体上下文变化，请返回本人房间重新核查。');render(room);attempt.checked=true;persistPending();state.syncUnavailable=false;openPendingAttempt();$('pending-read-feedback').textContent='已读取本人最新记录；本次请求与记录的关联仍需核对。旧草稿保持锁定。';}
-    catch(error){if(state.pendingAttempt===attempt){attempt.checked=false;persistPending();if($('pending-end'))$('pending-end').disabled=true;}if(state.pendingAttempt===attempt&&$('pending-read-feedback'))$('pending-read-feedback').textContent='读取失败，旧草稿仍锁定；可再次刷新核查。';}
-    finally{if(event.target.isConnected)event.target.disabled=false;}
+    catch(error){if(state.pendingAttempt===attempt){attempt.checked=false;persistPending();if($('pending-end'))$('pending-end').disabled=true;}if(!isLeaving()&&state.pendingAttempt===attempt&&$('pending-read-feedback'))$('pending-read-feedback').textContent='读取失败，旧草稿仍锁定；可再次刷新核查。';}
+    finally{if(event.target.isConnected&&!isLeaving())event.target.disabled=false;}
   }
   if(id==='pending-end'){
     if(state.busy)return;const attempt=state.pendingAttempt;if(!attempt||!attempt.checked||state.session?.id!==attempt.room||state.room?.own?.seat_id!==attempt.actor||state.username!==attempt.username)return;

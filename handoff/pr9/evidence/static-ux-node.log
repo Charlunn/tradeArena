@@ -1,0 +1,44 @@
+✔ confirmed logout is one POST, stops immediately, keeps scoped records, consumes feedback once (4.052968ms)
+✔ 403 or an unconfirmed body clears local identity without claiming server logout (3.723161ms)
+✔ unsettled response body obeys the 10-second deadline with no retry (7.110145ms)
+✔ transport error and feedback-render errors still perform local cleanup (1.428721ms)
+✔ storage cleanup failure is reported instead of claiming local logout (1.118973ms)
+✔ login reads the saved result through the already-served shared script (2.383422ms)
+✔ concurrent management reads await the same request; read failure propagates (3.028154ms)
+✔ render failure propagates without resolving the stored pending operation (1.830114ms)
+✔ post-action synchronization reads again after an older in-flight read (0.983813ms)
+✔ accepted start plus failed synchronization shows failure, never success or resubmission (1.221575ms)
+✔ an accepted operation cannot show full success while the original cursor remains (1.146904ms)
+✔ management read arriving during logout cannot render or reconcile the old account (1.02204ms)
+✔ training action settling during logout cannot read again or reenable controls (0.984534ms)
+✔ each page refuses new requests after logout and rejects late response bodies (4.592855ms)
+✔ world read arriving after logout leaves the previous snapshot and controls untouched (1.215957ms)
+✔ room read arriving after logout does not redraw, repoll or change synchronization status (0.75809ms)
+✔ logout callbacks stop page polling before the request and disable existing controls (2.734319ms)
+✔ pending-order read failing during logout retains its record without restoring controls or overwriting feedback (1.111012ms)
+✔ same-quantity different-price quick cancels retain selection by order ID with current price and remaining (4.779161ms)
+✔ a selected filled order stays visible and blocks confirmation until explicitly deselected (0.899379ms)
+✔ a missing selected order remains marked unavailable rather than switching to another order (0.937565ms)
+✔ changing account or subject closes a scoped modal and never carries its selection across identities (1.963381ms)
+✔ own-orders background refresh updates rows while retaining unapplied filter drafts and both scroll axes (1.334341ms)
+✔ explicit query applies its draft without replacing the dialog or resetting scroll (0.748936ms)
+✔ cancel synchronization updates order status and feedback without applying an unqueried filter (0.7989ms)
+✔ no account scope or a leaving page cannot open or refresh order dialogs (0.823988ms)
+✔ cross-page retry keeps the original tick or day meaning in either API (2.483269ms)
+✔ reload shows scoped pending before initial GET; cannot silently begin another advance (2.80216ms)
+✔ start acknowledgement survives refresh and sync failure, never permits resending (1.668986ms)
+✔ explicit checked retry keeps original cursor/revision, never a freshly captured intent (0.836005ms)
+✔ only authoritative changed cursor resolves unknown outcome (0.95436ms)
+✔ account and room scopes isolate pending records (0.781555ms)
+✔ late acknowledgement cannot clear a newer pending operation in another page (0.773944ms)
+✔ storage failure prevents begin; malformed record retains protection (1.971863ms)
+✔ timeout makes exactly one request and never retries automatically (9.198851ms)
+✔ response body remains inside the transport deadline (5.958123ms)
+ℹ tests 36
+ℹ suites 0
+ℹ pass 36
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 144.836418

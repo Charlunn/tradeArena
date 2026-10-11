@@ -6,6 +6,52 @@
   const cursorKeys = ['trading_day','is_trading_day','current_point','started','finished'];
   const sameCursor = (a,b) => !!a && !!b && cursorKeys.every(key => a[key] === b[key]);
   const copy = value => JSON.parse(JSON.stringify(value));
+  let leaving=false, logoutTask=null;
+  const logoutMessages={
+    confirmed:'服务端已确认退出登录。',
+    'local-only':'已清除本地登录状态；服务端退出尚未确认，请重新登录。',
+    'local-incomplete':'本页操作已停止，但本地登录状态未完全清除；请关闭本页后重新登录。'
+  };
+  function consumeLogoutFeedback() {
+    try {
+      const result=sessionStorage.getItem('arena-logout-result-v1');
+      sessionStorage.removeItem('arena-logout-result-v1');
+      return logoutMessages[result]||'';
+    } catch { return '无法读取退出结果，请重新登录。'; }
+  }
+  function logout({token,stop,feedback}={}) {
+    if(logoutTask)return logoutTask;
+    leaving=true;
+    const tell=value=>{try{feedback?.(value);}catch{}};
+    try{stop?.();}catch{}
+    if(document.body)document.body.dataset.logoutState='waiting';
+    tell('正在退出登录，本页交易和同步已停止…');
+    logoutTask=(async()=>{
+      let confirmed=false,status=null;
+      try {
+        const result=await request('/api/manage/logout',{
+          method:'POST',headers:{'Content-Type':'application/json',...(token?{Authorization:`Bearer ${token}`}:{})},body:'{}'
+        },10000);
+        status=result.response.status;
+        confirmed=result.response.ok&&result.payload.ok===true;
+      } catch {}
+      let cleared=true;
+      for(const key of ['arena-management-token','arena-management-username','arena-training-session']){
+        try{sessionStorage.removeItem(key);}catch{cleared=false;}
+      }
+      try{localStorage.removeItem('elec-trade-arena-room-v1');}catch{cleared=false;}
+      // Account/room-scoped unknown operations and drafts remain available to
+      // their original owner. Never clear all storage or retry a business POST.
+      const outcome=!cleared?'local-incomplete':confirmed?'confirmed':'local-only';
+      let saved=false;
+      try{sessionStorage.setItem('arena-logout-result-v1',outcome);saved=true;}catch{}
+      if(document.body)document.body.dataset.logoutState=outcome;
+      tell(logoutMessages[outcome]);
+      location.replace('/login'+(saved?'':'?logout=feedback-unavailable'));
+      return {outcome,status};
+    })();
+    return logoutTask;
+  }
   function forEndpoint(record,endpoint) {
     let action=record.action,body=copy(record.body||{});
     if(action==='advance'&&body.steps!=null&&![1,96].includes(body.steps))
@@ -36,7 +82,7 @@
       return {response,payload:await response.json()};
     } catch(error) {
       if(controller.signal.aborted) {
-        const unknown = new Error('等待响应超过60秒，操作或页面同步尚未确认；请核查，勿重复提交。');
+        const unknown = new Error(`等待响应超过${Math.ceil(timeoutMs/1000)}秒，操作或页面同步尚未确认；请核查，勿重复提交。`);
         unknown.code = 'training_response_unknown';
         throw unknown;
       }
@@ -117,6 +163,7 @@
       else {checkedKey='';notice='响应尚未确认；请核查已提交状态。时间仅为等待时长，不代表服务端仍在计算。';draw();}
     }
     function draw() {
+      if(leaving)return;
       const pending=read();container.hidden=!pending&&!notice;
       if(!pending){status.textContent=notice;checkButton.hidden=true;retryButton.hidden=true;return;}
       checkButton.hidden=false;checkButton.disabled=checking;
@@ -135,5 +182,5 @@
     draw();
     return {read,begin,repeat,reconcile,acknowledge,failed,draw,finish,sameCursor};
   }
-  window.TrainingOperation={actions,request,mount,sameCursor,context,forEndpoint};
+  window.TrainingOperation={actions,request,mount,sameCursor,context,forEndpoint,logout,consumeLogoutFeedback,isLeaving:()=>leaving};
 })();

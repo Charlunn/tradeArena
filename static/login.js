@@ -1,6 +1,8 @@
 (() => {
   const $ = id => document.getElementById(id);
   const message = text => { $('login-message').textContent = text; };
+  const logoutFeedback=window.TrainingOperation.consumeLogoutFeedback()||(new URLSearchParams(location.search).get('logout')==='feedback-unavailable'?'退出结果无法保存，请重新登录。':'');
+  if(logoutFeedback)message(logoutFeedback);
   async function send(path, body) {
     const response = await fetch(path, {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
     const payload = await response.json();
@@ -18,9 +20,9 @@
         $('login-password').autocomplete = 'new-password';
         $('login-form').dataset.bootstrap = 'true';
         $('login-form').querySelector('button[type=submit]').textContent = '创建超级管理员';
-        message('首次使用：创建超级管理员后，可在管理页创建其他管理员和成员。');
+        message([logoutFeedback,'首次使用：创建超级管理员后，可在管理页创建其他管理员和成员。'].filter(Boolean).join(' '));
       }
-    } catch (error) { message(error.message); }
+    } catch (error) { message([logoutFeedback,error.message].filter(Boolean).join(' ')); }
   }
   $('login-form').addEventListener('submit', async event => {
     event.preventDefault();

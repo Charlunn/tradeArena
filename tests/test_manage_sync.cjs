@@ -6,7 +6,7 @@ const loadSource=source.slice(source.indexOf('  function load('),source.indexOf(
 const actionSource=source.slice(source.indexOf('  async function runTrainingAction('),source.indexOf("  for(const [id,action] of [['manage-ai'"));
 function context(extra={}) {
   const messages=[],nodes=new Map();
-  const ctx={messages,overview:null,restoreTimer:null,loadTask:null,trainingBusy:false,
+  const ctx={messages,overview:null,restoreTimer:null,loadTask:null,trainingBusy:false,isLeaving:()=>false,
     clockButtons:['start-room'],clearTimeout(){},setTimeout(){return 1;},URLSearchParams,
     location:{search:''},window:{},document:{},friendlyError:x=>x,
     $:id=>{if(!nodes.has(id))nodes.set(id,{textContent:'',disabled:false,hidden:false,removeAttribute(){},before(){}});return nodes.get(id);},
@@ -63,5 +63,23 @@ test('an accepted operation cannot show full success while the original cursor r
   await ctx.runTrainingAction(async()=>{operations++;pending={acknowledged:true};return {started:true};},'正在开赛','success marker');
   assert.equal(operations,1);
   assert.ok(ctx.messages.some(m=>m.error&&/尚未核实新状态/.test(m.value)));
+  assert.ok(!ctx.messages.some(m=>m.value==='success marker'));
+});
+test('management read arriving during logout cannot render or reconcile the old account',async()=>{
+  let resolve,leaving=false,renders=0,reconciles=0;
+  const ctx=context({isLeaving:()=>leaving,api:()=>new Promise(yes=>{resolve=yes;}),renderAdmin:()=>renders++,trainingOperation:{reconcile:()=>reconciles++}});
+  vm.runInContext(loadSource,ctx);
+  const pending=ctx.load();leaving=true;
+  resolve({account:{name:'Teacher',role:'admin'},room:{clock_cursor:{started:true}}});
+  assert.equal(await pending,false);assert.equal(ctx.overview,null);assert.equal(renders,0);assert.equal(reconciles,0);
+  assert.equal(await ctx.load(),false);
+});
+test('training action settling during logout cannot read again or reenable controls',async()=>{
+  let resolve,leaving=false,reads=0;
+  const ctx=context({isLeaving:()=>leaving,load:async()=>{reads++;}});
+  vm.runInContext(actionSource,ctx);
+  const pending=ctx.runTrainingAction(()=>new Promise(yes=>{resolve=yes;}),'pending','success marker');
+  leaving=true;resolve({started:true});await pending;
+  assert.equal(reads,0);assert.equal(ctx.$('start-room').disabled,true);assert.equal(ctx.trainingBusy,false);
   assert.ok(!ctx.messages.some(m=>m.value==='success marker'));
 });
