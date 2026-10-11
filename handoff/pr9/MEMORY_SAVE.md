@@ -26,7 +26,7 @@
 
 `tests/test_room_stream_save.py` 验证真实归档的旧编码字节完全一致、四类失败、未提交候选隔离、以及索引顺序/证据保留。现有clock/progress/integrity检查分别提供原子性、合法窗口、权限、数值与原记录约束；它们不能证明Error9解决。
 
-## 一组受控对照（结果待本次执行填写）
+## 一组受控对照：完成结果
 
 仅依次各运行一次：9742固定工作树与新候选，在同一Linux容器，无浏览器/全套测试并发，各自新建合成数据。不读取或继续推进原现场归档，不修改fingerprint门槛，不跑完整月份。
 
@@ -42,6 +42,37 @@ OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 python scripts/benchmark_day_boundary.p
 ```
 
 采样结束后才做完整逐点经济digest、原记录不变、归档旧编码字节比较与独立replay，以免验证额外分配混入推进峰值。两个版本分别创建自身fingerprint的归档；不篡改旧档版本。原始合成归档/SQLite/采样留/tmp，仓库只保存脱敏数值结果与方法。
+
+两次均运行于 Python3.12.14 / Linux6.18.44 / cgroup上限16 GiB，OPENBLAS_NUM_THREADS=1、OMP_NUM_THREADS=1。基线源码干净9742；候选源码干净 `16d9d15e75f4a60dac7507a043a382745e9f9d80`。随后仅追加本文和证据，不改被测应用或采样脚本。每版恰好一次正常日界；20个tick为到达point60的准备，冷replay仅核对该短fixture，不是新增整月基准。
+
+| 指标 | 9742旧保存 | 流式保存 |
+| --- | ---: | ---: |
+| 日界采样峰值RSS | 570.92 MiB | 484.21 MiB |
+| 日界总耗时（clone→save→publish） | 7.192 s | 7.845 s |
+| prepare阶段结束RSS | 484.43 MiB | 484.19 MiB |
+| JSON编码/写入阶段峰值RSS | 570.92 MiB | 484.19 MiB |
+| JSON编码/写入调用耗时 | 0.272 s | 0.968 s |
+| 原始日账单阶段RSS增量 | 94.69 MiB | 114.77 MiB |
+| 完整首日账单 / 每账单点数 | 1040 / 96 | 1040 / 96 |
+| 档案字节数 | 23,304,084 | 23,304,084 |
+| 命令 / 成交 | 28 / 474 | 28 / 474 |
+| 归档中的待索引AI证据 | 3328 | 3328 |
+
+本次峰值减少86.71 MiB（15.19%），总推进耗时增加0.653 s（9.08%）。prepare之后两个进程RSS相差约0.24 MiB；旧版dumps→UTF-8窗口出现额外峰值，流式窗口未观察到该增长。它证明本fixture的编码副本削减，不证明原生崩溃原因或任何最低内存规格。单次样本没有统计显著性承诺。
+
+两版游标均从2026-10-12/60到2026-10-13/40；保留已有60个物理/ledger点，全部1040份96点原账与新物理记录逐项参与摘要。live、独立replay及跨版本经济digest都为 `ebd82a9543794ccc9e2525c34a166503b99a43f84b9502ab5f70ab17dd5cd05f`。每版归档与自身旧json.dumps编码逐字节相同；跨版仅排除必然变化的engine_fingerprint和AI record id/recorded_at，其他字段/顺序/数值/完整证据一致，摘要 `5cd0ecbc6cefd9165efa8dbb44ea67317d21140c3a14f5bd50fe6ee2a5c133e2`。3328条档案证据均存在于幂等索引。旧记录保持不变。
+
+仍有484 MiB左右的事务峰值。99,840条账单点没有丢弃；账单阶段的RSS增量94.69–114.77 MiB包含缓存/分配器影响，不等于点dict的独占对象大小。两个进程准备阶段RSS不同，结算结束RSS都约451.6–451.9 MiB。下一最小方案是每主体算完即用现有immutable/PackedValue无损封存，避免1040份原始点dict集中驻留；先核对export counts、解码缓存与二次压缩，再测完整记录/金额/replay等价。本轮没有实施这个第二方案，也没有通过缩小1350主体或仅存汇总绕过峰值。
+
+脱敏结果：[旧保存](evidence/day-boundary-9742.json)、[流式保存](evidence/day-boundary-stream.json)、[前后比较](evidence/day-boundary-comparison.json)。仅为资源/经济验证证据，不是浏览器盲测结果。
+
+## 实际适用检查
+
+- `python -m unittest tests.test_room_stream_save tests.test_static_http tests.test_training_progress_http tests.test_world_clock tests.test_training_clock_room tests.test_integrity -v`：48 tests/OK，205.508秒，exit0；新增4个stream保存测试包含其中。
+- 采样结束且界面代码冻结后，`python -m unittest tests.test_static_http tests.test_world_web -v`：10 tests/OK，5.960秒，exit0。包含前一组已跑的2个资产检查，不能将两组相加称58个独立测试。8页面、22资源实际HTTP字节/MIME正确；小fixture身份隔离、错误候选不发布、实际匹配与replay等检查通过。
+- `node --test tests/test_manage_sync.cjs tests/test_training_operation.cjs`：15 pass/0 fail，实际函数的非渲染逻辑检查；JS语法、Python编译、diff格式检查通过。
+- 两份browser组件脚本曾一同尝试，均因Chromium sandbox启动错误未运行界面；该尝试整体exit1，不算通过。已保留/tmp失败结果，未改安全配置、未在仓库保存原生profile。
+- 没有重跑新候选完整自动套件，没有新增完整月份跑法。原9742全套206/OK是历史结果，不能归给16d新代码。
 
 ## GUI与通过范围
 
