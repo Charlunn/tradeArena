@@ -24,6 +24,8 @@
 
 管理页“赛事决策记录与标注”可选择当前或历史赛事，查看来源数量、每个主体的决策记录数、委托数、成交次数、电量和模拟结算，筛选最近决策并作人工标注；完整 ZIP 导出包含 `manifest.json`、`configuration.json`、按行编码的命令、撮合事件、成交、决策、专家标注、逐主体分析、订单结果和结算。ZIP 在服务端逐条写入决策，避免整场数据一次进入内存。主体表现是描述性统计，尚未按主体类型、风险敞口、资源约束和市场环境调整，不能据此简单排序 AI 与真人能力。
 
+教师 JSON 的 `posthoc_settlements` 保留不可变的原日报；按主体加上 `settlement_adjustments` 中的分币 `adjustment_yuan`，才能复核 `subject_analysis.simulated_settlement_yuan`。调整记录包含原/最终金额、逐点原记录关联、参考版本和舍入差额，`monthly_adjustment_ledger` 提供反向清算池记录；ZIP 对应原账、调整、最终账和清算池的独立 JSONL 文件。`financial_finalized` 只表示自然月调整已生成，不保证参考样本齐全；`financial_status` 明列已完成日报中的待参考主体点数及金额是否仍仅为已知部分。参考价、舍入口径及初始合同组合上界随导出保存。原账、月末调整和最终金额均是赛后结果，不能作为更早决策的输入。
+
 用于后续训练时，以**整场比赛/场景/日期**划分训练、验证和留出集，不随机打散同一赛事的逐条决策，防止同一随机种子、主体、未来价格或结算泄漏。应分别建立：模拟对手的行为拟合与市场校准集、自有交易 AI 的可见状态到建议动作集、独立的风险与规则拒绝集。真实数据接入须保留时间戳、来源、版本和使用权限，与合成数据分开标记；真实交易辅助或自动执行还需要另外的风险控制、人工确认及实盘前验证。
 
 参考：[NIST AI RMF Playbook 的数据来源、变换和标签文档要求](https://airc.nist.gov/airmf-resources/playbook/manage/)；[NIST AI RMF 的透明度和可追溯性说明](https://airc.nist.gov/airmf-resources/airmf/3-sec-characteristics/)。

@@ -7,6 +7,8 @@ never stores account credentials, raw browser input, or claimed human intent.
 
 from datetime import datetime, timezone
 from contextlib import contextmanager
+from copy import deepcopy
+from hashlib import sha256
 import json
 from math import isfinite
 from pathlib import Path
@@ -16,6 +18,7 @@ from uuid import uuid4
 
 SCHEMA_VERSION = 1
 TAXONOMY_VERSION = "decision-review-1"
+REVIEW_PROJECTION_VERSION = "member-review-1"
 LABELS = {
     "strategy_intent": {"hedge", "rebalance", "liquidity", "speculate", "unknown"},
     "decision_quality": {"sound", "questionable", "poor", "uncertain"},
@@ -123,8 +126,177 @@ class DecisionStore:
                   limit: int | None = None, newest_first: bool = False) -> list[dict]:
         return list(self.iter_decisions(room_id, seat_id, limit, newest_first))
 
+    def recent_summaries(self, room_id: str, limit: int = 30) -> list[dict]:
+        """Bounded polling summaries; do not load nested observation evidence.
+
+        Full observations, including client snapshots, remain available through
+        decisions()/iter_decisions() and the complete teacher archive.
+        """
+        if type(limit) is not int or not 1 <= limit <= 100:
+            raise ValueError("invalid audit summary limit")
+        def scalar(value):
+            if isinstance(value, str):
+                return value[:160]
+            return value if value is None or type(value) in (bool, int, float) else None
+        def compact(raw, keys):
+            value = json.loads(raw)
+            return {key: scalar(value.get(key)) for key in keys if key in value}
+        with self._connect() as connection:
+            rows = connection.execute("""SELECT id, seat_id, controller, kind,
+                recorded_at, trading_day, point, market_event_index,
+                intent_json, outcome_json, policy_json FROM decisions
+                WHERE room_id=? ORDER BY rowid DESC LIMIT ?""", (room_id, limit)).fetchall()
+        return [{"id": row["id"], "seat_id": row["seat_id"],
+                 "controller": scalar(row["controller"]), "kind": scalar(row["kind"]),
+                 "recorded_at": row["recorded_at"], "trading_day": row["trading_day"],
+                 "point": row["point"], "market_event_index": row["market_event_index"],
+                 "intent": compact(row["intent_json"], ("action", "side", "price", "quantity_mwh", "order_id", "hour", "mode")),
+                 "outcome": compact(row["outcome_json"], ("accepted", "reason_code", "order_id", "market_event_index_after")),
+                 "policy": compact(row["policy_json"], ("policy_id", "policy_type")),
+                 "evidence_scope": "summary_only_full_observation_in_teacher_zip"} for row in rows]
+
+    def member_decisions(self, room_id: str, seat_id: str, pending=(), *, rowid_cutoff=None) -> list[dict]:
+        """Complete own originals, including durably committed deferred indexing."""
+        records = list(self.iter_decisions(room_id, seat_id, rowid_cutoff=rowid_cutoff))
+        ids = {record["id"] for record in records}
+        for record in pending:
+            if record["room_id"] == room_id and record["seat_id"] == seat_id and record["id"] not in ids:
+                records.append({**deepcopy(record), "index_source": "committed_pending"})
+                ids.add(record["id"])
+        return records
+
+    def member_review(self, room_id: str, seat_id: str, pending=()) -> dict:
+        """All own actions, with only fields used by the member review table.
+
+        SQLite extracts a flat whitelist in one JSON operation. In particular,
+        old client_snapshot.review.events never enters the polling response or
+        Python JSON decoder. Original records are unchanged and exported whole.
+        The ID digest identifies the exact ordered immutable evidence prefix;
+        IDs and their order can be resolved in the complete own/teacher export.
+        """
+        paths = ("visibility", "observation_version", "point", "market_event_index",
+                 "trading_day", "delivery_day", "period", "actions_remaining",
+                 "forecast_mwh", "position_mwh", "public_book_top", "public_spot_today",
+                 "client_snapshot.public_world", "client_snapshot.forecast",
+                 "client_snapshot.room.revision", "client_snapshot.own.actor",
+                 "client_snapshot.own.actions_used", "client_snapshot.own.actions_remaining",
+                 "client_snapshot.own.plan", "client_snapshot.own.resources",
+                 "client_snapshot.own.production", "client_snapshot.own.hourly",
+                 "client_snapshot.own.orders", "client_snapshot.own.available_buy_mwh",
+                 "client_snapshot.own.available_sell_mwh", "client_snapshot.own.production_summary",
+                 "client_snapshot.own.forecast_mwh", "client_snapshot.own.positions_mwh",
+                 "client_snapshot.own.generation_available_fraction", "client_snapshot.own.telemetry",
+                 "client_snapshot.current_point", "client_snapshot.market_event_index",
+                 "client_snapshot.book", "client_snapshot.recent_trades",
+                 "client_snapshot.latest_spot", "client_snapshot.latest_grid",
+                 "exposure_before", "exposure_after", "plan_before", "plan_after")
+        extraction = "json_extract(observation_json," + ",".join("?" for _ in paths) + ")"
+        with self._connect() as connection:
+            rows = connection.execute(f"""SELECT id, schema_version, room_id, seat_id,
+                controller, kind, recorded_at, trading_day, point, market_event_index,
+                intent_json, outcome_json, {extraction} AS visible_json FROM decisions
+                WHERE room_id=? AND seat_id=? ORDER BY rowid""",
+                ["$." + path for path in paths] + [room_id, seat_id]).fetchall()
+        indexed_ids = {row["id"] for row in rows}
+        def lookup(observation, path):
+            value = observation
+            for key in path.split("."):
+                value = value.get(key) if isinstance(value, dict) else None
+            return value
+        pending_count = 0
+        for record in pending:
+            if record["room_id"] != room_id or record["seat_id"] != seat_id or record["id"] in indexed_ids:
+                continue
+            # Same flat whitelist for the already-resident committed evidence;
+            # do not serialize or traverse its old nested review event bodies.
+            rows.append({**{key: record[key] for key in ("id", "schema_version", "room_id", "seat_id",
+                "controller", "kind", "recorded_at", "trading_day", "point", "market_event_index")},
+                "intent_json": json.dumps(record["intent"]), "outcome_json": json.dumps(record["outcome"]),
+                "visible_json": json.dumps([lookup(record["observation"], path) for path in paths]),
+                "index_source": "committed_pending"})
+            indexed_ids.add(record["id"]); pending_count += 1
+        events = []
+        ids = []
+        for row in rows:
+            visible = dict(zip(paths, json.loads(row["visible_json"])))
+            request, outcome = json.loads(row["intent_json"]), json.loads(row["outcome_json"])
+            published = visible["visibility"] == "client_referenced_server_snapshot"
+            # A missing legacy field remains missing; do not invent a browser
+            # receipt, a before/after state, or an economic result retrospectively.
+            state = {key: visible["client_snapshot.own." + key] for key in
+                     ("actor", "actions_used", "actions_remaining", "plan", "resources",
+                      "production", "orders", "available_buy_mwh", "available_sell_mwh",
+                      "production_summary", "forecast_mwh", "positions_mwh",
+                      "generation_available_fraction", "telemetry") if visible["client_snapshot.own." + key] is not None}
+            reconstructed = {key: visible[key] for key in
+                ("actions_remaining", "forecast_mwh", "position_mwh", "public_book_top",
+                 "public_spot_today", "trading_day", "delivery_day", "period")}
+            observation = {"visibility": visible["visibility"],
+                "step": (visible["client_snapshot.public_world"] or {}).get("step",
+                    visible["client_snapshot.current_point"] if published else visible["point"]),
+                "revision": visible["client_snapshot.room.revision"],
+                "market_event_index": visible["client_snapshot.market_event_index"] if published else visible["market_event_index"],
+                "action_market_event_index": visible["market_event_index"],
+                "public_world": visible["client_snapshot.public_world"] or
+                    {key: visible["client_snapshot." + key] for key in
+                     ("book", "recent_trades", "latest_spot", "latest_grid")
+                     if visible["client_snapshot." + key] is not None},
+                "forecast": visible["client_snapshot.forecast"],
+                "own_state": state if published else reconstructed,
+                "server_state_at_action": reconstructed,
+                "own_exposure": visible["client_snapshot.own.hourly"]}
+            event = {key: row[key] for key in ("id", "schema_version", "room_id", "seat_id",
+                     "controller", "kind", "recorded_at", "trading_day", "point", "market_event_index")}
+            event.update(event_type=row["kind"], request=request, intent=request, outcome=outcome,
+                order_id=outcome.get("order_id") or request.get("order_id"),
+                quantity_mwh=request.get("quantity_mwh"),
+                price_yuan_per_mwh=(request.get("price_yuan_per_mwh") if "price_yuan_per_mwh" in request else
+                    request["price"] * 1000 if isinstance(request.get("price"), (int, float)) else None),
+                observation=observation,
+                observation_ref={"source": "published_snapshot" if published else "server_reconstructed",
+                    "version": visible["observation_version"], "record_id": row["id"],
+                    "projection_version": REVIEW_PROJECTION_VERSION})
+            for key in ("exposure_before", "exposure_after", "plan_before", "plan_after"):
+                value = visible[key] if visible[key] is not None else outcome.get(key)
+                if value is not None:
+                    event[key] = value
+            events.append(safe_evidence(event)); ids.append(row["id"])
+        prefix = {"room_id": room_id, "seat_id": seat_id, "record_count": len(ids),
+                  "first_record_id": ids[0] if ids else None,
+                  "through_record_id": ids[-1] if ids else None,
+                  "review_prefix_version": sha256(json.dumps(ids, separators=(",", ":")).encode()).hexdigest(),
+                  "projection_version": REVIEW_PROJECTION_VERSION,
+                  "order": "sqlite_append_order_then_committed_pending", "scope": "all_own_records_through_id"}
+        return {"events": events, "evidence_prefix": prefix,
+                "pending_index_records": pending_count,
+                "evidence_scope": "visible_projection_full_original_records_in_own_json_and_teacher_zip"}
+
     def iter_decisions(self, room_id: str, seat_id: str | None = None,
-                       limit: int | None = None, newest_first: bool = False):
+                       limit: int | None = None, newest_first: bool = False,
+                       *, rowid_cutoff: int | None = None, page_size: int = 256):
+        # Fixed prefixes use keyset pages. Each connection is closed before
+        # yielding, so a slow ZIP consumer never retains a SQLite transaction.
+        if rowid_cutoff is not None:
+            cursor = rowid_cutoff + 1 if newest_first else 0
+            remaining = limit
+            while remaining is None or remaining > 0:
+                query = "SELECT rowid AS export_rowid,* FROM decisions WHERE room_id=? AND rowid<=?"
+                params = [room_id, rowid_cutoff]
+                if seat_id:
+                    query += " AND seat_id=?"
+                    params.append(seat_id)
+                query += " AND rowid<? ORDER BY rowid DESC" if newest_first else " AND rowid>? ORDER BY rowid"
+                params.extend([cursor, min(page_size, remaining) if remaining is not None else page_size])
+                with self._connect() as connection:
+                    rows = connection.execute(query + " LIMIT ?", params).fetchall()
+                if not rows:
+                    break
+                for row in rows:
+                    yield self._decision(row)
+                cursor = rows[-1]["export_rowid"]
+                if remaining is not None:
+                    remaining -= len(rows)
+            return
         query = "SELECT * FROM decisions WHERE room_id=?"
         params: list = [room_id]
         if seat_id:
@@ -136,7 +308,11 @@ class DecisionStore:
             params.append(limit)
         with self._connect() as connection:
             for row in connection.execute(query, params):
-                yield {"id": row["id"], "schema_version": row["schema_version"],
+                yield self._decision(row)
+
+    @staticmethod
+    def _decision(row):
+        return {"id": row["id"], "schema_version": row["schema_version"],
                        "room_id": row["room_id"], "seat_id": row["seat_id"],
                        "controller": row["controller"], "kind": row["kind"],
                        "recorded_at": row["recorded_at"], "trading_day": row["trading_day"],
@@ -146,9 +322,26 @@ class DecisionStore:
                        "outcome": safe_evidence(json.loads(row["outcome_json"])),
                        "policy": safe_evidence(json.loads(row["policy_json"]))}
 
-    def annotations(self, room_id: str) -> list[dict]:
+    def capture_prefix(self, room_id: str) -> dict:
         with self._connect() as connection:
-            rows = connection.execute("SELECT * FROM annotations WHERE room_id=? ORDER BY id", (room_id,)).fetchall()
+            # Both high watermarks come from one read transaction.
+            connection.execute("BEGIN")
+            rowid = connection.execute("SELECT COALESCE(MAX(rowid),0) FROM decisions WHERE room_id=?", (room_id,)).fetchone()[0]
+            annotation_id = connection.execute("SELECT COALESCE(MAX(id),0) FROM annotations WHERE room_id=?", (room_id,)).fetchone()[0]
+        return {"decision_rowid": rowid, "annotation_id": annotation_id}
+
+    def annotations(self, room_id: str, *, rowid_cutoff: int | None = None,
+                    id_cutoff: int | None = None) -> list[dict]:
+        query = "SELECT a.* FROM annotations a JOIN decisions d ON a.decision_id=d.id WHERE a.room_id=?"
+        params = [room_id]
+        if rowid_cutoff is not None:
+            query += " AND d.rowid<=?"
+            params.append(rowid_cutoff)
+        if id_cutoff is not None:
+            query += " AND a.id<=?"
+            params.append(id_cutoff)
+        with self._connect() as connection:
+            rows = connection.execute(query + " ORDER BY a.id", params).fetchall()
         return [dict(row) for row in rows]
 
     def summary(self, room_id: str) -> dict:

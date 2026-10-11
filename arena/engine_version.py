@@ -2,13 +2,13 @@
 from hashlib import sha256
 from pathlib import Path
 
-ENGINE_VERSION = 'integrity-2026-09-30-v2'
+ENGINE_VERSION = 'unified-room-physical-world-v1'
 
 
 def _fingerprint():
     root = Path(__file__).resolve().parent
     digest = sha256()
-    for path in sorted(root.glob('*.py')):
+    for path in sorted([*root.glob('*.py'), root.parent / 'worldpilot' / 'world.py']):
         digest.update(path.name.encode())
         # Cross-platform Git CRLF conversion must not change engine identity.
         digest.update('\n'.join(path.read_text(encoding='utf-8').splitlines()).encode())

@@ -1,0 +1,8 @@
+{
+  "status": "PREPARATION_ERRORS_PRESERVED_NOT_BUSINESS_FAILURE",
+  "errors": [
+    {"kind": "supplied_path_not_found", "path": "round5/tools/final-causal-prepared/HANDOFF-NOT-RUN.md", "correction": "Read existing round5-20261010/tools/final-causal-prepared/HANDOFF-NOT-RUN.md"},
+    {"kind": "powershell_python_c_quote_loss", "original": "Traceback (most recent call last): File <string>, line 1, in <module>; NameError: name 'output' is not defined", "exit_code": 1, "correction": "Standalone audit-static-final.py AST parses four files only, exit0; no imports or constructor execution"}
+  ],
+  "service_browser_fixture_business_executed": false
+}

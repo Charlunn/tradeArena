@@ -1,0 +1,91 @@
+{
+  "base": "bd7b7f0f7309a7d4a890e20d3a3c16b52e690c0f",
+  "commits_checked": [
+    "9212ef2b2f12ca1f813abfcaece22df2cf758f51",
+    "eb08bcff8d8b0b8a57dc3cd0ef3d7b8696974a5e",
+    "d1a8be8410ad9da30deb9038f3947bfb7075e40b",
+    "a12945bb8453a44c495e66e67b068758951f38c9",
+    "ea5e783db7b2ee34cfee70ad2a239229a5a627fa",
+    "8bae537156c3dbb984ae68a68b638b2cfaca61f8",
+    "a410de47da528efe48bdefd7ab8447476d7be076",
+    "57b7feeea9c9ec12217e2c49b7865e4076e8c216",
+    "fb4162e6d1e319d46b7e6ae3d3032cd7eb4a7b82",
+    "7143f0193de200ae516c822b59fa2671ad1104d2",
+    "ccb7634d157772a9dfb231d4d8a9171e7c79bae7",
+    "26037abbdabb7dd382d6bc7398325ec2042b9bbb",
+    "be5a1014b8f00d2102be10951174cbd33645faf6",
+    "336c2e8d23f42321e4b708a21b3ac5de46d40f5a",
+    "255e00eec97fdafbeebb3756e8b9851fc5be217d",
+    "4ab9f31eb561e99e7e5333cd7d2dd767f8a8d439"
+  ],
+  "unique_commit_blobs_checked": 76,
+  "findings": [
+    {
+      "commit": "eb08bcff8d8b0b8a57dc3cd0ef3d7b8696974a5e",
+      "path": "tests/test_crossmonth_http.py",
+      "line": 31,
+      "category": "json-credential"
+    },
+    {
+      "commit": "eb08bcff8d8b0b8a57dc3cd0ef3d7b8696974a5e",
+      "path": "tests/test_crossmonth_http.py",
+      "line": 55,
+      "category": "json-credential"
+    },
+    {
+      "commit": "eb08bcff8d8b0b8a57dc3cd0ef3d7b8696974a5e",
+      "path": "tests/test_crossmonth_http.py",
+      "line": 57,
+      "category": "json-credential"
+    },
+    {
+      "commit": "d1a8be8410ad9da30deb9038f3947bfb7075e40b",
+      "path": "tests/test_crossmonth_http.py",
+      "line": 31,
+      "category": "json-credential"
+    },
+    {
+      "commit": "d1a8be8410ad9da30deb9038f3947bfb7075e40b",
+      "path": "tests/test_crossmonth_http.py",
+      "line": 55,
+      "category": "json-credential"
+    },
+    {
+      "commit": "d1a8be8410ad9da30deb9038f3947bfb7075e40b",
+      "path": "tests/test_crossmonth_http.py",
+      "line": 57,
+      "category": "json-credential"
+    },
+    {
+      "commit": "a12945bb8453a44c495e66e67b068758951f38c9",
+      "path": "tests/test_management_room_configuration.py",
+      "line": 36,
+      "category": "json-credential"
+    },
+    {
+      "commit": "a12945bb8453a44c495e66e67b068758951f38c9",
+      "path": "tests/test_management_room_configuration.py",
+      "line": 74,
+      "category": "json-credential"
+    },
+    {
+      "commit": "a12945bb8453a44c495e66e67b068758951f38c9",
+      "path": "tests/test_management_room_configuration.py",
+      "line": 78,
+      "category": "json-credential"
+    },
+    {
+      "commit": "be5a1014b8f00d2102be10951174cbd33645faf6",
+      "path": "tests/test_member_implicit_room_http.py",
+      "line": 56,
+      "category": "json-credential"
+    },
+    {
+      "commit": "336c2e8d23f42321e4b708a21b3ac5de46d40f5a",
+      "path": "tests/test_member_implicit_room_http.py",
+      "line": 58,
+      "category": "json-credential"
+    }
+  ],
+  "limits": "Pattern audit plus manual review; not a proof that no secret exists. Values never printed."
+}

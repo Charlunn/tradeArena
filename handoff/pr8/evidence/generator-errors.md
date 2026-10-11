@@ -1,0 +1,6 @@
+﻿# Observed non-business execution errors
+
+- Before correcting the service-port confusion, `page.goto` at `http://127.0.0.1:32220/login` returned `net::ERR_CONNECTION_REFUSED`. No login or business POST occurred. Root clarified 32220 was a service PID, not the URL port. The one corrected navigation used only `http://127.0.0.1:18778/login` and returned HTTP 200.
+- First contract-curve locator matched two visible links because `中长期合同曲线查询-加权均价` also contains the requested label. The click was withheld by Playwright strict-mode error; the exact-name visible link then opened the curve page. No business POST occurred.
+- First cancel inspection used an accessibility `row` locator that did not match the rendered native table row. The guard withheld cancellation; no POST occurred. A later read of the visible checkbox row confirmed the 10:00 1 MWh 284.0 unfilled order, which was then canceled once.
+- The initial provincial-info navigation wait pattern omitted the query string in `/enterprise?room=...&delivery_day=...&hour=...`, so the wait timed out after navigation had occurred. A corrected `**/enterprise?**` route wait reached the visible `省级公开信息` link and captured the page. This was a browser-navigation wait error, not a product or business failure.

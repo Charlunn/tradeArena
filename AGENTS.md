@@ -4,6 +4,8 @@ This repository is a Qinghai electricity-market **simulation**, not the producti
 
 ## Interface style
 
+- The user-provided sanitized static extraction from 17 MHTML originals is recorded in `REFERENCE_STRUCTURE.md`. Preserve its table column order, quantity labels and reference dimensions in future UI work. The originals have not been rendered here; do not claim visual fidelity from static extraction, upload originals, or impose their 1024px login minimum width on mobile.
+
 - Use `页面结构源/*.mhtml` as the visual and information-architecture reference for future UI work.
 - First reproduce each supplied page's hierarchy, spacing, density, tabs, filters, modal placement, and table columns. Keep the first viewport visually close to its corresponding MHTML screenshot; avoid replacing source-style tables with generic dashboards or cards.
 - Additional user-supplied captures at `C:/Users/Lenovo/Desktop/登录.mhtml`, `融合交易快速交易.mhtml`, and `融合交易快速撤销.mhtml` govern the login screen, blue full-width fusion trading shell, per-period blue/red icon actions, and the 580px trade / 70vw cancel dialogs. Keep these controls in every future fusion-table iteration.

@@ -1,0 +1,122 @@
+--- a/resource_run.py
++++ b/resource_run.py
+@@ -56,7 +56,7 @@
+ class WindowsCounters:
+     """Only PID/PPID/birth and memory counters. Handles prevent PID-reuse cleanup."""
+     STILL_ACTIVE = 259
+-    QUERY = 0x0400 | 0x0010
++    QUERY = 0x1000  # PROCESS_QUERY_LIMITED_INFORMATION; no VM_READ
+     TERMINATE = 0x0001
+     TH32CS_SNAPPROCESS = 2
+ 
+@@ -100,6 +100,8 @@
+         self.owned = {}
+         self.root_birth = None
+         self.failures = []
++        self.rejected_pids = {}
++        self.memory_denied_pids = set()
+ 
+     def process_table(self):
+         snap = self.k.CreateToolhelp32Snapshot(self.TH32CS_SNAPPROCESS, 0)
+@@ -127,25 +129,26 @@
+         return bool(self.k.GetExitCodeProcess(item['handle'], C.byref(code))) and code.value == self.STILL_ACTIVE
+ 
+     def admit(self, pid, parent, root=False):
+-        if pid in self.owned:
++        if pid in self.owned or pid in self.rejected_pids:
+             return
+-        handle = self.k.OpenProcess(self.QUERY | self.TERMINATE, False, pid)
+-        can_terminate = bool(handle)
++        handle = self.k.OpenProcess(self.QUERY, False, pid)
+         if not handle:
+-            handle = self.k.OpenProcess(self.QUERY, False, pid)
+-        if not handle:
+-            self.failures.append({'time': utc(), 'pid': pid, 'operation': 'own-child-open',
+-                                  'winerror': C.get_last_error()})
++            row = {'time': utc(), 'pid': pid, 'parent_pid': parent,
++                   'operation': 'candidate-child-open', 'winerror': C.get_last_error(),
++                   'identity': 'UNKNOWN_NOT_COUNTED', 'retry': 'NEVER_THIS_RUN'}
++            self.rejected_pids[pid] = row
++            self.failures.append(row)
+             return
+         try:
+             born = self.birth(handle)
+-            if not root and born < self.root_birth:
++            if not root and (born < self.root_birth or
++                             born < self.owned[parent]['creation_filetime']):
+                 self.k.CloseHandle(handle)
+                 return
+             if root:
+                 self.root_birth = born
+             self.owned[pid] = {'pid': pid, 'parent_pid': parent, 'creation_filetime': born,
+-                               'handle': handle, 'cleanup_terminate_access': can_terminate, 'max_working_set_bytes': 0,
++                               'handle': handle, 'max_working_set_bytes': 0,
+                                'max_private_bytes': 0, 'samples': 0}
+         except BaseException:
+             self.k.CloseHandle(handle)
+@@ -161,18 +164,19 @@
+         while changed:
+             changed = False
+             for pid, parent in table.items():
+-                if pid not in self.owned and parent in self.owned and self.active(self.owned[parent]):
++                if pid not in self.owned and pid not in self.rejected_pids and parent in self.owned and self.active(self.owned[parent]):
+                     before = len(self.owned)
+                     self.admit(pid, parent)
+                     changed |= len(self.owned) != before
+         rows = []
+         for pid, item in self.owned.items():
+-            if not self.active(item):
++            if not self.active(item) or pid in self.memory_denied_pids:
+                 continue
+             mem = self.MEMORY(); mem.cb = C.sizeof(mem)
+             if not self.p.GetProcessMemoryInfo(item['handle'], C.byref(mem), mem.cb):
+                 self.failures.append({'time': utc(), 'pid': pid, 'operation': 'own-memory-counters',
+-                                      'winerror': C.get_last_error()})
++                                      'winerror': C.get_last_error(), 'retry': 'NEVER_THIS_RUN'})
++                self.memory_denied_pids.add(pid)
+                 continue
+             ws, private = int(mem.WorkingSetSize), int(mem.PrivateUsage)
+             item['max_working_set_bytes'] = max(item['max_working_set_bytes'], ws)
+@@ -186,14 +190,27 @@
+                 'own_sum_private_bytes': sum(r['private_bytes'] for r in rows)}
+ 
+     def terminate_observed_children(self):
+-        # Captured HANDLE identifies the exact own process; never kill by PID/name.
++        # Cleanup access is requested only on exceptional own-child cleanup.
++        # A separate handle must identify the exact already admitted PID+birth.
+         for item in reversed(list(self.owned.values())):
+-            if self.active(item):
+-                if item['cleanup_terminate_access']:
+-                    if not self.k.TerminateProcess(item['handle'], 1):
+-                        self.failures.append({'time': utc(), 'pid': item['pid'], 'operation': 'own-cleanup-terminate-failed', 'winerror': C.get_last_error()})
+-                else:
+-                    self.failures.append({'time': utc(), 'pid': item['pid'], 'operation': 'own-cleanup-access-unavailable'})
++            if not self.active(item) or item.get('cleanup_attempted'):
++                continue
++            item['cleanup_attempted'] = True
++            cleanup = self.k.OpenProcess(self.QUERY | self.TERMINATE, False, item['pid'])
++            if not cleanup:
++                self.failures.append({'time': utc(), 'pid': item['pid'],
++                    'operation': 'own-cleanup-access-unavailable', 'winerror': C.get_last_error()})
++                continue
++            try:
++                if self.birth(cleanup) != item['creation_filetime']:
++                    self.failures.append({'time': utc(), 'pid': item['pid'],
++                        'operation': 'own-cleanup-birth-mismatch-not-terminated'})
++                    continue
++                if not self.k.TerminateProcess(cleanup, 1):
++                    self.failures.append({'time': utc(), 'pid': item['pid'],
++                        'operation': 'own-cleanup-terminate-failed', 'winerror': C.get_last_error()})
++            finally:
++                self.k.CloseHandle(cleanup)
+ 
+     def summary(self):
+         return [{k: v for k, v in item.items() if k != 'handle'} for item in self.owned.values()]
+@@ -334,6 +351,7 @@
+             'own_tree_max_sum_working_set_bytes_sampled': max_sum_ws,
+             'own_tree_max_sum_private_bytes_sampled': max_sum_private,
+             'own_process_peaks_sampled': monitor.summary() if monitor else [],
++            'unidentified_candidate_pids': list(monitor.rejected_pids.values()) if monitor else [],
+             'complete': code is not None and not interrupted and not errors,
+             'peak_boundary': 'Discrete1s samples, NOT continuous peaks. Short-lived/unobserved processes may be missed. No heap/credentials read. Memory sums are simultaneous samples, not sums of independent per-process maxima.'}
+         if monitor:

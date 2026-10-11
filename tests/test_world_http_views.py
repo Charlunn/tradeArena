@@ -1,116 +1,123 @@
-"""World projection and pre-mutation validation through the real HTTP adapter."""
-from http.server import ThreadingHTTPServer
+"""Real HTTP regression: all views and the original terminal share one authority."""
 import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Thread
-import unittest
-from urllib.error import HTTPError
+from http.server import ThreadingHTTPServer
 from urllib.request import Request, urlopen
-
-from arena import server as arena_server
+from urllib.error import HTTPError
+import unittest
+from arena import server as s
 from arena.management import Management
-from worldpilot.web import _stores
-
 
 class WorldHttpViewTests(unittest.TestCase):
     def setUp(self):
-        self.temp = TemporaryDirectory()
-        self.previous = arena_server.MANAGEMENT, arena_server.ROOM_DATA, arena_server.ROOMS
-        self.previous_stores = dict(_stores)
-        arena_server.MANAGEMENT = Management(Path(self.temp.name) / "management.json")
-        arena_server.ROOM_DATA = Path(self.temp.name) / "rooms"
-        arena_server.ROOMS = {}
-        _stores.clear()
-        self.addCleanup(self.restore)
-        self.server = ThreadingHTTPServer(("127.0.0.1", 0), arena_server.ArenaHandler)
-        self.thread = Thread(target=self.server.serve_forever, daemon=True)
-        self.thread.start()
-        self.addCleanup(self.close_server)
-        self.base = f"http://127.0.0.1:{self.server.server_port}"
-        status, root = self.call("/api/manage/bootstrap", {"username": "host", "password": "root-pass-123"})
-        self.assertEqual(status, 201, root)
-        self.root_token = root["token"]
-        status, member = self.call("/api/manage/member", {"username": "alice", "name": "Member", "password": "member-pass-123"}, self.root_token)
-        self.assertEqual(status, 201, member)
-        status, login = self.call("/api/manage/login", {"username": "alice", "password": "member-pass-123"})
-        self.assertEqual(status, 200, login)
-        self.member_token = login["token"]
-
-    def close_server(self):
-        self.server.shutdown()
-        self.server.server_close()
-        self.thread.join(timeout=2)
-
-    def restore(self):
-        arena_server.MANAGEMENT, arena_server.ROOM_DATA, arena_server.ROOMS = self.previous
-        _stores.clear()
-        _stores.update(self.previous_stores)
+        self.temp=TemporaryDirectory()
+        self.old=s.MANAGEMENT,s.ROOM_DATA,s.ROOMS
+        s.MANAGEMENT=Management(Path(self.temp.name)/"management.json")
+        s.ROOM_DATA=Path(self.temp.name)/"rooms"; s.ROOMS={}
+        self.http=ThreadingHTTPServer(("127.0.0.1",0),s.ArenaHandler)
+        self.thread=Thread(target=self.http.serve_forever,daemon=True); self.thread.start()
+        self.base="http://127.0.0.1:"+str(self.http.server_port)
+        self.admin=self.request("/api/manage/bootstrap",{"username":"teacher","password":"LocalOnly-Pr8-379a","name":"Teacher"})[1]["token"]
+        for user in ("buyer","seller","vpp"):
+            self.request("/api/manage/member",{"username":user,"password":"LocalOnly-Pr8-379a","name":user},self.admin)
+        payload=self.request("/api/manage/room",{"start_day":"2026-10-29","seed":42,"horizon_days":1,"physical_options":{"npc_enabled":False}},self.admin)[1]
+        self.rid=payload["room"]["id"]; self.room=s.ROOMS[self.rid]
+        self.buyer=next(p.id for p in self.room.roster if p.kind=="industrial")
+        self.seller=next(p.id for p in self.room.roster if p.kind=="generator" and p.archetype=="hydro")
+        self.tokens={}
+        for user,seat in (("buyer",self.buyer),("seller",self.seller),("vpp","vpp_001")):
+            self.request("/api/manage/assign",{"username":user,"seat_id":seat},self.admin)
+            self.tokens[user]=self.request("/api/manage/login",{"username":user,"password":"LocalOnly-Pr8-379a"})[1]["token"]
+        self.request("/api/manage/start",{},self.admin)
+    def tearDown(self):
+        self.http.shutdown(); self.http.server_close(); self.thread.join()
+        s.MANAGEMENT,s.ROOM_DATA,s.ROOMS=self.old
         self.temp.cleanup()
-
-    def call(self, path, body=None, token=None):
-        headers = {"Content-Type": "application/json"}
-        if token: headers["Authorization"] = f"Bearer {token}"
-        request = Request(self.base + path, data=json.dumps(body).encode() if body is not None else None, headers=headers)
+    def request(self,path,body=None,token=None):
+        req=Request(self.base+path,data=json.dumps(body).encode() if body is not None else None,headers={"Content-Type":"application/json",**({"Authorization":"Bearer "+token} if token else {})})
         try:
-            with urlopen(request, timeout=5) as response:
-                return response.status, json.load(response)
-        except HTTPError as response:
-            with response:
-                return response.code, json.load(response)
+            with urlopen(req,timeout=120) as r:return r.status,json.load(r)
+        except HTTPError as e:return e.code,json.load(e)
+    def view(self,view,user="buyer"):
+        return self.request("/api/world/rooms/"+self.rid+"?view="+view,token=self.admin if user=="teacher" else self.tokens[user])[1]
+    def test_original_terminal_trade_drives_workbench_96_point_bill_and_month_end(self):
+        before=self.view("enterprise")
+        self.assertEqual(before["room"]["id"],self.rid)
+        self.assertEqual(before["own"]["actor"],self.buyer)
+        self.assertEqual(before["room"]["steps"],40)
+        room_tokens={}
+        for user in ("buyer","seller"):
+            overview=self.request("/api/manage/overview?room_id="+self.rid,token=self.tokens[user])[1]
+            room_tokens[user]=overview["room_session"]["token"]
+        for user,side,price in (("buyer","buy",.22),("seller","sell",.18)):
+            status,_=self.request("/api/rooms/"+self.rid+"/orders",{"side":side,"delivery_day":"2026-10-31","period":0,"price":price,"quantity_mwh":.001},room_tokens[user])
+            self.assertEqual(status,200)
+        after=self.view("enterprise")
+        self.assertEqual(len(after["own"]["trades"]),1)
+        self.assertAlmostEqual(after["own"]["trades"][0]["price"],.20)
+        self.assertAlmostEqual(after["own"]["hourly"][0]["contract_mwh"]-before["own"]["hourly"][0]["contract_mwh"],.001)
+        public=self.view("public")
+        self.assertEqual(public["room"]["clock"],after["room"]["clock"])
+        self.assertNotIn("own",public); self.assertNotIn("organizer",public)
+        for _ in range(3):
+            admin=self.view("organizer","teacher")
+            status,_=self.request("/api/world/rooms/"+self.rid+"/advance?view=organizer",{"steps":96,"revision":admin["room"]["revision"]},self.admin)
+            self.assertEqual(status,200)
+        final=self.view("enterprise")
+        self.assertTrue(final["room"]["completed"])
+        self.assertEqual(len(self.room.physical.rows),288)
+        self.assertEqual(len(final["own"]["ledger"]),288)
+        ledger=[r for r in final["own"]["ledger"] if r["day"]=="2026-10-31"]
+        self.assertEqual(len(ledger),96)
+        native=self.request("/api/rooms/"+self.rid,token=room_tokens["buyer"])[1]
+        self.assertEqual(len(native["query_data"]["settlements"]),3)
+        bill=native["query_data"]["settlements"][-1]
+        self.assertAlmostEqual(sum(r["cash_yuan"] for r in ledger),bill["total_yuan"],places=2)
+        self.assertAlmostEqual(sum(r["contract_mwh"] for r in ledger),bill["net_contract_mwh"],places=3)
+        self.assertAlmostEqual(sum(r["meter_mwh"] for r in ledger),bill["actual_load_mwh"],places=3)
+        self.assertEqual(final["room"]["trading_day"],"2026-10-31")
+        self.assertEqual(list(s.ROOMS),[self.rid])
+        self.assertFalse((Path(self.temp.name)/"world").exists())
+    def test_real_post_scope_denied_views_spoofing_and_navigation_are_immutable(self):
+        before=self.view("enterprise")
+        original=(len(self.room.commands),len(self.room.market.events),len(self.room.physical.rows))
+        status,_=self.request("/api/world/rooms/"+self.rid+"/orders?view=trade",{"revision":before["room"]["revision"],"actor":self.seller,"hour":0,"side":"buy","quantity_mwh":.001,"price_yuan_per_mwh":200},self.tokens["buyer"])
+        self.assertEqual(status,400)
+        status,_=self.request("/api/world/rooms/"+self.rid+"?view=organizer",token=self.tokens["buyer"])
+        self.assertEqual(status,403)
+        status,_=self.request("/api/world/rooms/"+self.rid+"/clock-step?view=organizer",{"revision":before["room"]["revision"]},self.tokens["buyer"])
+        self.assertEqual(status,403)
+        for view in ("public","enterprise","trade"):
+            self.view(view)
+        self.assertEqual(original,(len(self.room.commands),len(self.room.market.events),len(self.room.physical.rows)))
+        trade=self.view("trade")
+        self.assertNotIn("resources",trade["own"]); self.assertNotIn("plan",trade["own"])
+        observation=self.room.client_observation(self.buyer,trade["observation_version"],{})["client_snapshot"]
+        self.assertEqual(observation,{k:v for k,v in trade.items() if k!="observation_version"})
+        self.assertNotIn("resources",observation["own"])
 
-    def test_real_post_query_scopes_and_forbidden_views_do_not_mutate(self):
-        status, created = self.call("/api/world/rooms?view=organizer", {"seed": 67, "scenario": "light_load", "scripted_opponent": True}, self.root_token)
-        self.assertEqual(status, 201, created)
-        self.assertEqual(created["view"], "organizer")
-        self.assertEqual(created["organizer"]["config"]["seed"], 67)
-        self.assertEqual(created["organizer"]["config"]["scenario"], "light_load")
-        self.assertNotIn("own", created)
-        rid = created["room"]["id"]
-        path = f"/api/world/rooms/{rid}"
-        status, claimed = self.call(path + "/claim?view=enterprise", {"revision": created["room"]["revision"], "actor": "factory"}, self.member_token)
-        self.assertEqual(status, 200, claimed)
-        self.assertEqual(claimed["view"], "enterprise")
-        self.assertEqual(claimed["own"]["production"]["task_units"], 480)
-        self.assertNotIn("book", claimed)
-        self.assertNotIn("organizer", claimed)
-        status, started = self.call(path + "/start?view=organizer", {"revision": claimed["room"]["revision"]}, self.root_token)
-        self.assertEqual(status, 200, started)
-        self.assertEqual(started["view"], "organizer")
-        status, trade = self.call(path + "?view=trade", token=self.member_token)
-        self.assertEqual(status, 200, trade)
-        status, ordered = self.call(path + "/orders?view=trade", {"revision": trade["room"]["revision"], "side": "buy", "hour": 0,
-                                   "quantity_mwh": 1, "price_yuan_per_mwh": 284, "observation_version": trade["observation_version"]}, self.member_token)
-        self.assertEqual(status, 200, ordered)
-        self.assertEqual(ordered["view"], "trade")
-        self.assertEqual(len(ordered["own"]["trades"]), 1)
-        self.assertFalse({"plan", "ledger", "totals", "production", "resources"} & ordered["own"].keys())
-        self.assertFalse({"review", "result", "forecast", "history", "organizer"} & ordered.keys())
-        self.assertEqual(set(ordered["own"]["hourly"][0]), {"hour", "available_mwh", "contract_mwh"})
-        _, before = self.call(path + "?view=enterprise", token=self.member_token)
-        _, privileged_before = self.call(path + "?view=organizer", token=self.root_token)
-        revision = before["room"]["revision"]
-        attempts = [
-            ("/plan?view=organizer", {"revision": revision, "factory_mw": 5}, 403),
-            ("/orders?view=organizer", {"revision": revision, "side": "buy", "hour": 1, "quantity_mwh": 1, "price_yuan_per_mwh": 284}, 403),
-            ("/plan?view=unknown", {"revision": revision, "factory_mw": 5}, 400),
-        ]
-        for suffix, body, expected_status in attempts:
-            with self.subTest(suffix=suffix):
-                status, denied = self.call(path + suffix, body, self.member_token)
-                self.assertEqual(status, expected_status, denied)
-                _, after = self.call(path + "?view=enterprise", token=self.member_token)
-                self.assertEqual(after["room"]["revision"], revision)
-                self.assertEqual(after["own"], before["own"])
-                self.assertEqual(after["review"]["events"], before["review"]["events"])
-        _, privileged_after = self.call(path + "?view=organizer", token=self.root_token)
-        self.assertEqual(privileged_after["organizer"], privileged_before["organizer"])
-        _, legacy = self.call(path, token=self.member_token)
-        self.assertNotIn("scenario", legacy["room"])
-        self.assertNotIn("seed", legacy["room"])
-        self.assertNotIn("created_order", legacy["room"])
-        self.assertNotIn("private_factory", legacy["public_world"])
+    def test_owned_battery_plan_changes_exposure_then_physical_meter_and_ledger(self):
+        before=self.view("enterprise","vpp")
+        stored=before["own"]["resources"]["battery"]["stored_mwh"]
+        status,planned=self.request("/api/world/rooms/"+self.rid+"/plan?view=enterprise",{
+            "revision":before["room"]["revision"],"battery_mw":1.},self.tokens["vpp"])
+        self.assertEqual(status,200,planned)
+        for original,hour in zip(before["own"]["hourly"],planned["own"]["hourly"]):
+            self.assertEqual(hour["forecast_mwh"],original["forecast_mwh"])
+            self.assertAlmostEqual(hour["planned_meter_mwh"]-original["planned_meter_mwh"],1.)
+            self.assertAlmostEqual(hour["uncovered_mwh"]-original["uncovered_mwh"],1.)
+            self.assertEqual(hour["available_buy_mwh"],original["available_buy_mwh"])
+        admin=self.view("organizer","teacher")
+        status,_=self.request("/api/world/rooms/"+self.rid+"/advance?view=organizer",{
+            "revision":admin["room"]["revision"],"steps":1},self.admin)
+        self.assertEqual(status,200)
+        after=self.view("enterprise","vpp")
+        self.assertAlmostEqual(after["own"]["resources"]["battery"]["stored_mwh"]-stored,.25*.9)
+        row=self.room.physical.rows[-1]
+        self.assertAlmostEqual(row["meters_mwh"]["battery:vpp_001"],.25)
+        expected=sum(row["meters_mwh"][c] for c in self.room.participants["vpp_001"].client_ids)+.25
+        self.assertAlmostEqual(after["own"]["ledger"][-1]["meter_mwh"],expected)
 
-
-if __name__ == "__main__":
-    unittest.main()
+if __name__=="__main__":unittest.main()

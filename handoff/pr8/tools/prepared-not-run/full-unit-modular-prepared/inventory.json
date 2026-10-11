@@ -1,0 +1,180 @@
+{
+  "prepared_head": "255e00eec97fdafbeebb3756e8b9851fc5be217d",
+  "expected_total_tests": 196,
+  "modules": [
+    {
+      "file": "tests/test_acceptance_regressions.py",
+      "pattern": "test_acceptance_regressions.py",
+      "static_test_methods": 8,
+      "sha256": "fff19d0332608c43c211ad088a165a13c4683b631114bcb41a63f962001e2abc"
+    },
+    {
+      "file": "tests/test_arena.py",
+      "pattern": "test_arena.py",
+      "static_test_methods": 27,
+      "sha256": "c7ffaacf8e3de03153dfd4e65a60e6150397e5015918bfdadd74e0ac17e034fd"
+    },
+    {
+      "file": "tests/test_auction.py",
+      "pattern": "test_auction.py",
+      "static_test_methods": 6,
+      "sha256": "64f8ae5db4fcbf305ad7536d76ca4bbd7d883c5d130b3c2ff8cfe11513116cad"
+    },
+    {
+      "file": "tests/test_contract_book.py",
+      "pattern": "test_contract_book.py",
+      "static_test_methods": 6,
+      "sha256": "3de8645685dea22bfad0cb29f431127388236e0608228ccaea2bf1f9bdfc9658"
+    },
+    {
+      "file": "tests/test_crossmonth_engine.py",
+      "pattern": "test_crossmonth_engine.py",
+      "static_test_methods": 4,
+      "sha256": "b11d669f2e514a61c3478b743fe70347668497aaf4df7b6dcf88c12c2062b97e"
+    },
+    {
+      "file": "tests/test_crossmonth_http.py",
+      "pattern": "test_crossmonth_http.py",
+      "static_test_methods": 2,
+      "sha256": "292840c441d1f732fb15820662fa4e0d3c6ba7649df539a6dbef721ac0dec285"
+    },
+    {
+      "file": "tests/test_export_transport.py",
+      "pattern": "test_export_transport.py",
+      "static_test_methods": 9,
+      "sha256": "cca181949fe3f34ae49402a320e20b370b0d759978fa712bb360daa6d59b0fb2"
+    },
+    {
+      "file": "tests/test_historical_room_http.py",
+      "pattern": "test_historical_room_http.py",
+      "static_test_methods": 1,
+      "sha256": "c09b32cd0e7ff65d59e43bd30f94d4c5f9af0fafbc647677ce3e5788c87e0797"
+    },
+    {
+      "file": "tests/test_integrity.py",
+      "pattern": "test_integrity.py",
+      "static_test_methods": 18,
+      "sha256": "df34be1502f7f12c4f58d62358860f8266f01277741f8da4eb423b69351a7cf7"
+    },
+    {
+      "file": "tests/test_management.py",
+      "pattern": "test_management.py",
+      "static_test_methods": 4,
+      "sha256": "4b0b2e7a4520473ef39a8fac5fc3aaca6c6c53c82173cd5283b3990ac46b545e"
+    },
+    {
+      "file": "tests/test_management_room_configuration.py",
+      "pattern": "test_management_room_configuration.py",
+      "static_test_methods": 3,
+      "sha256": "93a3f949b9100dc16475b18c23cea0786d731b34c30d99d529a85de8e702ce94"
+    },
+    {
+      "file": "tests/test_market_availability.py",
+      "pattern": "test_market_availability.py",
+      "static_test_methods": 3,
+      "sha256": "dea7f39217476eeccab518b0393c35310d512bd1706e40d454251bd8b71879e4"
+    },
+    {
+      "file": "tests/test_member_implicit_room_http.py",
+      "pattern": "test_member_implicit_room_http.py",
+      "static_test_methods": 3,
+      "sha256": "f833b1b1aef077a693657986fe00a4bc99e5361ff6a2e1360b83b4a8b618bcc3"
+    },
+    {
+      "file": "tests/test_monthly_contract_adjustments.py",
+      "pattern": "test_monthly_contract_adjustments.py",
+      "static_test_methods": 4,
+      "sha256": "dbc64763b80fac263d9b76d82c4d9dad288316c66d753dd3b17cc462e76e3b9e"
+    },
+    {
+      "file": "tests/test_room.py",
+      "pattern": "test_room.py",
+      "static_test_methods": 12,
+      "sha256": "4941b78aaa4ba9a28450af50b0b3a035b0860bd5d62b4c811d6cc8f6e0a3f69e"
+    },
+    {
+      "file": "tests/test_room_queries.py",
+      "pattern": "test_room_queries.py",
+      "static_test_methods": 2,
+      "sha256": "0bb9bf1cb56ab11b1b918d7c75cc062cc6084b53b2d5c2f8af767521c3c867dc"
+    },
+    {
+      "file": "tests/test_shared_physical.py",
+      "pattern": "test_shared_physical.py",
+      "static_test_methods": 9,
+      "sha256": "f3290d24ff478e48180d02cf02e37fc1171042310d50ba198caa470e03bf46bf"
+    },
+    {
+      "file": "tests/test_spot_v6.py",
+      "pattern": "test_spot_v6.py",
+      "static_test_methods": 4,
+      "sha256": "afdf739955f3f1813abf198c7b78b2a7f49aad74ea147e8e003e294e5063d198"
+    },
+    {
+      "file": "tests/test_training_clock.py",
+      "pattern": "test_training_clock.py",
+      "static_test_methods": 5,
+      "sha256": "ab00f794eb0c7213cbcb6eff8ac9f8ee64c3ee45da4f0bb7aa9a6bdd1d7375a3"
+    },
+    {
+      "file": "tests/test_training_clock_room.py",
+      "pattern": "test_training_clock_room.py",
+      "static_test_methods": 9,
+      "sha256": "a994bb6b6131468f1f06016b10ffb604821408f3a19bca9e12871c168457ccef"
+    },
+    {
+      "file": "tests/test_v6_fallback.py",
+      "pattern": "test_v6_fallback.py",
+      "static_test_methods": 5,
+      "sha256": "bb4f1deb4c7557294682900b0c2e8adc00530035208d314d6e022a5f035baf4c"
+    },
+    {
+      "file": "tests/test_world.py",
+      "pattern": "test_world.py",
+      "static_test_methods": 17,
+      "sha256": "2bba670e256af29b09721c4712e7eaaa2335ecc7ffee6d5a519dfed72a388c07"
+    },
+    {
+      "file": "tests/test_world_clock.py",
+      "pattern": "test_world_clock.py",
+      "static_test_methods": 9,
+      "sha256": "344a9bed7ec711e3e10c90731f86d90ca5411e1b081157badaf9b136de9101e7"
+    },
+    {
+      "file": "tests/test_world_concurrency.py",
+      "pattern": "test_world_concurrency.py",
+      "static_test_methods": 5,
+      "sha256": "dd9dd724dc46a39d552454655afb465faff2edab76310e145e3d02b57435c476"
+    },
+    {
+      "file": "tests/test_world_http_views.py",
+      "pattern": "test_world_http_views.py",
+      "static_test_methods": 3,
+      "sha256": "d1ce2a067a6ac2f2c0f88452eb4f68f9a165c4cd207b1bd1dec4472ca1c54e37"
+    },
+    {
+      "file": "tests/test_world_launch.py",
+      "pattern": "test_world_launch.py",
+      "static_test_methods": 1,
+      "sha256": "5fa0b688ccacc479b9c167b18eac74bbbeec60f98852a7d56e52502494310d62"
+    },
+    {
+      "file": "tests/test_world_review.py",
+      "pattern": "test_world_review.py",
+      "static_test_methods": 4,
+      "sha256": "e4b8a9b1b6c5e936f8a0114b4e98161ce14313ebe6f52d5fd8249e100d6294d3"
+    },
+    {
+      "file": "tests/test_world_views.py",
+      "pattern": "test_world_views.py",
+      "static_test_methods": 5,
+      "sha256": "b6a8e09d65b2accca0c88b2b79fd5a477d0a6d6bbd4be3ebab13ff3e0e983feb"
+    },
+    {
+      "file": "tests/test_world_web.py",
+      "pattern": "test_world_web.py",
+      "static_test_methods": 8,
+      "sha256": "b079b02fcd9c43f727137201d96485fe85bfcfdb570bdd0df14117fb575f570d"
+    }
+  ]
+}

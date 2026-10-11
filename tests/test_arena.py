@@ -1,4 +1,5 @@
 import dataclasses
+from copy import deepcopy
 from datetime import date
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -231,7 +232,13 @@ class MarketTests(unittest.TestCase):
         start = date(2026, 9, 1)
         normal = GameSession(RULES, start, 42)
         dry = GameSession(RULES, start, 42, scenario_controls={"hydro_inflow": 0.5})
-        self.assertGreater(sum(dry.scenario.prices(start)), sum(normal.scenario.prices(start)))
+        self.assertEqual(dry.scenario.prices(start), [])
+        self.assertLess(dry.physical.forecast_hourly(dry._training_room.participants["hydro"],start,12),
+                        normal.physical.forecast_hourly(normal._training_room.participants["hydro"],start,12))
+        normal.advance();dry.advance()
+        self.assertLess(dry.physical.generator_state["hydro"]["reservoir_m3"],
+                        normal.physical.generator_state["hydro"]["reservoir_m3"])
+        self.assertEqual(len(dry.scenario.prices(start)),96)
         self.assertFalse(any(order.agent_id == "external" for order in normal.market.orders.values()))
         old = GameSession(RULES, start, 42, legacy_external_bot=True)
         self.assertTrue(any(order.agent_id == "external" for order in old.market.orders.values()))
@@ -272,16 +279,28 @@ class MarketTests(unittest.TestCase):
         open_grid = GameSession(rules, day, 7, production_profile="cement",
                                 telemetry_mode="iot", network_enabled=True,
                                 scenario_controls={"east_central_capacity_mw": 20})
-        self.assertGreater(sum(limited.scenario.prices(day)), sum(open_grid.scenario.prices(day)))
+        self.assertEqual(limited.scenario.prices(day),[])
+        comparison=deepcopy(limited)
+        limited.advance();open_grid.advance()
+        self.assertGreater(sum(r["unserved_mw"]["east"] for r in limited.physical.rows),
+                           sum(r["unserved_mw"]["east"] for r in open_grid.physical.rows))
+        self.assertLess(sum(limited.scenario.actual_consumption("industrial_user",day)),
+                        sum(open_grid.scenario.actual_consumption("industrial_user",day)))
+        limited=comparison
         with self.assertRaisesRegex(ValueError, "process capability"):
             limited.curtail_production(4, 1.0)
         for _ in range(14 * 4):
             limited.advance_tick()
         prior_load = limited.scenario.actual_consumption("industrial_user", day)
         limited.curtail_production(4, 0.5)
-        later_load = limited.scenario.actual_consumption("industrial_user", day)
-        self.assertLess(sum(later_load), sum(prior_load))
-        self.assertEqual(limited.snapshot()["production_telemetry"]["visible_points"], 56)
+        self.assertEqual(limited.scenario.actual_consumption("industrial_user",day),prior_load)
+        comparison=deepcopy(limited)
+        # Remove only the just-requested future control from the comparison.
+        comparison.production.curtailments.pop()
+        for _ in range(4):limited.advance_tick();comparison.advance_tick()
+        later_load=limited.scenario.actual_consumption("industrial_user",day)
+        self.assertLess(sum(later_load[56:60]),sum(comparison.scenario.actual_consumption("industrial_user",day)[56:60]))
+        self.assertEqual(limited.snapshot()["production_telemetry"]["visible_points"],60)
         with TemporaryDirectory() as folder:
             old_data = arena_server.DATA
             try:
@@ -324,8 +343,16 @@ class MarketTests(unittest.TestCase):
                                 scenario_controls={"onsite_pv_capacity_mw": 0,
                                                    "waste_heat_capacity_mw": 0})
         assert onsite.production is not None
-        self.assertLess(sum(onsite.scenario.actual_consumption("industrial_user", day)),
-                        sum(no_onsite.scenario.actual_consumption("industrial_user", day)))
+        self.assertEqual(onsite.scenario.actual_consumption("industrial_user",day),[])
+        onsite.advance();no_onsite.advance()
+        self.assertLess(sum(onsite.production.actual_points(day)),sum(no_onsite.production.actual_points(day)))
+        # Local generation may permit more actual output during a shortage;
+        # compare grid energy per delivered production unit as well as the request.
+        grid=sum(onsite.scenario.actual_consumption("industrial_user",day))
+        gross=sum(row["produced_units"]["you"] for row in onsite.physical.day_rows(day))
+        no_grid=sum(no_onsite.scenario.actual_consumption("industrial_user",day))
+        no_gross=sum(row["produced_units"]["you"] for row in no_onsite.physical.day_rows(day))
+        self.assertLess(grid/gross,no_grid/no_gross)
         self.assertEqual(onsite.snapshot()["production"]["onsite_pv_capacity_mw"], 1.2)
         onsite.advance()
         balance = onsite.snapshot()["statement"]["factory_energy_balance"]

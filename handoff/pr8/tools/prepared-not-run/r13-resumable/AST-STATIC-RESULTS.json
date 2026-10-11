@@ -1,0 +1,12 @@
+{
+  "status": "AST_STATIC_ONLY_PREPARED_NOT_RUN",
+  "parse_files": [
+    "full_month.py",
+    "replay_month.py",
+    "original-full_month-prepared.py"
+  ],
+  "ast_parse": "PASS",
+  "daily_stable_checkpoint_resume_scale_decision_resource_static": "PASS",
+  "preserved_original_sha256": "951cf99f3fbe692061b5eadd790d00abd65981984d18aa6a0b0baebf7aaeacad",
+  "engine_service_tests_runtime": "NOT_RUN"
+}

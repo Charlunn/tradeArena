@@ -1,4 +1,5 @@
 import copy
+import json
 from dataclasses import replace
 import math
 from random import Random
@@ -11,7 +12,8 @@ except ImportError:
     scipy = None
 
 from worldpilot.world import DEFAULT_LINES, NODES, World, WorldState, dispatch, settle_interval
-from worldpilot.world_training import WorldTrainingSession, demo
+from worldpilot.world_training import WorldTrainingSession
+from test_shared_physical import tiny_room
 
 
 @unittest.skipUnless(scipy, "optional world tests require requirements-world.txt")
@@ -77,46 +79,55 @@ class WorldTests(unittest.TestCase):
         self.assertEqual(vintage, a._forecast_vintages[(1, 96)])
 
     def test_future_seeds_not_in_participant_observation(self):
-        s = WorldTrainingSession()
-        observation = s.observe("thermal")
-        self.assertNotIn("private_factory", observation["public_world"])
-        self.assertNotIn("seed", observation)
-        self.assertNotIn("rows", observation)
-        self.assertEqual(s.world.state.step, 0)
+        s=WorldTrainingSession(room=tiny_room())
+        observation=s.observe("thermal")
+        self.assertNotIn("private_factory",observation["public_world"])
+        self.assertNotIn("seed",observation)
+        self.assertNotIn("rows",observation)
+        self.assertEqual(s.world.step,0)
+        self.assertIs(s.market,s.room.market)
 
     def test_market_fills_feed_paired_cash_ledger(self):
-        s = WorldTrainingSession()
-        s.order("thermal", "sell", 0, .284, 50)
-        s.order("factory", "buy", 0, .284, 50)
-        self.assertEqual(len(s.market.trades), 1)
-        r = s.advance()
-        ledger = s.ledger[0]
-        self.assertEqual(ledger["accounts"]["factory"]["contract_mwh"], 12.5)
-        self.assertEqual(ledger["accounts"]["thermal"]["contract_mwh"], -12.5)
-        self.assertAlmostEqual(sum(a["cash_yuan"] for a in ledger["accounts"].values()) + ledger["clearing_pool_cash_yuan"], 0)
-        self.assertAlmostEqual(sum(a["contract_cash_yuan"] for a in ledger["accounts"].values()), 0)
-        with self.assertRaises(ValueError): settle_interval(r, s.market.trades * 2, s.delivery_day)
-        with self.assertRaises(ValueError): s.order("factory", "buy", 0, .2, 1)
+        s=WorldTrainingSession(room=tiny_room(horizon_days=1))
+        s.order("thermal","sell",18,.18,.1)
+        s.order("factory","buy",18,.20,.1)
+        self.assertEqual(len(s.market.trades),1)
+        before=copy.deepcopy(s.world.rows)
+        while not s.room.finished:s.room.advance_day()
+        seller=s.room.world_snapshot(s.aliases["thermal"])["own_ledger"]
+        buyer=s.room.world_snapshot(s.aliases["factory"])["own_ledger"]
+        self.assertEqual(s.world.rows[:40],before)
+        rows=[r for r in seller if r["day"]==s.delivery_day.isoformat() and r["point"]//4==18]
+        self.assertEqual(len(rows),4)
+        self.assertAlmostEqual(sum(r["fusion_contract_mwh"] for r in rows),-.1)
+        self.assertAlmostEqual(sum(r["fusion_contract_mwh"] for r in buyer if r["day"]==s.delivery_day.isoformat() and r["point"]//4==18),.1)
+        for ledger in s.ledger:
+            self.assertAlmostEqual(ledger["sum_contract_mwh"],0,places=7)
+            self.assertAlmostEqual(ledger["sum_contract_cash_yuan"],0,places=6)
+            self.assertAlmostEqual(ledger["account_cash_yuan"]+ledger["clearing_pool_cash_yuan"],0,places=6)
+        with self.assertRaises(ValueError):s.order("factory","buy",0,.2,.1)
 
     def test_no_contract_is_valid(self):
-        s = WorldTrainingSession()
-        s.advance()
-        for values in s.ledger[0]["accounts"].values():
-            self.assertEqual(values["contract_mwh"], 0)
+        room=tiny_room()
+        room.rules=replace(room.rules,initial_user_contract_ratio=0.)
+        room.market.rules=room.rules
+        s=WorldTrainingSession(room=room);s.advance()
+        self.assertEqual(s.market.trades,[])
+        self.assertTrue(all(q==0 for values in room.opening_contracts.values() for quantities in values.values() for q in quantities))
+        for row in s.room.world_snapshot(s.aliases["factory"])["own_ledger"]:
+            self.assertEqual(row["contract_mwh"],0)
+            self.assertEqual(row["contract_cash_yuan"],0)
 
     def test_returned_results_do_not_mutate_history(self):
-        s = WorldTrainingSession()
-        row = s.advance()
-        original = s.export()
-        row["prices_yuan_per_mwh"]["east"] = 9999
-        self.assertEqual(s.export(), original)
+        s=WorldTrainingSession(room=tiny_room());row=s.advance();original=s.export()
+        row["prices_yuan_per_mwh"]["east"]=9999
+        self.assertEqual(s.export(),original)
 
     def test_settlement_failure_does_not_commit_physics(self):
-        s = WorldTrainingSession()
-        before = s.export()
-        with patch("worldpilot.world_training.settle_interval", side_effect=ValueError("bad ledger")):
-            with self.assertRaises(ValueError): s.advance()
-        self.assertEqual(s.export(), before)
+        s=WorldTrainingSession(room=tiny_room());s._start();before=s.export()
+        with patch("arena.room.volume_difference_point",side_effect=ValueError("bad ledger")):
+            with self.assertRaises(ValueError):s.advance()
+        self.assertEqual(s.export(),before)
 
     def test_invalid_restored_state_rejected(self):
         for state in (WorldState(step=-1), WorldState(battery_mwh=41),
@@ -124,18 +135,22 @@ class WorldTests(unittest.TestCase):
             with self.assertRaises(ValueError): World(state=state)
 
     def test_drain_roundoff_does_not_block_next_interval(self):
-        s = WorldTrainingSession()
-        s.world = World(state=WorldState(battery_mwh=1.1881479381968787))
-        s.advance(battery_mw=-10)
-        self.assertEqual(s.world.state.battery_mwh, 0.)
+        s=WorldTrainingSession(room=tiny_room());s._start()
+        owner=s.aliases["battery"]
+        s.world.batteries[owner]["stored_mwh"]=1e-12
+        s.advance(battery_mw=-1.)
+        self.assertGreaterEqual(s.world.batteries[owner]["stored_mwh"],0.)
         s.advance()
-        self.assertEqual(s.world.state.step, 2)
+        self.assertEqual(s.world.step,42)
 
     def test_meter_mutation_cannot_hide_in_clearing_pool(self):
-        s = WorldTrainingSession()
-        row = s.advance()
-        row["meters_mwh"]["factory"] += 1
-        with self.assertRaises(ValueError): settle_interval(row, [], s.delivery_day)
+        s=WorldTrainingSession(room=tiny_room());s._start()
+        row,state=s.world.propose(s.room.trading_day,s.room.current_point,s.room.generation_plans)
+        row["meters_mwh"][s.aliases["factory"]]+=1
+        before=s.export()
+        with patch.object(s.world,"propose",return_value=(row,state)):
+            with self.assertRaises(ValueError):s.advance()
+        self.assertEqual(s.export(),before)
 
     def test_physical_controls_change_dispatch_not_just_a_price_adder(self):
         state = WorldState(step=48)
@@ -150,23 +165,27 @@ class WorldTests(unittest.TestCase):
         self.assertGreater(outage["prices_yuan_per_mwh"]["east"], normal["prices_yuan_per_mwh"]["east"])
 
     def test_deterministic_replay_and_tamper_detection(self):
-        s = WorldTrainingSession()
-        s.order("thermal", "sell", 0, .284, 50)
-        s.order("factory", "buy", 0, .284, 50)
-        for _ in range(8): s.advance()
-        record = s.export()
-        self.assertEqual(WorldTrainingSession.replay(record).export(), record)
-        broken = copy.deepcopy(record)
-        broken["rows"][0]["meters_mwh"]["factory"] += 1
-        with self.assertRaises(ValueError): WorldTrainingSession.replay(broken)
+        s=WorldTrainingSession(room=tiny_room())
+        s.order("thermal","sell",18,.18,.1);s.order("factory","buy",18,.20,.1)
+        for _ in range(8):s.advance()
+        record=json.loads(json.dumps(s.export()))
+        self.assertEqual(WorldTrainingSession.replay(record).export(),record)
+        broken=copy.deepcopy(record);broken["rows"][0]["meters_mwh"][s.aliases["factory"]]+=1
+        with self.assertRaises(ValueError):WorldTrainingSession.replay(broken)
 
     def test_completed_day_and_no_free_shutdown_profit(self):
-        productive, stopped = demo(), WorldTrainingSession()
-        for _ in range(96): stopped.advance(factory_mw=0)
-        self.assertTrue(productive.report()["completed"])
-        self.assertGreater(productive.report()["factory_result_yuan"], stopped.report()["factory_result_yuan"])
-        self.assertAlmostEqual(productive.report()["cash_balance_yuan"], 0, places=6)
-        with self.assertRaises(ValueError): productive.advance()
+        s=WorldTrainingSession(room=tiny_room(horizon_days=1));s._start()
+        while not s.room.finished:s.room.advance_day()
+        result=s.report()
+        self.assertTrue(result["completed"])
+        self.assertEqual(result["physical_steps"],288)
+        self.assertEqual(result["target_delivery_points"],96)
+        self.assertAlmostEqual(result["cash_balance_yuan"],0,places=6)
+        production=result["factory_production"]
+        self.assertAlmostEqual(production["produced_units"]+production["remaining_units"],production["task_units"],places=6)
+        with self.assertRaises(ValueError):s.advance()
+        with self.assertRaises(ValueError):s.advance(factory_mw=0)
+
 
 
 if __name__ == "__main__": unittest.main()

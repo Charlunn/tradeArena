@@ -1,0 +1,50 @@
+[
+  {
+    "original": "round4\\fix-preparation\\01-small-reviewed-hunks.patch",
+    "bytes": 14636,
+    "sha256": "33508e6aa2245bf280227019974a5910a7ef0ba71d58e5329fbf09cf7488f218",
+    "state": "SUPERSEDED candidate; not independently applicable; do not apply"
+  },
+  {
+    "original": "round4\\fix-preparation\\03-additional-hunks.patch",
+    "bytes": 52578,
+    "sha256": "ac99dd0b06f9822bf80c59ad59ae3b0a9751afe79d13604b681b6212d76f3146",
+    "state": "SUPERSEDED candidate; not independently applicable; do not apply"
+  },
+  {
+    "original": "round4\\fix-preparation\\05-root-reviewed-v2.patch",
+    "bytes": 58712,
+    "sha256": "971f2c4c39f18b84bae4f7578d7784e315ce3bbfe4a0d92e71db5d19ebec82ce",
+    "state": "SUPERSEDED candidate; not independently applicable; do not apply"
+  },
+  {
+    "original": "round4\\fix-preparation\\07-root-reviewed-v3.patch",
+    "bytes": 69896,
+    "sha256": "c936ded936989ef8edb1ed69505f5d7fb5187736a5232e1a6f4154eba9f89c06",
+    "state": "SUPERSEDED candidate; not independently applicable; do not apply"
+  },
+  {
+    "original": "round4\\fix-preparation\\09-root-reviewed-v3-eol.patch",
+    "bytes": 80082,
+    "sha256": "b26216529beb29d70bf5b2d526145c4c91ffa2af02f3f13efd2c86aab2d2b499",
+    "state": "SUPERSEDED candidate; not independently applicable; do not apply"
+  },
+  {
+    "original": "round4\\fix-preparation\\11-candidate-with-regressions.patch",
+    "bytes": 102371,
+    "sha256": "de46fad247cd75e640871d38de2380240733ced2b196ad9067417617c394c6e8",
+    "state": "SUPERSEDED candidate; not independently applicable; do not apply"
+  },
+  {
+    "original": "round4\\fix-preparation\\13-candidate-cold-overview.patch",
+    "bytes": 109224,
+    "sha256": "265569b89ddd4bffae19538a9178072e564bcba125af3bfcf0f702d1ef034994",
+    "state": "SUPERSEDED candidate; not independently applicable; do not apply"
+  },
+  {
+    "original": "round4\\fix-preparation\\15-candidate-date-format.patch",
+    "bytes": 112935,
+    "sha256": "45fe678de6600464da7fe0d2b90e4aa324e82bb49e2cba6da45bff1f328b2cd9",
+    "state": "SUPERSEDED candidate; not independently applicable; do not apply"
+  }
+]

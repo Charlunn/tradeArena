@@ -1,0 +1,16 @@
+9212ef2b2f12ca1f813abfcaece22df2cf758f51 Preserve unsaved production plans across polling
+eb08bcff8d8b0b8a57dc3cd0ef3d7b8696974a5e Support continuous cross-month rooms with isolated monthly settlement
+d1a8be8410ad9da30deb9038f3947bfb7075e40b Fix room synchronization, financial finality and workflow feedback
+a12945bb8453a44c495e66e67b068758951f38c9 fix: expose cross-month room configuration in management workflow
+ea5e783db7b2ee34cfee70ad2a239229a5a627fa fix(ui): preserve delivery date changes during pending room reads
+8bae537156c3dbb984ae68a68b638b2cfaca61f8 test(browser): capture real response bodies before inspector eviction
+a410de47da528efe48bdefd7ab8447476d7be076 test(browser): await pending routes and redact transport errors
+57b7feeea9c9ec12217e2c49b7865e4076e8c216 test(browser): report focused scope and await completed UI processing
+fb4162e6d1e319d46b7e6ae3d3032cd7eb4a7b82 test(browser): retain real payloads and close concurrent contexts cleanly
+7143f0193de200ae516c822b59fa2671ad1104d2 test(browser): include context cleanup failures in final results
+ccb7634d157772a9dfb231d4d8a9171e7c79bae7 fix: freeze training exports and isolate response transport failures
+26037abbdabb7dd382d6bc7398325ec2042b9bbb Fix market availability, recovery and trader UI context
+be5a1014b8f00d2102be10951174cbd33645faf6 fix: use member room for implicit management and world entry
+336c2e8d23f42321e4b708a21b3ac5de46d40f5a Fix trading recovery controls and training workflow regressions
+255e00eec97fdafbeebb3756e8b9851fc5be217d Fix historical auction day and invalid year recovery
+4ab9f31eb561e99e7e5333cd7d2dd767f8a8d439 Keep mobile login form visible during horizontal gestures

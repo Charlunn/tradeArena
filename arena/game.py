@@ -22,6 +22,7 @@ from .production import ProductionModel, profiles
 from .grid import clear_grid
 from .generation import dispatch_day, fleet_config
 from .statement import build_statement
+from .compact_records import plain_records
 
 
 def _rng(*parts: object) -> Random:
@@ -269,6 +270,25 @@ class SyntheticScenario:
         return self.forecast_hourly_consumption(role, day, period)
 
 
+class _SoloCommittedScenario:
+    """Solo API names backed by the shared TrainingRoom physical authority."""
+    def __init__(self, room, role):
+        self.room=room; self.role=role; self.controls=room.scenario.controls
+        self.production=room.production.get("you")
+        self.generation_config=room.generation_snapshot
+        self.west_central_capacity_mw=room.scenario_controls["west_central_capacity_mw"]
+        self.east_central_capacity_mw=room.scenario_controls["east_central_capacity_mw"]
+    def prices(self, day):return self.room.scenario.prices(day)
+    def grid_at(self, day, point):return self.room.scenario.grid_at(day,point)
+    def invalidate(self, day):return None
+    def actual_consumption(self, role, day):return self.room._actual("you",day)
+    def forecast_hourly_consumption(self, role, day, period):return self.room._forecast("you",day,period)
+    def contract_baseline_hourly_consumption(self, role, day, period):
+        p=self.room.participants["you"]
+        if p.profile_id:return self.room.production["you"].baseline_hourly(day,period)
+        return sum(self.room.production[key].baseline_hourly(day,period) for key in p.client_ids)
+
+
 class GameSession:
     def __init__(self, rules: MarketRules, start_day: date, seed: int,
                  human_role: str = "industrial_user",
@@ -333,10 +353,53 @@ class GameSession:
                     model.set_plan(day, "avoid_peak")
         self.month_end = date(start_day.year + (start_day.month == 12),
                               start_day.month % 12 + 1, 1) - timedelta(days=1)
-        self.market = Market(rules, start_day)
-        self.scenario = SyntheticScenario(seed, rules, self.scenario_controls,
-                                          legacy_external_bot, self.production, network_enabled,
-                                          self.generation_snapshot, start_day=start_day)
+        from .room import TrainingRoom, token_hash
+        from .roster import Participant
+        from dataclasses import replace
+        registered=[]; production_snapshots={}; catalog=profiles()
+        for bot in self.bots:
+            if bot.archetype in {"hydro","thermal","solar","wind"}:
+                zone={"hydro":"east","thermal":"central","solar":"west","wind":"west"}[bot.archetype]
+                registered.append(Participant(bot.id,bot.name,"generator",bot.archetype,"sell",zone,"中型",1.,bot.base_price))
+            elif bot.archetype=="external":
+                registered.append(Participant(bot.id,bot.name,"external","external","sell","central","中型",1.,bot.base_price))
+            elif bot.archetype=="retailer":
+                key=bot.id+"_client"
+                registered.append(Participant(key,key,"retail_customer","generic","none","central","中型",1.,bot.base_price,
+                                              profile_id="generic",retailer_id=bot.id,claimable=False))
+                registered.append(Participant(bot.id,bot.name,"retailer","retailer","buy","central","中型",1.,bot.base_price,client_ids=(key,)))
+            else:
+                profile=bot.archetype if bot.archetype in catalog else "generic"
+                registered.append(Participant(bot.id,bot.name,"industrial",profile,"buy",catalog[profile]["zone"],"中型",1.,bot.base_price,profile_id=profile))
+                if bot.id in self.bot_production:production_snapshots[bot.id]=self.bot_production[bot.id].profile
+        if human_role=="retailer":
+            key="you_client"
+            registered.append(Participant(key,key,"retail_customer","generic","none","central","中型",1.,.18,
+                                          profile_id="generic",retailer_id="you",claimable=False))
+            registered.append(Participant("you","本人","retailer","retailer","both","central","中型",1.,.18,client_ids=(key,)))
+            production_snapshots[key]={**catalog["generic"],"rated_mw":catalog["generic"]["rated_mw"]*.75}
+        else:
+            profile=production_profile or "generic"
+            registered.append(Participant("you","本人","industrial",profile,"both",catalog[profile]["zone"],"中型",1.,.18,profile_id=profile))
+            production_snapshots["you"]=profile_values or catalog[profile]
+        controls={**asdict(MonthlyLevers()),"west_central_capacity_mw":4.,"east_central_capacity_mw":8.}
+        controls.update({key:value for key,value in self.scenario_controls.items() if key not in {"onsite_pv_capacity_mw","waste_heat_capacity_mw"}})
+        physical_rules=replace(rules,initial_user_contract_ratio=0.) if legacy_external_bot else rules
+        self._training_room=TrainingRoom(physical_rules,start_day,seed,token_hash("solo-authority"),token_hash("solo-invite"),
+                                        scenario_controls=controls,profile_snapshots=production_snapshots,
+                                        generation_snapshot=self.generation_snapshot,
+                                        roster_saved=[asdict(p) for p in registered],
+                                        roster_settings={"generation_scale":1,"industry_base_load_factor":1.},
+                                        spot_rules_snapshot=self.spot_rules,physical_options={"npc_enabled":False})
+        # Preserve existing process controllers and their declared schedules while
+        # transferring all actual operation to the authority's single registry.
+        if self.production:self._training_room.production["you"]=self.production
+        for key,model in self.bot_production.items():self._training_room.production[key]=model
+        for key,model in self._training_room.production.items():
+            self._training_room.physical.assets[key]["capacity_mw"]=model.profile["rated_mw"]*model.load_factor
+        self.physical=self._training_room.physical
+        self.market=self._training_room.market
+        self.scenario=_SoloCommittedScenario(self._training_room,human_role)
         self.bot_policies = dict(bot_policies) if bot_policies is not None else {
             bot.id: ThresholdAgent(bot.side, margin=0) for bot in self.bots
         }
@@ -345,7 +408,7 @@ class GameSession:
         self.settlement_policy = (V6VolumeDifferenceSettlement(self.spot_rules)
                                   if self.spot_rules else IllustrativeTwoSettlement())
         self.settlements: list[SettlementResult] = []
-        self.public_spot: dict[str, list[float]] = {}
+        self.public_spot = self._training_room.public_spot
         self.current_point = 0
         self.ai_rounds_today = 0
         self.finished = False
@@ -425,8 +488,12 @@ class GameSession:
                     if intent.action == "cancel":
                         self.market.cancel(bot.id, intent.order_id)
                     elif intent.action == "submit":
-                        self.market.submit(bot.id, intent.side, delivery, period,
-                                           intent.price, intent.quantity_mwh)
+                        try:
+                            if bot.archetype != "external":
+                                self._training_room._validate_position(bot.id,intent.side,delivery,period,intent.quantity_mwh)
+                            self.market.submit(bot.id,intent.side,delivery,period,intent.price,intent.quantity_mwh)
+                        except MarketError:
+                            continue
                         placed += 1
                     elif intent.action != "wait":
                         raise ValueError("unknown policy action")
@@ -582,10 +649,10 @@ class GameSession:
             else:
                 self.automatic_curtailments += 1
                 self.scenario.invalidate(day)
+        self._training_room._commit_interval(day,self.current_point)
         spot = self.scenario.prices(day)
-        self.public_spot.setdefault(day.isoformat(), []).append(spot[self.current_point])
         self.current_point += 1
-        if self.current_point < len(spot):
+        if self.current_point < 96:
             return
         self._settle_day(day, spot)
         if day >= self.last_day:
@@ -599,16 +666,7 @@ class GameSession:
         self._seed_opening_orders()
 
     def _settle_day(self, day: date, spot: list[float]) -> None:
-        actual = self.scenario.actual_consumption(self.human_role, day)
-        base = ([self.scenario.contract_baseline_hourly_consumption(self.human_role, day, period)
-                 * self.rules.initial_user_contract_ratio
-                 for period in range(self.rules.periods_per_day)]
-                if not self.legacy_external_bot else None)
-        self.settlements.append(self.settlement_policy.settle(
-            self.market, self.human_id, day, spot, actual,
-            base_contract_mwh=base,
-            base_contract_price=self.rules.initial_user_contract_price,
-        ))
+        self.settlements.append(self._training_room._settlement_for("you",day))
 
     def _onsite_daily_rows(self) -> list[dict]:
         if not self.production:
@@ -814,5 +872,8 @@ class GameSession:
 
     def export(self) -> dict:
         return {"snapshot": self.snapshot(), "spot_rules": self.spot_rules,
+                "authority":"shared-sequential-dc-v1",
+                "physical_rows":plain_records(self.physical.rows),
+                "interval_ledger":deepcopy(self._training_room.interval_ledger),
                 "events": self.market.events,
                 "public_spot": self.public_spot, "commands": self.commands}

@@ -1,4 +1,5 @@
 import json
+from copy import deepcopy
 from datetime import date
 from http.server import ThreadingHTTPServer
 from pathlib import Path
@@ -100,32 +101,44 @@ class RoomTests(unittest.TestCase):
             return match
 
         large = make()
-        baseline = large.scenario.prices(delivery)
+        baseline = deepcopy(large)
+        self.assertEqual(large.scenario.prices(delivery), [])
         large_quotes = large._ai_quotes(large.participants["gen_thermal_001"],
                                         "sell", delivery, 18, 0, 10.0, Random(1))
         small_quotes = large._ai_quotes(large.participants["gen_thermal_030"],
                                         "sell", delivery, 18, 0, 10.0, Random(1))
         self.assertEqual(len(large_quotes), 2)
         self.assertEqual(len(small_quotes), 1)
-        self.assertGreater(sum(q for _, q in large_quotes),
-                           10 * sum(q for _, q in small_quotes))
-
+        self.assertGreater(sum(q for _, q in large_quotes), 10 * sum(q for _, q in small_quotes))
+        small = deepcopy(large)
+        historical = deepcopy(large.physical.rows)
         large.set_generation_plan("gen_thermal_001", delivery, 0.0)
-        large_prices = large.scenario.prices(delivery)
+        small.set_generation_plan("gen_thermal_030", delivery, 0.0)
         self.assertEqual(large._forecast("gen_thermal_001", delivery, 18), 0)
+        self.assertEqual(large.physical.rows, historical)
+        for match in (baseline, large, small):
+            while match.trading_day <= delivery and not match.finished:
+                match.advance_day()
+        large_prices = large.scenario.prices(delivery)
+        self.assertEqual(len(large_prices), 96)
         thermal_total = sum(-sum(large._actual(row.id, delivery)[72:76])
-                            for row in large.roster
-                            if row.kind == "generator" and row.archetype == "thermal")
+                            for row in large.roster if row.kind == "generator" and row.archetype == "thermal")
         dispatched = sum(large.scenario.grid_at(delivery, point)["metered_generation"]["thermal_mw"]
                          for point in range(72, 76)) / 4
         self.assertAlmostEqual(thermal_total, dispatched, delta=.01)
-        small = make()
-        small.set_generation_plan("gen_thermal_030", delivery, 0.0)
-        small_prices = small.scenario.prices(delivery)
-        large_increase = sum(large_prices) - sum(baseline)
-        small_increase = sum(small_prices) - sum(baseline)
-        self.assertGreater(large_increase, small_increase * 3)
-        self.assertGreater(large_increase, 0)
+        self.assertEqual(sum(large._actual("gen_thermal_001", delivery)), 0)
+        self.assertEqual(sum(small._actual("gen_thermal_030", delivery)), 0)
+        def unavailable_capacity(match):
+            original = baseline.physical.day_rows(delivery)
+            actual = match.physical.day_rows(delivery)
+            return sum(sum(hi for lo,hi in before["generation_bounds"].values()) -
+                       sum(hi for lo,hi in after["generation_bounds"].values())
+                       for before,after in zip(original,actual))
+        self.assertGreater(unavailable_capacity(large), unavailable_capacity(small) * 3)
+        # Price need not rise if other physical supply substitutes or the training
+        # price cap already binds. The large missing unit must alter actual supply.
+        self.assertNotEqual([r["asset_generation_mw"] for r in baseline.physical.day_rows(delivery)],
+                            [r["asset_generation_mw"] for r in large.physical.day_rows(delivery)])
 
         with TemporaryDirectory() as folder:
             old = arena_server.ROOM_DATA
@@ -218,11 +231,20 @@ class RoomTests(unittest.TestCase):
         self.assertEqual(match._forecast(vpp.id, day, 12),
                          round(sum(match._forecast(client, day, 12)
                                    for client in vpp.client_ids), 4))
-        before = sum(match._actual(vpp.id, day))
         while match.current_point < 12 * 4:
             match.advance_tick()
+        comparison = deepcopy(match)
+        committed = deepcopy(match.physical.rows)
         match.curtail(vpp.id, 4, 0.2)
-        self.assertLess(sum(match._actual(vpp.id, day)), before)
+        self.assertEqual(match.physical.rows, committed)
+        for _ in range(4):
+            match.advance_tick(); comparison.advance_tick()
+        self.assertLess(sum(match._actual(vpp.id, day)[48:52]),
+                        sum(comparison._actual(vpp.id, day)[48:52]))
+        for row in match.physical.rows:
+            self.assertNotIn(vpp.id, row["meters_mwh"])
+            self.assertAlmostEqual(match.physical.account_meter(row,vpp),
+                                   sum(row["meters_mwh"][client] for client in vpp.client_ids)+row["meters_mwh"]["battery:"+vpp.id])
         match.advance_day()
         self.assertEqual(match.settlements[retail.client_ids[0]], [])
         self.assertEqual(len(match.settlements[retail.id]), 1)
@@ -279,13 +301,18 @@ class RoomTests(unittest.TestCase):
         match.set_production_plan("load_cement_002", delivery, "avoid_peak")
         after = match.snapshot("token-a")
         self.assertNotEqual(before["own"]["forecast_mwh"], after["own"]["forecast_mwh"])
-        self.assertNotEqual(old_prices, match.scenario.prices(delivery))
+        self.assertEqual(old_prices, [])
+        self.assertEqual(match.scenario.prices(delivery), [])
         while match.current_point < 14 * 4:
             match.advance_tick()
-        before_load = sum(match.production["load_cement_002"].actual_points(match.trading_day))
+        comparison=deepcopy(match)
+        history=deepcopy(match.physical.rows)
         match.curtail("load_cement_002", 4, 0.5)
-        self.assertLess(sum(match.production["load_cement_002"].actual_points(match.trading_day)),
-                        before_load)
+        self.assertEqual(history,match.physical.rows)
+        for _ in range(4):
+            match.advance_tick();comparison.advance_tick()
+        self.assertLess(sum(match._actual("load_cement_002",match.trading_day)[56:60]),
+                        sum(comparison._actual("load_cement_002",comparison.trading_day)[56:60]))
 
     def test_http_room_tokens_and_organizer_controls(self):
         with TemporaryDirectory() as folder:

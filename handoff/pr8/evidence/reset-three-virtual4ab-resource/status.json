@@ -1,0 +1,221 @@
+{
+  "start_utc": "2026-10-10T02:24:25.360450+00:00",
+  "end_utc": "2026-10-10T02:24:33.596214+00:00",
+  "command": [
+    "C:/Program Files/nodejs/node.exe",
+    "C:/Users/Lenovo/Documents/ChatGPT/gamble/output/playwright/pr8-full-20261008/round5-20261010/tools/reset-three-virtual4ab.cjs",
+    "C:/Users/Lenovo/Documents/ChatGPT/gamble/output/playwright/pr8-full-20261008/round5-20261010/reset-three-virtual4ab-actual"
+  ],
+  "cwd": "C:\\Users\\Lenovo\\Documents\\ChatGPT\\gamble",
+  "source_repo": "C:\\Users\\Lenovo\\Documents\\ChatGPT\\gamble\\output\\playwright\\pr8-full-20261008\\round4\\fix-repo",
+  "identity": "charluncpt-work\\lenovo",
+  "python_version": "3.12.14",
+  "root_pid": 23128,
+  "source_before": {
+    "head": "4ab9f31eb561e99e7e5333cd7d2dd767f8a8d439",
+    "tracked_diff_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "tracked_diff_bytes": 0,
+    "tracked_status": "",
+    "tracked_clean": true,
+    "untracked_source_sha256": {}
+  },
+  "source_after": {
+    "head": "4ab9f31eb561e99e7e5333cd7d2dd767f8a8d439",
+    "tracked_diff_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "tracked_diff_bytes": 0,
+    "tracked_status": "",
+    "tracked_clean": true,
+    "untracked_source_sha256": {}
+  },
+  "source_unchanged": true,
+  "subprocess_exit_code": 0,
+  "wrapper_exit_code": 0,
+  "runner_errors": [],
+  "log_encoding": "UTF8; invalid child bytes replaced; Bearer values redacted",
+  "sample_interval_seconds": 1.0,
+  "sample_count": 10,
+  "system_min_free_physical_bytes_sampled": 2111655936,
+  "own_tree_max_sum_working_set_bytes_sampled": 929943552,
+  "own_tree_max_sum_private_bytes_sampled": 600023040,
+  "own_process_peaks_sampled": [
+    {
+      "pid": 23128,
+      "parent_pid": 2744,
+      "creation_filetime": 134360726653709321,
+      "max_working_set_bytes": 130461696,
+      "max_private_bytes": 176295936,
+      "samples": 8
+    },
+    {
+      "pid": 36956,
+      "parent_pid": 23128,
+      "creation_filetime": 134360726656580566,
+      "max_working_set_bytes": 79167488,
+      "max_private_bytes": 62484480,
+      "samples": 1
+    },
+    {
+      "pid": 34432,
+      "parent_pid": 36956,
+      "creation_filetime": 134360726656868306,
+      "max_working_set_bytes": 7540736,
+      "max_private_bytes": 1236992,
+      "samples": 1
+    },
+    {
+      "pid": 20896,
+      "parent_pid": 23128,
+      "creation_filetime": 134360726664995628,
+      "max_working_set_bytes": 159494144,
+      "max_private_bytes": 60542976,
+      "samples": 6
+    },
+    {
+      "pid": 28740,
+      "parent_pid": 20896,
+      "creation_filetime": 134360726665339423,
+      "max_working_set_bytes": 10096640,
+      "max_private_bytes": 2596864,
+      "samples": 6
+    },
+    {
+      "pid": 6124,
+      "parent_pid": 20896,
+      "creation_filetime": 134360726667692384,
+      "max_working_set_bytes": 177819648,
+      "max_private_bytes": 157958144,
+      "samples": 6
+    },
+    {
+      "pid": 21192,
+      "parent_pid": 20896,
+      "creation_filetime": 134360726667809583,
+      "max_working_set_bytes": 39833600,
+      "max_private_bytes": 13791232,
+      "samples": 6
+    },
+    {
+      "pid": 6732,
+      "parent_pid": 20896,
+      "creation_filetime": 134360726668321422,
+      "max_working_set_bytes": 18767872,
+      "max_private_bytes": 8245248,
+      "samples": 6
+    },
+    {
+      "pid": 19512,
+      "parent_pid": 20896,
+      "creation_filetime": 134360726670302166,
+      "max_working_set_bytes": 86167552,
+      "max_private_bytes": 44441600,
+      "samples": 6
+    },
+    {
+      "pid": 27292,
+      "parent_pid": 20896,
+      "creation_filetime": 134360726670996931,
+      "max_working_set_bytes": 31145984,
+      "max_private_bytes": 14893056,
+      "samples": 4
+    },
+    {
+      "pid": 32076,
+      "parent_pid": 20896,
+      "creation_filetime": 134360726671010375,
+      "max_working_set_bytes": 101044224,
+      "max_private_bytes": 42532864,
+      "samples": 6
+    },
+    {
+      "pid": 8652,
+      "parent_pid": 23128,
+      "creation_filetime": 134360726681289802,
+      "max_working_set_bytes": 68612096,
+      "max_private_bytes": 55992320,
+      "samples": 1
+    },
+    {
+      "pid": 25652,
+      "parent_pid": 8652,
+      "creation_filetime": 134360726681508503,
+      "max_working_set_bytes": 7544832,
+      "max_private_bytes": 1257472,
+      "samples": 1
+    },
+    {
+      "pid": 35236,
+      "parent_pid": 23128,
+      "creation_filetime": 134360726691410325,
+      "max_working_set_bytes": 62631936,
+      "max_private_bytes": 43376640,
+      "samples": 1
+    },
+    {
+      "pid": 19552,
+      "parent_pid": 35236,
+      "creation_filetime": 134360726691967938,
+      "max_working_set_bytes": 7548928,
+      "max_private_bytes": 1241088,
+      "samples": 1
+    },
+    {
+      "pid": 35428,
+      "parent_pid": 23128,
+      "creation_filetime": 134360726701513744,
+      "max_working_set_bytes": 57839616,
+      "max_private_bytes": 41230336,
+      "samples": 1
+    },
+    {
+      "pid": 37876,
+      "parent_pid": 35428,
+      "creation_filetime": 134360726701651982,
+      "max_working_set_bytes": 7544832,
+      "max_private_bytes": 1261568,
+      "samples": 1
+    },
+    {
+      "pid": 5188,
+      "parent_pid": 20896,
+      "creation_filetime": 134360726702537493,
+      "max_working_set_bytes": 0,
+      "max_private_bytes": 0,
+      "samples": 0
+    },
+    {
+      "pid": 31812,
+      "parent_pid": 20896,
+      "creation_filetime": 134360726703477109,
+      "max_working_set_bytes": 7475200,
+      "max_private_bytes": 6447104,
+      "samples": 1
+    },
+    {
+      "pid": 38448,
+      "parent_pid": 20896,
+      "creation_filetime": 134360726712597213,
+      "max_working_set_bytes": 86282240,
+      "max_private_bytes": 44322816,
+      "samples": 2
+    },
+    {
+      "pid": 33244,
+      "parent_pid": 20896,
+      "creation_filetime": 134360726712947903,
+      "max_working_set_bytes": 33734656,
+      "max_private_bytes": 17719296,
+      "samples": 2
+    },
+    {
+      "pid": 38616,
+      "parent_pid": 20896,
+      "creation_filetime": 134360726712954419,
+      "max_working_set_bytes": 86241280,
+      "max_private_bytes": 31576064,
+      "samples": 2
+    }
+  ],
+  "unidentified_candidate_pids": [],
+  "complete": true,
+  "peak_boundary": "Discrete1s samples, NOT continuous peaks. Short-lived/unobserved processes may be missed. No heap/credentials read. Memory sums are simultaneous samples, not sums of independent per-process maxima."
+}

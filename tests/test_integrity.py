@@ -150,10 +150,21 @@ class PhysicalStateTests(unittest.TestCase):
         from unittest.mock import patch
         day = date(2026, 10, 28)
         room = TrainingRoom(load_rules_for_date(day), day, 13, token_hash('host'), token_hash('INVITE'))
-        with patch.object(room.scenario, 'grid_at', side_effect=AssertionError('future actual read')), \
-             patch.object(room.scenario, '_weather', side_effect=AssertionError('future weather read')):
-            forecast = room._forecast('gen_solar_001', date(2026, 10, 30), 12)
-        self.assertGreater(forecast, 0)
+        from copy import deepcopy
+        before_state=deepcopy(room.physical.generator_state)
+        before_rows=deepcopy(room.physical.rows)
+        # Guard the current authority's realized dispatch and stochastic streams,
+        # in addition to the compatibility reads used by the original terminal.
+        with patch.object(room.scenario,'grid_at',side_effect=AssertionError('future actual read')), \
+             patch.object(room.scenario,'prices',side_effect=AssertionError('future price read')), \
+             patch.object(room.physical,'propose',side_effect=AssertionError('future dispatch read')), \
+             patch.object(room.physical,'_rng',side_effect=AssertionError('future weather draw')):
+            forecasts={kind:room._forecast('gen_'+kind+'_001',date(2026,10,30),12)
+                       for kind in ('solar','wind','hydro','thermal')}
+        self.assertTrue(all(value>0 for value in forecasts.values()))
+        self.assertEqual(room.physical.step,0)
+        self.assertEqual(room.physical.generator_state,before_state)
+        self.assertEqual(room.physical.rows,before_rows)
 
     def test_physical_cache_invalidates_downstream_days(self):
         from arena.game import SyntheticScenario
@@ -271,6 +282,71 @@ class ConcurrentRequestTests(unittest.TestCase):
         self.assertEqual(room.market.actions_used('load_cement_002'), 5)
         self.assertEqual(len(room.market.orders), 5)
         self.assertEqual(len({order.sequence for order in room.market.orders.values()}), 5)
+
+
+class OriginalTerminalCommitTests(unittest.TestCase):
+    setUp = IntegrityTests.setUp
+    tearDown = IntegrityTests.tearDown
+    call = IntegrityTests.call
+
+    def test_failed_matched_order_keeps_book_actions_audit_and_archive_unchanged(self):
+        from copy import deepcopy
+        from unittest.mock import patch
+        day = date(2026, 10, 28)
+        room = TrainingRoom(load_rules_for_date(day), day, 73, token_hash('host'), token_hash('invite'),
+                            physical_options={'npc_enabled': False})
+        buyer = 'load_cement_002'
+        seller = 'gen_hydro_001'
+        token = 'synthetic-atomic-buyer-token-1234567890'
+        room.assign_seat(buyer, 'Synthetic buyer', token_hash(token))
+        room.start()
+        room.submit(seller, 'sell', date(2026, 10, 30), 18, .2, .001)
+        rid = 'atomicroom01'
+        api.ROOMS[rid] = room
+        api.save_room(rid, room)
+        path = api.ROOM_DATA / (rid + '.json')
+        original_disk = path.read_bytes()
+        original_economics = deepcopy((room.market.events, room.market.orders, room.market.trades,
+                                       room.market._actions, room.commands, room.pending_decisions))
+        with patch.object(api, 'save_room', side_effect=OSError('isolated disk failure')):
+            status, _ = self.call(f'/api/rooms/{rid}/orders',
+                                 {'side': 'buy', 'delivery_day': '2026-10-30', 'period': 18,
+                                  'price': .225, 'quantity_mwh': .001}, token)
+        self.assertEqual(status, 503)
+        self.assertEqual(original_economics, (room.market.events, room.market.orders, room.market.trades,
+                                             room.market._actions, room.commands, room.pending_decisions))
+        self.assertEqual(path.read_bytes(), original_disk)
+        restored = api.load_room(rid)
+        self.assertEqual(restored.market.events, room.market.events)
+        self.assertEqual(restored.market.actions_used(buyer), 0)
+        self.assertEqual(room.market.orders[1].remaining_mwh, .001)
+
+    def test_failed_terminal_cancel_keeps_quote_and_action_charge_unchanged(self):
+        from copy import deepcopy
+        from unittest.mock import patch
+        day = date(2026, 10, 28)
+        room = TrainingRoom(load_rules_for_date(day), day, 73, token_hash('host'), token_hash('invite'),
+                            physical_options={'npc_enabled': False})
+        seller = 'gen_hydro_001'
+        token = 'synthetic-atomic-seller-token-1234567890'
+        room.assign_seat(seller, 'Synthetic seller', token_hash(token))
+        room.start()
+        room.submit(seller, 'sell', date(2026, 10, 30), 18, .2, .001)
+        rid = 'atomicroom02'
+        api.ROOMS[rid] = room
+        api.save_room(rid, room)
+        path = api.ROOM_DATA / (rid + '.json')
+        original_disk = path.read_bytes()
+        original_economics = deepcopy((room.market.events, room.market.orders, room.market._actions,
+                                       room.commands, room.pending_decisions))
+        with patch.object(api, 'save_room', side_effect=OSError('isolated disk failure')):
+            status, _ = self.call(f'/api/rooms/{rid}/cancel', {'order_id': 1}, token)
+        self.assertEqual(status, 503)
+        self.assertEqual(original_economics, (room.market.events, room.market.orders, room.market._actions,
+                                             room.commands, room.pending_decisions))
+        self.assertEqual(path.read_bytes(), original_disk)
+        self.assertEqual(room.market.orders[1].status, 'open')
+        self.assertEqual(room.market.actions_used(seller), 1)
 
 
 if __name__ == '__main__':
