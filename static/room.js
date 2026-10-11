@@ -151,7 +151,7 @@ function render(room) {
   $('room-day').textContent = room.trading_day;
   $('room-status').textContent = `${marketLabel(room)} · 页面每3秒同步一次`;
   const next=$('room-next');
-  if(next)next.textContent=!room.own?'组织者当前查看全场盘口；成员用各自账号与主体交易。':!room.started?'主体已就绪，等待组织者开赛；可以先查看交割日、时段和盘口。':room.finished?'本局已结束；交易结果查询查看账单，企业工作台查看赛后复盘。':marketState(room)==='open'?'选择交割日和小时申报；申报不等于成交，“我的交易信息”查看委托、成交与撤销。':'当前不可申报；可查看已有委托、成交与交易结果，等待组织者推进。';
+  if(next)next.textContent=!room.own?'组织者当前查看全场盘口；成员用各自账号与主体交易。':!room.started?'主体已就绪，等待组织者开赛；企业工作台可对照计划与合同，交割后产生账单。':room.finished?'本局已结束；交易结果查询查看账单，企业工作台查看赛后复盘。':marketState(room)==='open'?'选择交割日和小时申报；申报不等于成交，“我的交易信息”查看委托、成交与撤销。':'当前不可申报；可查看已有委托、成交与交易结果，等待组织者推进。';
   const clockNode=$('room-clock-status');
   if(room.clock){
     const c=room.clock,phase=({waiting:'待开赛',preparation:'开赛准备',trading:'交易阶段',delivery:'交割阶段',review:'复盘与结算'})[c.phase]||'状态待核';
@@ -367,7 +367,7 @@ function download(name, payload) {
 
 $('leave-room').addEventListener('click',showEntry);
 $('nav-search').addEventListener('input',event=>{const query=event.target.value.trim();document.querySelectorAll('.system-sidebar .nav-item').forEach(link=>{link.hidden=!!query&&!link.textContent.includes(query);});});
-$('room-logout').addEventListener('click',async()=>{try{await api('/api/manage/logout',{},sessionStorage.getItem('arena-management-token'));}catch{}sessionStorage.removeItem('arena-management-token');localStorage.removeItem(STORAGE);location.replace('/login');});
+$('room-logout').addEventListener('click',async()=>{try{await api('/api/manage/logout',{},sessionStorage.getItem('arena-management-token'));}catch{}sessionStorage.removeItem('arena-management-token');sessionStorage.removeItem('arena-management-username');localStorage.removeItem(STORAGE);location.replace('/login');});
 $('room-refresh').addEventListener('click',async()=>{if(await refresh())notice('盘口已刷新');});
 $('room-details-toggle').addEventListener('click',()=>{const box=$('room-detail-box');box.hidden=!box.hidden;$('room-details-toggle').textContent=box.hidden?'详细信息':'收起详情';$('room-details-toggle').setAttribute('aria-expanded',String(!box.hidden));});
 $('room-depth-toggle').addEventListener('click',()=>{const full=$('fusion-room-panel').classList.toggle('market-depth');$('room-depth-toggle').textContent=full?'简洁盘口':'完整盘口';$('room-depth-toggle').setAttribute('aria-pressed',String(full));document.querySelector('.fusion-room-scroll').scrollLeft=0;});

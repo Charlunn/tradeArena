@@ -684,6 +684,28 @@ def _clock_candidate(room: TrainingRoom, room_id: str, operation, *,
     return room
 
 
+def check_progress_cursor(room: TrainingRoom, body: dict) -> None:
+    """Compare an organizer's original cursor while the room lock is held.
+
+    Managed training clients must supply it. Unmanaged legacy clients retain
+    their existing API, but supplied cursors are always checked. A lost response
+    can be retried explicitly with the original cursor, never a newly read one.
+    """
+    expected = body.get("expected_cursor")
+    actual = room.clock_cursor()
+    if expected is None and not room.managed:
+        return
+    if (not isinstance(expected, dict) or set(expected) != set(actual) or
+            any(type(expected[key]) is not type(value) for key, value in actual.items())):
+        raise ValueError("training progression requires the original clock cursor")
+    if expected != actual:
+        raise ProgressCursorChanged()
+
+
+class ProgressCursorChanged(ValueError):
+    pass
+
+
 def _advance_clock_once(room: TrainingRoom, room_id: str) -> TrainingRoom:
     """Consume and atomically persist one tick through the existing tick path."""
     if room.clock.error:
@@ -943,7 +965,7 @@ class ArenaHandler(BaseHTTPRequestHandler):
                                      "participants": sum(seat.is_human for seat in room.seats.values()),
                                      "subjects": len(room.seats), "rules_version": room.rules.version,
                                      "scenario": room.physical_options.get("scenario", "normal"), "npc_enabled": room.npc_enabled,
-                                     "clock": room.clock.snapshot()}
+                                     "clock": room.clock.snapshot(), "clock_cursor": room.clock_cursor()}
                     payload = {"account": MANAGEMENT.public_account(account), "room": room_info,
                                "seat": None, "room_session": None}
                     if account["role"] in {"admin", "super_admin"}:
@@ -967,7 +989,8 @@ class ArenaHandler(BaseHTTPRequestHandler):
                         _, assigned_seat = identity(room, room_id, account, data)
                         if assigned_seat:
                             seat = room.seats[assigned_seat]
-                            payload["seat"] = {"id": seat.id, "name": seat.name}
+                            payload["seat"] = {"id": seat.id, "name": seat.name,
+                                               "kind": seat.kind, "side": seat.side}
                             room_token = MANAGEMENT.room_token(data, room_id, account["username"])
                             digest = token_hash(room_token)
                             if seat.token_digest != digest:
@@ -1223,6 +1246,9 @@ class ArenaHandler(BaseHTTPRequestHandler):
                             "error": "培训房间恢复失败，本次操作未执行。请联系组织者检查服务记录。"})
         except PermissionError as exc:
             self._json(403, {"error": str(exc)})
+        except ProgressCursorChanged:
+            self._json(409, {"code": "progress_cursor_changed",
+                            "error": "房间已离开本次推进的原状态，本次未重复执行。请核对当前日期和时点。"})
         except (ValueError, MarketError, KeyError, TypeError, OverflowError) as exc:
             self._json(400, {"error": str(exc)})
         except RoomCommitError as exc:
@@ -1273,6 +1299,14 @@ class ArenaHandler(BaseHTTPRequestHandler):
             if action in seat_actions and seat_id is None:
                 raise PermissionError("an assigned participant seat is required")
             _drain_room_clock(room_id, room)
+            if action in {"advance", "tick", "clock-step", "clock-end-trading"}:
+                check_progress_cursor(room, body)
+            def host_response():
+                if is_host and body.get("response_view") == "cursor":
+                    # Management only consumes these fields. Full original
+                    # bills remain available through their existing queries.
+                    return {"clock": room.clock.snapshot(), "clock_cursor": room.clock_cursor()}
+                return deepcopy(room.snapshot(token))
             if room.clock.error and action != "clock-pause":
                 raise ValueError("clock stopped after an error; inspect the saved room")
             if action in {"tick", "advance", "ai-round"} and room.clock.running:
@@ -1298,10 +1332,10 @@ class ArenaHandler(BaseHTTPRequestHandler):
                 if room.clock.running:
                     raise ValueError("pause the timed clock before stepping")
                 _advance_clock_once(room, room_id)
-                return 200, deepcopy(room.snapshot(token))
+                return 200, host_response()
             if action == "clock-end-trading":
                 _end_clock_trading(room, room_id)
-                return 200, deepcopy(room.snapshot(token))
+                return 200, host_response()
             target_day = None
             target_period = None
             if seat_id and action == "cancel":
@@ -1385,7 +1419,7 @@ class ArenaHandler(BaseHTTPRequestHandler):
                 return 200, deepcopy({**room.snapshot(token),
                        "auction": auction_snapshot(room, seat_id, is_host)})
             else:
-                return 200, deepcopy(room.snapshot(token))
+                return 200, host_response()
 
     def _manage_post(self, action: str, body: dict) -> None:
         # Account entry must stay available while a room computes its next day.

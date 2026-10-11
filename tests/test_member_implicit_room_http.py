@@ -71,6 +71,8 @@ class MemberImplicitRoomHTTPTests(WorldAPITestCase):
                 self.assertEqual(status, 200)
                 self.assertEqual(overview["room"]["id"], rid)
                 self.assertEqual(overview["seat"]["id"], seat)
+                self.assertEqual(overview["seat"]["kind"], server.ROOMS[rid].seats[seat].kind)
+                self.assertEqual(overview["seat"]["side"], server.ROOMS[rid].seats[seat].side)
                 self.assertEqual(overview["room_session"]["id"], rid)
                 status, world = self.request("/api/world?view=enterprise", token=token)
                 self.assertEqual(status, 200)

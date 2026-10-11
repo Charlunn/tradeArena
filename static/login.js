@@ -32,6 +32,7 @@
       const path = $('login-form').dataset.bootstrap === 'true' ? '/api/manage/bootstrap' : '/api/manage/login';
       const payload = await send(path, {username:$('login-account').value.trim(),password:$('login-password').value});
       sessionStorage.setItem('arena-management-token',payload.token);
+      sessionStorage.setItem('arena-management-username',payload.account.username);
       sessionStorage.setItem('arena-training-session','1');
       localStorage.removeItem('elec-trade-arena-room-v1');
       location.replace('/manage');

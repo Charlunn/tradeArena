@@ -1,0 +1,118 @@
+/* Organizer progression only: preserve uncertainty; never retry automatically. */
+(() => {
+  'use strict';
+  const actions = new Set(['advance', 'tick', 'clock-step', 'clock-end-trading']);
+  const labels = {advance:'推进到下一天',tick:'推进15分钟','clock-step':'推进一步','clock-end-trading':'结束交易阶段'};
+  const cursorKeys = ['trading_day','is_trading_day','current_point','started','finished'];
+  const sameCursor = (a,b) => !!a && !!b && cursorKeys.every(key => a[key] === b[key]);
+  const copy = value => JSON.parse(JSON.stringify(value));
+  function context(account,room,requestedRoom) {
+    const username=account?.username||sessionStorage.getItem('arena-management-username');
+    if(!username)return {};
+    if(account?.username)sessionStorage.setItem('arena-management-username',username);
+    const key='arena-training-room-context:'+encodeURIComponent(username);
+    if(room){const cached={id:room.id,clock_cursor:room.clock_cursor,revision:room.revision};sessionStorage.setItem(key,JSON.stringify(cached));return {username,room};}
+    if(account){sessionStorage.removeItem(key);return {username,room:null};}
+    try{const cached=JSON.parse(sessionStorage.getItem(key)||'null');return {username,room:!requestedRoom||cached?.id===requestedRoom?cached:null};}
+    catch{return {username};}
+  }
+  async function request(path,options,timeoutMs=60000) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(),timeoutMs);
+    try {
+      const response = await fetch(path,{...options,signal:controller.signal});
+      return {response,payload:await response.json()};
+    } catch(error) {
+      if(controller.signal.aborted) {
+        const unknown = new Error('等待响应超过60秒，推进结果尚未确认；请核查，勿重复推进。');
+        unknown.code = 'training_response_unknown';
+        throw unknown;
+      }
+      throw error;
+    } finally { clearTimeout(timer); }
+  }
+  function mount(container,context,{busy,check,retry}) {
+    if(!container)return null;
+    const status=document.createElement('p'),checkButton=document.createElement('button'),retryButton=document.createElement('button');
+    status.setAttribute('role','status');status.setAttribute('aria-live','polite');
+    for(const button of [checkButton,retryButton]){button.type='button';button.className='outline';}
+    checkButton.textContent='核查已提交状态';retryButton.textContent='核查后重试本次推进';
+    container.replaceChildren(status,checkButton,retryButton);
+    let checkedKey='',checking=false,notice='';
+    const key=()=>{const ctx=context();return ctx?.username&&ctx.room?.id?'arena-training-operation-v1:'+encodeURIComponent(ctx.username)+':'+encodeURIComponent(ctx.room.id):null;};
+    function read() {
+      const scoped=key();if(!scoped)return null;
+      try {
+        const value=JSON.parse(localStorage.getItem(scoped)||'null');if(!value)return null;
+        const ctx=context();
+        if(value.version!==1||value.username!==ctx.username||value.room!==ctx.room.id||!actions.has(value.action)||
+           !value.cursor||!cursorKeys.every(name=>Object.hasOwn(value.cursor,name))||!value.body||
+           typeof value.body!=='object'||Array.isArray(value.body)||!Number.isFinite(value.started_at))
+          return {invalid:true};
+        return value;
+      } catch { return {invalid:true}; }
+    }
+    function write(value) {
+      const scoped=key();if(!scoped)throw new Error('房间状态尚未就绪，未发送推进。');
+      try{localStorage.setItem(scoped,JSON.stringify(value));}
+      catch{throw new Error('无法保存推进待核查状态，未发送新的推进。');}
+    }
+    function finish(message,record=read()) {
+      try{
+        const scoped=record?.username&&record?.room?'arena-training-operation-v1:'+encodeURIComponent(record.username)+':'+encodeURIComponent(record.room):key();
+        const stored=JSON.parse(localStorage.getItem(scoped)||'null');
+        // A late reply belongs to its original request, never a newer pending
+        // operation created in another page after an authoritative read.
+        if(stored&&(!record||stored.started_at!==record.started_at||stored.action!==record.action||!sameCursor(stored.cursor,record.cursor)))return false;
+        localStorage.removeItem(scoped);checkedKey='';notice=message;draw();return true;
+      }
+      catch{notice='已收到状态，但待核查记录未能清理。请保留本页并重新核查。';draw();return false;}
+    }
+    function begin(action,body={}) {
+      if(read())throw new Error('已有推进结果待核查，尚未发送新的推进。');
+      const ctx=context();
+      if(!ctx?.room?.clock_cursor)throw new Error('缺少服务端推进状态，请重新读取房间；未发送推进。');
+      const pending={version:1,username:ctx.username,room:ctx.room.id,action,cursor:copy(ctx.room.clock_cursor),
+        revision:ctx.room.revision,body:body.steps==null?{}:{steps:body.steps},started_at:Date.now()};
+      if(!actions.has(action))throw new Error('无效的推进操作。');
+      write(pending);checkedKey='';notice='';draw();return pending;
+    }
+    function reconcile(cursor) {
+      const pending=read();if(!pending||pending.invalid||!cursor)return;
+      if(!sameCursor(pending.cursor,cursor)) {
+        finish('已核实房间状态变化：'+cursor.trading_day+'，第'+cursor.current_point+'/96点。请核对当前进度；旧状态不能再次推进。');
+      } else {
+        checkedKey=key();notice='已读取服务端，原状态尚未变化。如需重试，只能重试本次原状态；服务端会拒绝重复推进。';draw();
+      }
+    }
+    function repeat() {
+      const pending=read(),ctx=context();
+      if(!pending||pending.invalid||checkedKey!==key()||!sameCursor(pending.cursor,ctx?.room?.clock_cursor))
+        throw new Error('请先核查服务端当前状态，未发送重试。');
+      checkedKey='';notice='';draw();return pending;
+    }
+    function failed(error,record=read()) {
+      if([400,403,404,409].includes(error.status))finish('服务端拒绝本次请求：'+error.message+' 请核对当前进度。',record);
+      else {checkedKey='';notice='响应尚未确认；请核查已提交状态。时间仅为等待时长，不代表服务端仍在计算。';draw();}
+    }
+    function draw() {
+      const pending=read();container.hidden=!pending&&!notice;
+      if(!pending){status.textContent=notice;checkButton.hidden=true;retryButton.hidden=true;return;}
+      checkButton.hidden=false;checkButton.disabled=checking;
+      retryButton.hidden=!!pending.invalid;retryButton.disabled=busy()||checking||checkedKey!==key();
+      if(pending.invalid){status.textContent='推进待核查记录无法读取。新的推进已锁定，请联系组织者核查原状态。';return;}
+      const seconds=Math.max(0,Math.floor((Date.now()-pending.started_at)/1000));
+      const elapsed=Math.floor(seconds/60)+'分'+String(seconds%60).padStart(2,'0')+'秒';
+      const operation=pending.action==='advance'&&pending.body.steps===1?'推进15分钟':labels[pending.action];
+      status.textContent=operation+' · 原状态 '+pending.cursor.trading_day+' 第'+pending.cursor.current_point+'/96点 · 已等待 '+elapsed+'。'+
+        (checking?'正在核查服务端已提交状态。':busy()?'正在等待响应，勿重复推进。':'结果待核查，刷新页面不会解除本次保护。')+' '+notice;
+    }
+    checkButton.onclick=async()=>{if(checking)return;checking=true;draw();try{await check();}finally{checking=false;draw();}};
+    retryButton.onclick=()=>{if(retryButton.disabled)return;const pending=read();if(pending&&!pending.invalid)retry(pending);};
+    const timer=setInterval(draw,1000);
+    window.addEventListener('pagehide',()=>clearInterval(timer));
+    draw();
+    return {read,begin,repeat,reconcile,failed,draw,finish,sameCursor};
+  }
+  window.TrainingOperation={actions,request,mount,sameCursor,context};
+})();

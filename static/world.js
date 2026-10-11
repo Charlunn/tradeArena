@@ -9,6 +9,9 @@
   let roomId = params.get('room')||params.get('room_id'), deliveryDay=params.get('delivery_day'), selectedHour = Math.max(0,Math.min(23,Number(params.get('hour')) || 0));
   let archiveDownloading=false, decisionDownloading=false, pendingOrder=null;
   let data, busy=false, reading=false, planDraft=null, mutationSerial=0, readSettled=Promise.resolve(), syncUnavailable=false, syncControls=[], busyControls=[];
+  const trainingOperation=window.TrainingOperation.mount($('world-training-operation'),()=>window.TrainingOperation.context(data?.account,data?.room,roomId),{
+    busy:()=>busy,check:()=>load(true),retry:pending=>act(pending.action,pending.body,true)
+  });
   const safe=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const fmt=(value,digits=3)=>value!==null&&value!==undefined&&value!==''&&Number.isFinite(Number(value))?Number(value).toLocaleString('zh-CN',{minimumFractionDigits:digits,maximumFractionDigits:digits}):'—';
   const signedMoney=value=>`${Number(value)<0?'−':'+'} ${fmt(Math.abs(Number(value)),2)}`;
@@ -30,7 +33,7 @@
   const message=(value,kind='',source='action')=>{text('world-message',value);$('world-message').className=kind;$('world-message').dataset.source=source;};
   const marketState=room=>room.market_state||(room.completed?'completed':!room.started?'waiting':room.clock?.phase&&room.clock.phase!=='trading'?room.clock.phase:room.is_trading_day===false?'non_trading_day':!room.earliest_delivery?'no_delivery_window':'open');
   const marketLabel=room=>({completed:'已结束',waiting:'待开赛',preparation:'开赛准备',delivery:'物理交割中',review:'复核与日结算',non_trading_day:'休市（非交易日）',no_delivery_window:'本交易日无可申报交割日',open:'合约交易中'})[marketState(room)]||'状态待核';
-  function syncFeedback(value){syncUnavailable=true;document.body.dataset.worldSync='unavailable';message(value,'error','sync');if(!syncControls.length)syncControls=[...document.querySelectorAll('button,input,select')].filter(node=>!['world-refresh','world-logout'].includes(node.id)).map(node=>({node,disabled:busyControls.find(control=>control.node===node)?.disabled??node.disabled}));syncControls.forEach(({node})=>{node.disabled=true;});if(!data?.room){hide('world-empty',false);text('world-empty',value);} }
+  function syncFeedback(value){syncUnavailable=true;document.body.dataset.worldSync='unavailable';message(value,'error','sync');if(!syncControls.length)syncControls=[...document.querySelectorAll('button,input,select')].filter(node=>!['world-refresh','world-logout'].includes(node.id)&&!node.closest('.training-operation')).map(node=>({node,disabled:busyControls.find(control=>control.node===node)?.disabled??node.disabled}));syncControls.forEach(({node})=>{node.disabled=true;});if(!data?.room){hide('world-empty',false);text('world-empty',value);} }
   function link(target,hour=selectedHour,id=roomId) {
     const query=new URLSearchParams();if(id)query.set('room',id);if(hour!=null)query.set('hour',hour);
     if(deliveryDay||data?.room?.delivery_day)query.set('delivery_day',deliveryDay||data.room.delivery_day);
@@ -43,9 +46,9 @@
     if($('world-risk-trade'))$('world-risk-trade').href=link('trade');
     if($('world-order-enterprise'))$('world-order-enterprise').href=link('enterprise');
   }
-  async function api(path,body) {
-    const response=await fetch(path,{method:body===undefined?'GET':'POST',headers:{'Content-Type':'application/json',Authorization:`Bearer ${token}`},...(body===undefined?{}:{body:JSON.stringify(body)})});
-    const payload=await response.json();
+  async function api(path,body,progression=false) {
+    const options={method:body===undefined?'GET':'POST',headers:{'Content-Type':'application/json',Authorization:`Bearer ${token}`},...(body===undefined?{}:{body:JSON.stringify(body)})};
+    const {response,payload}=progression||trainingOperation?.read()?await window.TrainingOperation.request(path,options):await fetch(path,options).then(async response=>({response,payload:await response.json()}));
     if(response.status===202||payload.code==='room_restoring'){const error=new Error('房间正在恢复，交易暂不可用。'+window.RoomRecovery.describe(payload.restoring));error.status=202;error.restoring=true;throw error;}
     if(!response.ok){const error=new Error(payload.error||`请求失败（${response.status}），请刷新核对。`);error.status=response.status;error.code=payload.code;throw error;}
     return payload;
@@ -94,7 +97,7 @@
       message(error.message,'error','sync');throw error;
     } finally {reading=false;finishRead();}
   }
-  function setBusy(value){busy=value;document.body.dataset.worldBusy=String(value);if(value){busyControls=[...document.querySelectorAll('button,#world-plan-mode,#world-plan-value,#world-delivery-day')].map(node=>({node,disabled:node.disabled}));busyControls.forEach(({node})=>{node.disabled=true;});}else{if(!syncUnavailable)busyControls.forEach(({node,disabled})=>{if(node.isConnected)node.disabled=disabled;});else ['world-refresh','world-logout'].forEach(id=>disable(id,false));busyControls=[];if(archiveDownloading)disable('world-organizer-download',true);if(data&&!syncUnavailable)render();}}
+  function setBusy(value){busy=value;document.body.dataset.worldBusy=String(value);if(value){busyControls=[...document.querySelectorAll('button,#world-plan-mode,#world-plan-value,#world-delivery-day')].filter(node=>!['world-refresh','world-logout'].includes(node.id)&&!node.closest('.training-operation')).map(node=>({node,disabled:node.disabled}));busyControls.forEach(({node})=>{node.disabled=true;});}else{if(!syncUnavailable)busyControls.forEach(({node,disabled})=>{if(node.isConnected)node.disabled=disabled;});else ['world-refresh','world-logout'].forEach(id=>disable(id,false));busyControls=[];if(archiveDownloading)disable('world-organizer-download',true);if(data&&!syncUnavailable)render();}}
   function orderContext(){const room=data?.room?.id,actor=data?.own?.actor,username=data?.account?.username;return room&&actor&&username?{room,actor,username,key:'arena-pending-order-v1:'+encodeURIComponent(room)+':'+encodeURIComponent(actor)+':'+encodeURIComponent(username)}:null;}
   function restoreOrderPending(){const ctx=orderContext();if(!ctx){pendingOrder=null;return null;}if(pendingOrder&&(pendingOrder.room!==ctx.room||pendingOrder.actor!==ctx.actor||pendingOrder.username!==ctx.username))pendingOrder=null;if(pendingOrder)return pendingOrder;
     try{const p=JSON.parse(localStorage.getItem(ctx.key)||'null');if(p&&p.version===1&&p.room===ctx.room&&p.actor===ctx.actor&&p.username===ctx.username)pendingOrder={...p,status:'unknown',checked:false};}
@@ -121,20 +124,25 @@
     for(const hour of new Set([p.period,selectedHour]))try{sessionStorage.removeItem(`arena-world-draft:${ctx.username}:${ctx.room}:${hour}`);}catch{}
     for(const id of ['world-order-qty','world-order-price'])if($(id))$(id).value='';$('world-order-dialog')?.close();render();message('已结束旧草稿；原申报结果仍需核对。请选择时段开始空白申报。');
   });
-  async function act(action,body={}){
+  async function act(action,body={},retrying=false){
     const submittingOrder=action==='orders';if(submittingOrder&&restoreOrderPending()){renderOrderPending();message('本次申报仍待核查，请先核查；旧草稿不能重发。','error');return false;}
     if(busy||syncUnavailable)return false;
-    let accepted=false;
+    if(trainingOperation?.read()&&!retrying){trainingOperation.draw();message('已有推进结果待核查，请在时钟控件旁核查原状态。','error');return false;}
+    let accepted=false,progressPending=null;
     if(submittingOrder){const ctx=orderContext();pendingOrder=ctx?{...ctx,status:'submitting',day:data.room.delivery_day,period:body.hour,checked:false}:null;if(!saveOrderPending()){pendingOrder=null;renderOrderPending();message('无法保存待核查状态，尚未发送申报。','error');return false;}}
     mutationSerial++;
     setBusy(true);message('正在处理，请等待状态更新…','busy');
     try {
+      const progression=!!trainingOperation&&window.TrainingOperation.actions.has(action);
+      const pending=progression?(retrying?trainingOperation.repeat():trainingOperation.begin(action,body)):null;
+      progressPending=pending;
       const path=action==='create'?'/api/world/rooms':`/api/world/rooms/${encodeURIComponent(roomId)}/${action}`;
       const evidence=['orders','cancel','plan'].includes(action)&&data?.observation_version?{observation_version:data.observation_version}:{};
       const contextDay=deliveryDay||data?.room?.delivery_day,actionQuery=new URLSearchParams({view});
       if(!['create','retry'].includes(action)&&contextDay)actionQuery.set('delivery_day',contextDay);
-      const payload=await api(path+'?'+actionQuery,action==='create'?body:{...body,...(['orders','plan'].includes(action)?{delivery_day:data.room.delivery_day}:{}),...evidence,revision:data.room.revision});
+      const payload=await api(path+'?'+actionQuery,action==='create'?body:{...body,...(['orders','plan'].includes(action)?{delivery_day:data.room.delivery_day}:{}),...evidence,revision:pending?.revision??data.room.revision,...(pending?{expected_cursor:pending.cursor}:{})},progression);
       accepted=true;
+      if(progression)trainingOperation.finish('服务端已确认推进，请核对最新日期与时点。',pending);
       if(action==='plan')planDraft=null;
       if(payload.room){
         data=payload;roomId=payload.room.id;
@@ -161,15 +169,17 @@
       const messages={orders:'委托已提交，请查看成交与剩余量。',cancel:'委托已撤销。',retry:'同题练习已创建，原参与者的初始状态已恢复。',advance:'交割与结算已更新。','clock-pause':'仿真时钟已暂停。','clock-resume':'仿真时钟已恢复。','clock-step':'已推进一步；到达阶段边界时会自动暂停。','clock-end-trading':'交易阶段已结束，时钟已暂停。'};
       message(messages[action]||'状态已更新。');return true;
     }catch(error){
+      trainingOperation?.failed(error,progressPending);
       const messages={'recovery exceeds available production capacity':'追赶进度所需产能超过本主体可用产能，未保存计划；请选择普通生产或削峰，并结合剩余任务核对。','training end must be within 366 days of the start':'最后交割日须在训练起始日后366天以内。','stale revision':'房间状态已变化，本次未执行。已刷新，请核对后自行决定。','not a participant in this room':'本账号未在开赛前选择主体，不能进入该房间。','quantity exceeds remaining actor forecast bound':'申报量超过本人剩余预测上限，本次未执行。','trading is closed':'合约窗口已关闭，本次未执行。','contract window is closed':'合约窗口已关闭，本次未执行。','pause the clock before manual advance':'请先暂停时钟，再手动推进。','clock is not in an active phase':'当前阶段不能控制时钟。','clock is not in trading preparation':'当前已不在交易准备阶段。','clock already started':'时钟已经启动。','clock is already running':'时钟正在运行。','manual clock uses single steps':'手动模式请使用“推进一步”。','clock stopped after a processing error; inspect the saved room':'时钟因处理错误停止，请检查房间记录。','room clock is not in an active phase':'当前阶段不能推进时钟。','actor unavailable':'该主体不可用或已被选择，请刷新后另选。','finish the current world room first':'请先完成当前训练房间。'};
       const unknown=!(error.status===202&&error.restoring)&&(!error.status||error.status>=500||error.restoring);
       if(submittingOrder&&pendingOrder){if(accepted||unknown&&!(error.status===202&&error.restoring)){pendingOrder.status='unknown';pendingOrder.checked=false;saveOrderPending();}else clearOrderPending();}
-      message(accepted?'操作已提交，后续同步尚未确认；请刷新核对，不要重复提交。':unknown?'响应尚未确认，请刷新核对实际结果，不要重复提交。':messages[error.message]||`服务端拒绝：${error.message}`,'error',accepted?'sync':'action');try{await load(true);}catch(_){}return accepted;
+      message(accepted?'操作已提交，后续同步尚未确认；请刷新核对，不要重复提交。':unknown?'响应尚未确认，请核查已提交状态，不要重复提交。':messages[error.message]||`服务端拒绝：${error.message}`,'error',accepted?'sync':'action');if(error.code!=='training_response_unknown')try{await load(true);}catch(_){}return accepted;
     }finally{setBusy(false);}
   }
   function render(){
     if(archiveDownloading)disable('world-organizer-download',true);
     if(!data)return;
+    if(data.room?.clock_cursor)trainingOperation?.reconcile(data.room.clock_cursor);
     renderOrderPending();
     const teacher=!!data.viewer?.organizer||['admin','super_admin'].includes(data.account?.role),room=data.room;
     text('world-who',(data.account?.name||'训练成员')+(data.viewer?.name?' · '+data.viewer.name:''));hide('world-organizer-link',!teacher);hide('world-empty',!!room);hide('world-content',!room);if(!room)text('world-empty','尚无可进入的训练房间。成员请等待组织者建房后在企业工作台选择主体。');
@@ -240,7 +250,9 @@
     text('world-production',productionRows.length?`${portfolio?(kind==='retailer'?'代理客户任务合计':'聚合客户任务合计'):'累计任务'} ${fmt(productionRows.reduce((s,x)=>s+Number(x[taskKey]||0),0))} ${mwhProduction?'MWh':'任务单位'}；已交付 ${fmt(productionRows.reduce((s,x)=>s+Number(x[deliveredKey]??x.produced_units??0),0))}，待完成 ${fmt(productionRows.reduce((s,x)=>s+Number(x[backlogKey]??x.remaining_units??0),0))}。${portfolio?`${kind==='retailer'?'代理':'聚合'} ${clients.length} 家客户：${clients.map(c=>c.name||c.id).join('、')}。${kind==='retailer'?'小时计划与合同敞口为客户组合合计，非售电公司自有生产。':'任务来自聚合客户；小时计划还包含电池设定点，非虚拟电厂自有生产。'}`:productionRows.length>1?`含 ${productionRows.length} 项组合生产。`:''}`:own?.production_summary?`生产计划：${safe(JSON.stringify(own.production_summary))}`:'');
     if(kind==='industrial'&&own?.plan){const movable=own.plan.can_shift_load,capacity=Number(own.plan.recovery_capacity_mwh||0);$('world-plan-mode').querySelector('[value=avoid_peak]').disabled=movable===false;$('world-plan-mode').querySelector('[value=catch_up]').disabled=capacity<=0;text('world-plan-help',$('world-plan-help').textContent+` ${movable===false?'本主体没有可移动的生产时段，削峰不会改变用电曲线；该模式不可新选。':'削峰可移动弹性生产时段。'} 可恢复产能 ${fmt(capacity,3)} MWh；追赶进度还受剩余任务约束。`);}
     const r=own?.resources||{},battery=r.battery,hydro=r.hydro;text('world-resources',battery?`电池库存 ${fmt(battery.stored_mwh)} / ${fmt(battery.capacity_mwh)} MWh；功率上限 ${fmt(battery.power_mw)} MW，计划 ${fmt(battery.planned_mw)} MW（正充电、负放电），效率 ${fmt(Number(battery.efficiency)*100,0)}%。`:hydro?`水库库存 ${fmt(hydro.reservoir_m3,0)} / ${fmt(hydro.capacity_m3,0)} m³；机组状态按物理模型推进。`:'');
-    html('world-exposure',own?(own.hourly||[]).map(h=>`<tr><td>${period(h.hour??h.period)}</td><td>${fmt(h.forecast_mwh??h.forecast)}</td><td>${fmt(h.planned_meter_mwh)}</td><td>${fmt(h.contract_mwh)}</td><td>${fmt(h.uncovered_mwh)}</td><td>${fmt(h.open_quantity_mwh)}</td><td>${availableText(h,own.side)}</td><td><a href="${link('trade',h.hour??h.period)}">合约交易</a></td></tr>`).join(''):'<tr><td colspan="8">选择主体后查看本企业计划与敞口。</td></tr>');
+    html('world-exposure',own?(own.hourly||[]).map(h=>`<tr><td>${period(h.hour??h.period)}</td><td>${fmt(h.forecast_mwh??h.forecast)}</td><td>${fmt(h.planned_meter_mwh)}</td><td>${fmt(h.contract_mwh)}</td><td>${fmt(h.uncovered_mwh)}</td><td>${fmt(h.open_quantity_mwh)}</td><td>${availableText(h,own.side)}</td><td><a href="${link('trade',h.hour??h.period)}" aria-label="${period(h.hour??h.period)}进入该小时交易">进入该小时交易</a></td></tr>`).join(''):'<tr><td colspan="8">选择主体后查看本企业计划与敞口。</td></tr>');
+    const supply=hourInfo(own,selectedHour);
+    text('world-supply-help',kind==='generator'?`卖方口径：预测显示供应规模；计划、净合同和未覆盖量按供给方向记负。所选 ${period(selectedHour)} 计划供应 ${fmt(Math.max(0,-Number(supply.planned_meter_mwh||0)))} MWh，已签净售出 ${fmt(Math.max(0,-Number(supply.contract_mwh||0)))} MWh；${Number(supply.uncovered_mwh||0)<=0?'未覆盖供应 '+fmt(-Number(supply.uncovered_mwh||0)):'合同超出计划供应 '+fmt(Number(supply.uncovered_mwh||0))} MWh。负号不表示亏损；实际发电与收款以交割账单为准。`:own?'对照同一小时的计划用电、已成交净合同与未覆盖量；在途委托尚未成交。预测和计划不是已实现表计，账单在物理交割后产生。':'');
     const sides=own?.side==='both'?['buy','sell']:own?.side?[own.side]:[];
     if($('world-risk-side').dataset.actor!==own?.actor){html('world-risk-side',sides.map(s=>`<option value="${s}">${s==='buy'?'买入':'卖出'}</option>`).join(''));$('world-risk-side').dataset.actor=own?.actor||'';}
     $('world-risk-hour').value=selectedHour;riskPreview();
@@ -252,7 +264,7 @@
     const finalized=statement?.phase==='final';
     const amountLabel=finalized?'最终账单净付款':pending?'累计已知账单净付款':'累计暂计账单净付款';
     text('world-total',statement?`${amountLabel} ${fmt(statement.cumulative_known_yuan,2)} 元。已结日账 ${fmt(statement.closed_day_statement_yuan,2)} 元 + 未出日账的已实现暂计 ${fmt(statement.unbilled_known_yuan,2)} 元（${statement.unbilled_point_count||0} 点）。${pending?` ${pending} 点待参考价结算，回收金额尚未完整确认。`:''} 表计电量 ${fmt(totals?.meter_mwh,6)} MWh。`:'选择自己的主体后查看个人结算。');
-    text('world-cash-explanation',statement&&ledger.length?`已结日账：原账 ${fmt(statement.closed_day_original_yuan,2)} 元 ${signedMoney(statement.closed_day_adjustment_yuan)} 元月末经济调整 = ${fmt(statement.closed_day_statement_yuan,2)} 元。逐点原账完整保留；原始汇总与舍入差额见下方对账明细。`:'尚无已实现付款可拆分。');
+    text('world-cash-explanation',statement&&ledger.length?`已结日账：原账 ${fmt(statement.closed_day_original_yuan,2)} 元 ${signedMoney(statement.closed_day_adjustment_yuan)} 元月末经济调整 = ${fmt(statement.closed_day_statement_yuan,2)} 元。逐点原账完整保留；原始汇总与舍入差额见下方对账明细。`:'尚无已实现付款可拆分；物理交割后，这里显示原账、已有调整和净付款解释。');
     const ledgerTableForStatement=$('world-ledger')?.closest('.table-scroll')||$('world-ledger')?.closest('table');
     if(ledgerTableForStatement&&!$('world-statement-audit'))ledgerTableForStatement.insertAdjacentHTML('beforebegin','<div id="world-statement-audit" class="query-note"></div>');
     const roundingDetail=s=>{const c=s.display_components_yuan||{};return `物理计价 ${fmt(c.physical_cash_yuan,2)} 元；合同影响 ${fmt(c.contract_effect_yuan,2)} 元；${s.pending_reference_points?'已知规则回收':'规则回收'} ${fmt(c.recovery_charge_yuan,2)} 元。组件分位合计 ${fmt(s.display_component_total_yuan,2)} 元 ${signedMoney(s.component_rounding_yuan)} 元组件舍入桥 = 逐点汇总到分 ${fmt(s.rounded_point_total_yuan,2)} 元；逐点汇总到分 ${signedMoney(s.statement_rounding_yuan)} 元账单舍入桥 = 账单累计 ${fmt(s.cumulative_known_yuan,2)} 元。原始逐点汇总 ${fmt(s.raw_point_total_yuan,6)} 元；差额（逐点到分减账单）${signedMoney(s.raw_minus_statement_yuan)} 元。`;};
@@ -271,6 +283,7 @@
     renderReview(teacher,own);
   }
   function renderOrganizer(){
+    $('world-clock').append($('world-training-operation'));
     const room=data.room,o=data.organizer||{},clock=room.clock,timed=clock?.mode==='timed',running=!!clock?.running,trading=clock?.phase==='trading',delivery=clock?.phase==='delivery';
     if(room.completed)$('world-teacher').open=true;
     hide('world-start',room.started);disable('world-start',busy||room.started||!data.actors?.some(a=>a.claimed));
@@ -295,6 +308,7 @@
     if(teacher){const parent=data.room?.practice&&data.room?.parent_room_id;hide('world-parent-link',!parent);if(parent&&$('world-parent-link')){$('world-parent-link').href=link('organizer',selectedHour,parent);text('world-parent-link','查看原局 '+parent);}text('world-retry-link','返回同题练习 '+(retry.room_id||''));}
     if(!teacher){hide('world-parent-link',!data.room?.practice||!data.room?.parent_room_id||!data.own?.actor);if(data.room?.practice&&data.room.parent_room_id&&$('world-parent-link'))$('world-parent-link').href=link('enterprise',selectedHour,data.room.parent_room_id);text('world-retry-link','返回同题练习');}
     text('world-practice-help',data.room?.practice?'当前为同题练习；可查看本人的原局结果后返回。原局记录保留，练习沿用相同初始条件与外部情景，不作为公平比赛成绩。':retry.state==='created'?'本题重练已创建，仅原参与者可进入。清空练习订单、恢复初始合同和库存，使用相同种子与情景。练习不作为公平比赛成绩。':retry.state==='available'?'本局已完成，可由组织者在世界管理创建同题练习。原参与者保留主体与相同外部条件，可自行更换策略；成员刷新查看入口。':'同题练习需原局完成后由组织者创建；沿用同一训练房间、主体权限和结算规则。练习用于复盘，不作为公平比赛成绩。');
+    if(trainingOperation?.read())['world-start','world-pause','world-resume','world-step','world-end-trading','world-tick','world-finish','world-retry'].forEach(id=>disable(id,true));trainingOperation?.draw();
   }
   function riskPreview(){
     if(!$('world-risk-preview'))return;
@@ -394,7 +408,7 @@
     }catch(error){status.textContent=error.message;}
     finally{archiveDownloading=false;button.disabled=busy||syncUnavailable;}
   });
-  on('world-logout','click',async()=>{try{await api('/api/manage/logout',{});}finally{sessionStorage.removeItem('arena-management-token');sessionStorage.removeItem('arena-training-session');localStorage.removeItem('elec-trade-arena-room-v1');Object.keys(sessionStorage).filter(k=>k.startsWith('arena-world-draft:')).forEach(k=>sessionStorage.removeItem(k));location.href='/login';}});
+  on('world-logout','click',async()=>{try{await api('/api/manage/logout',{});}finally{sessionStorage.removeItem('arena-management-token');sessionStorage.removeItem('arena-management-username');sessionStorage.removeItem('arena-training-session');localStorage.removeItem('elec-trade-arena-room-v1');Object.keys(sessionStorage).filter(k=>k.startsWith('arena-world-draft:')).forEach(k=>sessionStorage.removeItem(k));location.href='/login';}});
   if($('world-date')){const trading=new Date();while([0,6].includes(trading.getDay()))trading.setDate(trading.getDate()+1);trading.setDate(trading.getDate()+2);$('world-date').value=`${trading.getFullYear()}-${String(trading.getMonth()+1).padStart(2,'0')}-${String(trading.getDate()).padStart(2,'0')}`;window.TrainingSetup?.update();}
   bindContext();load().catch(e=>message(e.message,'error'));
   const timer=setInterval(()=>{if(!busy&&!reading&&!document.hidden&&(!data?.room?.completed||syncUnavailable))load().catch(e=>message(e.message,'error','sync'));},3000);

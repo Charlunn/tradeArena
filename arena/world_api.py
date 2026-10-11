@@ -116,6 +116,7 @@ def snapshot(server, rid, room, account, data, view, query, *, issue_observation
                     "market_state": market_state(room), "closed": market_state(room) != "open", "steps": room.current_point,
                     "total_physical_steps": ((room.training_end_day - room.start_day).days + 1) * 96,
                     "committed_physical_steps": len(room.physical.rows), "clock": room.clock.snapshot(),
+                    "clock_cursor": room.clock_cursor(),
                     "rules_version": room.rules.version, "scripted_opponent": room.npc_enabled,
                     "practice": getattr(room, "practice", False), "parent_room_id": getattr(room, "parent_room_id", None)},
            "public_world": {k: deepcopy(world.get(k)) for k in ("step", "time", "weather", "public_notices", "last_prices")},
@@ -280,7 +281,10 @@ def act(server, rid, room, account, data, action, body):
               "cancel": {"order_id"}, "plan": {"mode", "available_fraction", "battery_mw", "delivery_day"},
               "advance": {"steps"}, "start": set(), "clock-pause": set(), "clock-resume": set(),
               "clock-step": set(), "clock-end-trading": set(), "ai-round": set()}
-    if action not in fields or set(body) - fields[action] - {"revision", "observation_version"}:
+    extra = {"revision", "observation_version"}
+    if action in {"clock-step", "clock-end-trading", "advance"}:
+        extra.add("expected_cursor")
+    if action not in fields or set(body) - fields[action] - extra:
         raise ValueError("invalid or unknown fields")
     token, seat = identity(room, rid, account, data)
     if action == "claim":
@@ -289,6 +293,8 @@ def act(server, rid, room, account, data, action, body):
         account["room_id"], account["seat_id"] = rid, target; server.save_room(rid, room); server.MANAGEMENT.save(data); return
     if action in {"start", "clock-pause", "clock-resume", "clock-step", "clock-end-trading", "advance", "ai-round"}:
         admin(account)
+        if action in {"clock-step", "clock-end-trading", "advance"} and "expected_cursor" in body:
+            server.check_progress_cursor(room, body)
         if action == "start": server._start_room_clock(room, rid, room.clock_cursor())
         elif action in {"clock-pause", "clock-resume"}: server._change_room_clock(room, rid, action.split("-")[-1])
         elif action == "clock-end-trading": server._end_clock_trading(room, rid)
