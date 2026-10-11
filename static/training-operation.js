@@ -6,6 +6,18 @@
   const cursorKeys = ['trading_day','is_trading_day','current_point','started','finished'];
   const sameCursor = (a,b) => !!a && !!b && cursorKeys.every(key => a[key] === b[key]);
   const copy = value => JSON.parse(JSON.stringify(value));
+  function forEndpoint(record,endpoint) {
+    let action=record.action,body=copy(record.body||{});
+    if(action==='advance'&&body.steps!=null&&![1,96].includes(body.steps))
+      throw new Error('原推进步数无法核实，未发送重试。');
+    if(endpoint==='room') {
+      if(action==='advance'){if(body.steps===1)action='tick';body={};}
+    } else if(endpoint==='world') {
+      if(action==='tick'){action='advance';body={steps:1};}
+      else if(action==='advance')body={steps:body.steps??96};
+    } else throw new Error('无效的推进入口，未发送重试。');
+    return {action,body};
+  }
   function context(account,room,requestedRoom) {
     const username=account?.username||sessionStorage.getItem('arena-management-username');
     if(!username)return {};
@@ -114,5 +126,5 @@
     draw();
     return {read,begin,repeat,reconcile,failed,draw,finish,sameCursor};
   }
-  window.TrainingOperation={actions,request,mount,sameCursor,context};
+  window.TrainingOperation={actions,request,mount,sameCursor,context,forEndpoint};
 })();

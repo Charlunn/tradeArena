@@ -15,7 +15,7 @@
   const clockButtons=['start-room','manage-ai','manage-tick','manage-day','manage-auction-clear','clock-pause','clock-resume','clock-step','clock-end-trading'];
   const trainingOperation=window.TrainingOperation.mount($('training-operation'),()=>window.TrainingOperation.context(overview?.account,overview?.room,new URLSearchParams(location.search).get('world')||new URLSearchParams(location.search).get('room')),{
     busy:()=>trainingBusy,check:load,
-    retry:pending=>runTrainingAction(()=>roomAction(pending.action,{},true),'正在核查后重试本次原状态…','推进状态已核实',true)
+    retry:pending=>runTrainingAction(()=>roomAction(pending.action,pending.body,true),'正在核查后重试本次原状态…','推进状态已核实',true)
   });
   const secondsText=value=>{const n=Math.max(0,Math.ceil(Number(value)||0));return `${Math.floor(n/60)}分${String(n%60).padStart(2,'0')}秒`;};
   const phaseText=value=>({trading:'交易阶段',delivery:'交割阶段',review:'日结算',preparation:'开赛准备'})[value]||value||'待开赛';
@@ -201,10 +201,11 @@
     const session=overview?.room_session;if(!session)throw new Error('请先创建培训房间');
     const progression=window.TrainingOperation.actions.has(action);
     const pending=progression?(retrying?trainingOperation.repeat():trainingOperation.begin(action,body||{})):null;
-    const requestBody=progression?{...body,expected_cursor:pending.cursor,response_view:'cursor'}:body;
+    const intent=pending?window.TrainingOperation.forEndpoint(pending,'room'):{action,body};
+    const requestBody=progression?{...intent.body,expected_cursor:pending.cursor,response_view:'cursor'}:body;
     const options={method:requestBody===undefined?'GET':'POST',headers:{'Content-Type':'application/json',Authorization:`Bearer ${session.token}`},...(requestBody===undefined?{}:{body:JSON.stringify(requestBody)})};
     try{
-      const result=progression?await window.TrainingOperation.request(`/api/rooms/${session.id}/${action}`,options):await fetch(`/api/rooms/${session.id}/${action}`,options).then(async response=>({response,payload:await response.json()}));
+      const result=progression?await window.TrainingOperation.request(`/api/rooms/${session.id}/${intent.action}`,options):await fetch(`/api/rooms/${session.id}/${action}`,options).then(async response=>({response,payload:await response.json()}));
       const {response,payload}=result;if(!response.ok || payload.code==='room_restoring'){const error=new Error(payload.error||'训练操作失败');error.code=payload.code;error.status=response.status;throw error;}
       if(progression)trainingOperation.finish('服务端已确认推进；正在读取最新房间状态。',pending);return payload;
     }catch(error){error.trainingPending=pending;throw error;}

@@ -1719,6 +1719,9 @@ class ArenaHandler(BaseHTTPRequestHandler):
             ("static", "room-reference.css"): ("room-reference.css", "text/css; charset=utf-8"),
             ("static", "manage-bulk.css"): ("manage-bulk.css", "text/css; charset=utf-8"),
             ("static", "manage.js"): ("manage.js", "text/javascript; charset=utf-8"),
+            ("static", "training-setup.js"): ("training-setup.js", "text/javascript; charset=utf-8"),
+            ("static", "room-recovery.js"): ("room-recovery.js", "text/javascript; charset=utf-8"),
+            ("static", "training-operation.js"): ("training-operation.js", "text/javascript; charset=utf-8"),
         }
         entry = files.get(tuple(parts))
         if entry is None:

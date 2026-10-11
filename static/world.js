@@ -136,11 +136,12 @@
       const progression=!!trainingOperation&&window.TrainingOperation.actions.has(action);
       const pending=progression?(retrying?trainingOperation.repeat():trainingOperation.begin(action,body)):null;
       progressPending=pending;
-      const path=action==='create'?'/api/world/rooms':`/api/world/rooms/${encodeURIComponent(roomId)}/${action}`;
+      const intent=pending?window.TrainingOperation.forEndpoint(pending,'world'):{action,body};
+      const path=action==='create'?'/api/world/rooms':`/api/world/rooms/${encodeURIComponent(roomId)}/${intent.action}`;
       const evidence=['orders','cancel','plan'].includes(action)&&data?.observation_version?{observation_version:data.observation_version}:{};
       const contextDay=deliveryDay||data?.room?.delivery_day,actionQuery=new URLSearchParams({view});
       if(!['create','retry'].includes(action)&&contextDay)actionQuery.set('delivery_day',contextDay);
-      const payload=await api(path+'?'+actionQuery,action==='create'?body:{...body,...(['orders','plan'].includes(action)?{delivery_day:data.room.delivery_day}:{}),...evidence,revision:pending?.revision??data.room.revision,...(pending?{expected_cursor:pending.cursor}:{})},progression);
+      const payload=await api(path+'?'+actionQuery,action==='create'?body:{...intent.body,...(['orders','plan'].includes(action)?{delivery_day:data.room.delivery_day}:{}),...evidence,revision:pending?.revision??data.room.revision,...(pending?{expected_cursor:pending.cursor}:{})},progression);
       accepted=true;
       if(progression)trainingOperation.finish('服务端已确认推进，请核对最新日期与时点。',pending);
       if(action==='plan')planDraft=null;

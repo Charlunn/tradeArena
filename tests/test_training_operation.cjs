@@ -22,6 +22,22 @@ function mount(env,ctx,busy=()=>false) {
   const operation=env.api.mount(node,ctx,{busy,check:async()=>{},retry:()=>{}});
   return {operation,node};
 }
+test('cross-page retry keeps the original tick or day meaning in either API',()=>{
+  const {api}=environment();
+  const cases=[
+    [{action:'advance',body:{steps:1}},'room',{action:'tick',body:{}}],
+    [{action:'advance',body:{steps:96}},'room',{action:'advance',body:{}}],
+    [{action:'tick',body:{}},'world',{action:'advance',body:{steps:1}}],
+    [{action:'advance',body:{}},'world',{action:'advance',body:{steps:96}}]
+  ];
+  for(const [intent,endpoint,expected] of cases){
+    const record={...intent,cursor:{...cursor},revision:17,started_at:123};
+    const before=JSON.stringify(record);
+    assert.equal(JSON.stringify(api.forEndpoint(record,endpoint)),JSON.stringify(expected));
+    assert.equal(JSON.stringify(record),before);
+  }
+  assert.throws(()=>api.forEndpoint({action:'advance',body:{steps:3}},'room'),/未发送重试/);
+});
 test('reload shows scoped pending before initial GET; cannot silently begin another advance',()=>{
   const env=environment(),room={id:'synthetic-room',clock_cursor:{...cursor},revision:17};
   const original=mount(env,()=>env.api.context({username:'teacher'},room));
