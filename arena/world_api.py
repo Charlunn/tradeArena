@@ -282,7 +282,7 @@ def act(server, rid, room, account, data, action, body):
               "advance": {"steps"}, "start": set(), "clock-pause": set(), "clock-resume": set(),
               "clock-step": set(), "clock-end-trading": set(), "ai-round": set()}
     extra = {"revision", "observation_version"}
-    if action in {"clock-step", "clock-end-trading", "advance"}:
+    if action in {"start", "clock-step", "clock-end-trading", "advance"}:
         extra.add("expected_cursor")
     if action not in fields or set(body) - fields[action] - extra:
         raise ValueError("invalid or unknown fields")
@@ -293,7 +293,7 @@ def act(server, rid, room, account, data, action, body):
         account["room_id"], account["seat_id"] = rid, target; server.save_room(rid, room); server.MANAGEMENT.save(data); return
     if action in {"start", "clock-pause", "clock-resume", "clock-step", "clock-end-trading", "advance", "ai-round"}:
         admin(account)
-        if action in {"clock-step", "clock-end-trading", "advance"} and "expected_cursor" in body:
+        if action in {"start", "clock-step", "clock-end-trading", "advance"} and "expected_cursor" in body:
             server.check_progress_cursor(room, body)
         if action == "start": server._start_room_clock(room, rid, room.clock_cursor())
         elif action in {"clock-pause", "clock-resume"}: server._change_room_clock(room, rid, action.split("-")[-1])

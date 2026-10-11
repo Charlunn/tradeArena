@@ -1,8 +1,8 @@
 /* Organizer progression only: preserve uncertainty; never retry automatically. */
 (() => {
   'use strict';
-  const actions = new Set(['advance', 'tick', 'clock-step', 'clock-end-trading']);
-  const labels = {advance:'推进到下一天',tick:'推进15分钟','clock-step':'推进一步','clock-end-trading':'结束交易阶段'};
+  const actions = new Set(['start', 'advance', 'tick', 'clock-step', 'clock-end-trading']);
+  const labels = {start:'开赛',advance:'推进到下一天',tick:'推进15分钟','clock-step':'推进一步','clock-end-trading':'结束交易阶段'};
   const cursorKeys = ['trading_day','is_trading_day','current_point','started','finished'];
   const sameCursor = (a,b) => !!a && !!b && cursorKeys.every(key => a[key] === b[key]);
   const copy = value => JSON.parse(JSON.stringify(value));
@@ -36,7 +36,7 @@
       return {response,payload:await response.json()};
     } catch(error) {
       if(controller.signal.aborted) {
-        const unknown = new Error('等待响应超过60秒，推进结果尚未确认；请核查，勿重复推进。');
+        const unknown = new Error('等待响应超过60秒，操作或页面同步尚未确认；请核查，勿重复提交。');
         unknown.code = 'training_response_unknown';
         throw unknown;
       }
@@ -94,37 +94,46 @@
       if(!sameCursor(pending.cursor,cursor)) {
         finish('已核实房间状态变化：'+cursor.trading_day+'，第'+cursor.current_point+'/96点。请核对当前进度；旧状态不能再次推进。');
       } else {
-        checkedKey=key();notice='已读取服务端，原状态尚未变化。如需重试，只能重试本次原状态；服务端会拒绝重复推进。';draw();
+        checkedKey=key();notice=pending.acknowledged?'已读取服务端，但本页尚未核实新状态；请继续核查，不能重发已确认操作。':'已读取服务端，原状态尚未变化。如需重试，只能重试本次原状态；服务端会拒绝重复推进。';draw();
       }
+    }
+    function acknowledge(record) {
+      const pending=read();
+      if(!pending||pending.invalid||!record||pending.started_at!==record.started_at||
+         pending.action!==record.action||!sameCursor(pending.cursor,record.cursor))return false;
+      write({...pending,acknowledged:true});checkedKey='';
+      notice='服务端已确认'+labels[pending.action]+'；正在读取并显示最新房间状态，勿重复提交。';draw();return true;
     }
     function repeat() {
       const pending=read(),ctx=context();
+      if(pending?.acknowledged)throw new Error('服务端已确认本次操作，请继续核查页面同步；不能重发。');
       if(!pending||pending.invalid||checkedKey!==key()||!sameCursor(pending.cursor,ctx?.room?.clock_cursor))
         throw new Error('请先核查服务端当前状态，未发送重试。');
       checkedKey='';notice='';draw();return pending;
     }
     function failed(error,record=read()) {
-      if([400,403,404,409].includes(error.status))finish('服务端拒绝本次请求：'+error.message+' 请核对当前进度。',record);
+      if(read()?.acknowledged){checkedKey='';notice='服务端已确认操作，页面同步尚未完成；请继续核查，勿重复提交。';draw();}
+      else if([400,403,404,409].includes(error.status))finish('服务端拒绝本次请求：'+error.message+' 请核对当前进度。',record);
       else {checkedKey='';notice='响应尚未确认；请核查已提交状态。时间仅为等待时长，不代表服务端仍在计算。';draw();}
     }
     function draw() {
       const pending=read();container.hidden=!pending&&!notice;
       if(!pending){status.textContent=notice;checkButton.hidden=true;retryButton.hidden=true;return;}
       checkButton.hidden=false;checkButton.disabled=checking;
-      retryButton.hidden=!!pending.invalid;retryButton.disabled=busy()||checking||checkedKey!==key();
+      retryButton.hidden=!!pending.invalid||!!pending.acknowledged;retryButton.disabled=busy()||checking||checkedKey!==key();
       if(pending.invalid){status.textContent='推进待核查记录无法读取。新的推进已锁定，请联系组织者核查原状态。';return;}
       const seconds=Math.max(0,Math.floor((Date.now()-pending.started_at)/1000));
       const elapsed=Math.floor(seconds/60)+'分'+String(seconds%60).padStart(2,'0')+'秒';
       const operation=pending.action==='advance'&&pending.body.steps===1?'推进15分钟':labels[pending.action];
       status.textContent=operation+' · 原状态 '+pending.cursor.trading_day+' 第'+pending.cursor.current_point+'/96点 · 已等待 '+elapsed+'。'+
-        (checking?'正在核查服务端已提交状态。':busy()?'正在等待响应，勿重复推进。':'结果待核查，刷新页面不会解除本次保护。')+' '+notice;
+        (checking?'正在核查服务端已提交状态。':pending.acknowledged?'已确认处理，页面同步待核查；刷新不会解除保护。':busy()?'正在等待响应，勿重复提交。':'结果待核查，刷新页面不会解除本次保护。')+' '+notice;
     }
-    checkButton.onclick=async()=>{if(checking)return;checking=true;draw();try{await check();}finally{checking=false;draw();}};
+    checkButton.onclick=async()=>{if(checking)return;checking=true;draw();try{await check();}catch(error){checkedKey='';notice='核查读取或显示失败：'+error.message+'。原待核查状态保留，未重发操作。';}finally{checking=false;draw();}};
     retryButton.onclick=()=>{if(retryButton.disabled)return;const pending=read();if(pending&&!pending.invalid)retry(pending);};
     const timer=setInterval(draw,1000);
     window.addEventListener('pagehide',()=>clearInterval(timer));
     draw();
-    return {read,begin,repeat,reconcile,failed,draw,finish,sameCursor};
+    return {read,begin,repeat,reconcile,acknowledge,failed,draw,finish,sameCursor};
   }
   window.TrainingOperation={actions,request,mount,sameCursor,context,forEndpoint};
 })();

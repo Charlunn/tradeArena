@@ -50,6 +50,24 @@ test('reload shows scoped pending before initial GET; cannot silently begin anot
   assert.throws(()=>next.operation.repeat(),/先核查/);
   assert.equal(next.node.children[2].disabled,true);
 });
+test('start acknowledgement survives refresh and sync failure, never permits resending',()=>{
+  const env=environment(),room={id:'synthetic-room',clock_cursor:{...cursor,current_point:0,started:false},revision:17};
+  const {operation,node}=mount(env,()=>env.api.context({username:'teacher'},room));
+  const original=operation.begin('start');
+  assert.match(node.children[0].textContent,/开赛/);
+  operation.acknowledge(original);
+  operation.failed(Object.assign(Error('sync denied'),{status:403}));
+  assert.equal(operation.read().acknowledged,true);
+  assert.equal(node.children[2].hidden,true);
+  const refreshed=mount(environment(env),()=>env.api.context(undefined,undefined,room.id));
+  assert.equal(refreshed.operation.read().action,'start');
+  assert.match(refreshed.node.children[0].textContent,/同步待核查/);
+  refreshed.operation.reconcile(room.clock_cursor);
+  assert.throws(()=>refreshed.operation.repeat(),/不能重发/);
+  room.clock_cursor={...cursor,current_point:40,started:true};
+  refreshed.operation.reconcile(room.clock_cursor);
+  assert.equal(refreshed.operation.read(),null);
+});
 test('explicit checked retry keeps original cursor/revision, never a freshly captured intent',()=>{
   const env=environment();let room={id:'synthetic-room',clock_cursor:{...cursor},revision:17};
   const {operation}=mount(env,()=>({username:'teacher',room}));

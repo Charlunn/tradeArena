@@ -143,7 +143,7 @@
       if(!['create','retry'].includes(action)&&contextDay)actionQuery.set('delivery_day',contextDay);
       const payload=await api(path+'?'+actionQuery,action==='create'?body:{...intent.body,...(['orders','plan'].includes(action)?{delivery_day:data.room.delivery_day}:{}),...evidence,revision:pending?.revision??data.room.revision,...(pending?{expected_cursor:pending.cursor}:{})},progression);
       accepted=true;
-      if(progression)trainingOperation.finish('服务端已确认推进，请核对最新日期与时点。',pending);
+      if(progression)trainingOperation.acknowledge(pending);
       if(action==='plan')planDraft=null;
       if(payload.room){
         data=payload;roomId=payload.room.id;
@@ -164,7 +164,7 @@
       // retry-date recovery, and every uncertain/error path below.
       const directSnapshot=payload.room&&payload.public_world&&Array.isArray(payload.history)&&
         (action==='create'||payload.room.delivery_day===(deliveryDay||contextDay||payload.room.delivery_day));
-      if(directSnapshot){syncUnavailable=false;document.body.dataset.worldSync='ready';}
+      if(directSnapshot){syncUnavailable=false;document.body.dataset.worldSync='ready';render();}
       const synced=directSnapshot?true:await load(true);if(synced===false){if(submittingOrder&&pendingOrder){pendingOrder.status='unknown';pendingOrder.checked=false;saveOrderPending();renderOrderPending();}message('操作已提交；房间同步尚未完成，请等待恢复后核对，不要重复提交。','error','sync');return true;}
       if(submittingOrder)clearOrderPending();
       const messages={orders:'委托已提交，请查看成交与剩余量。',cancel:'委托已撤销。',retry:'同题练习已创建，原参与者的初始状态已恢复。',advance:'交割与结算已更新。','clock-pause':'仿真时钟已暂停。','clock-resume':'仿真时钟已恢复。','clock-step':'已推进一步；到达阶段边界时会自动暂停。','clock-end-trading':'交易阶段已结束，时钟已暂停。'};
@@ -180,7 +180,7 @@
   function render(){
     if(archiveDownloading)disable('world-organizer-download',true);
     if(!data)return;
-    if(data.room?.clock_cursor)trainingOperation?.reconcile(data.room.clock_cursor);
+    const pendingBeforeRender=trainingOperation?.read();
     renderOrderPending();
     const teacher=!!data.viewer?.organizer||['admin','super_admin'].includes(data.account?.role),room=data.room;
     text('world-who',(data.account?.name||'训练成员')+(data.viewer?.name?' · '+data.viewer.name:''));hide('world-organizer-link',!teacher);hide('world-empty',!!room);hide('world-content',!room);if(!room)text('world-empty','尚无可进入的训练房间。成员请等待组织者建房后在企业工作台选择主体。');
@@ -198,6 +198,8 @@
     if(view==='organizer')renderOrganizer();
     if(view==='trade')renderTrade();
     if(view==='enterprise')renderEnterprise(teacher);
+    if(data.room?.clock_cursor)trainingOperation?.reconcile(data.room.clock_cursor);
+    if(view==='organizer'&&pendingBeforeRender&&!trainingOperation?.read())renderOrganizer();
   }
   function renderPublic(){
     const w=data.public_world||{},weather=w.weather||{};

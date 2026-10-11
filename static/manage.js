@@ -5,7 +5,7 @@
   if (!token) { location.replace('/login'); return; }
   let overview;
   let restoreTimer;
-  let loadInFlight=false;
+  let loadTask=null;
   let createPreview = [];
   let assignPreview = [];
   let decisionReport;
@@ -47,8 +47,8 @@
   const memberFeedback = (text, kind='') => { const node=$('member-feedback'); node.textContent=text; node.className=`form-feedback ${kind}`; };
   async function api(path, body) {
     const options={method:body===undefined?'GET':'POST',headers:{'Content-Type':'application/json',Authorization:`Bearer ${token}`},...(body===undefined?{}:{body:JSON.stringify(body)})};
-    const {response,payload}=body===undefined&&path==='/api/manage/overview'&&trainingOperation?.read()?await window.TrainingOperation.request(path,options):await fetch(path,options).then(async response=>({response,payload:await response.json()}));
-    if(!response.ok || payload.code==='room_restoring') {const error=new Error(payload.error || '请求失败');error.code=payload.code;error.restoring=payload.restoring;throw error;}
+    const {response,payload}=body===undefined&&path==='/api/manage/overview'?await window.TrainingOperation.request(path,options):await fetch(path,options).then(async response=>({response,payload:await response.json()}));
+    if(!response.ok || payload.code==='room_restoring') {const error=new Error(payload.error || '请求失败');error.code=payload.code;error.status=response.status;error.restoring=payload.restoring;throw error;}
     return payload;
   }
   function enterRoom(session) {
@@ -68,7 +68,7 @@
   }
   function renderAdmin() {
     $('admin-panel').hidden=false;
-    $('management-training-controls').append($('training-operation'));
+    $('room-actions').append($('training-operation'));
     const isSuper=overview.account.role==='super_admin';
     $('role-label').textContent=isSuper?'超级管理员':'管理员';
     $('administrator-section').hidden=!isSuper;
@@ -145,9 +145,12 @@
     $('member-enter').hidden=!overview.room_session;
     if(!$('self-panel').hidden){const chosen=$('self-seat').value;if(document.activeElement!==$('self-seat')){$('self-seat').innerHTML=seatOptions($('seat-search').value.trim(),'', $('self-direction').value,$('self-kind').value);$('self-seat').value=chosen;if(chosen&&!$('self-seat').value)message('刚才选择的主体已不可用，请重新选择空闲主体。');} updateSelfDescription(); }
   }
-  async function load() {
-    if(loadInFlight)return;
-    loadInFlight=true;
+  function load(fresh=false) {
+    if(loadTask)return fresh?loadTask.then(()=>load()):loadTask;
+    loadTask=loadOverview().finally(()=>{loadTask=null;});
+    return loadTask;
+  }
+  async function loadOverview() {
     clearTimeout(restoreTimer);
     if(!overview)message('正在加载比赛状态…');
     try {
@@ -172,16 +175,17 @@
         $('restore-progress-text').textContent=window.RoomRecovery.describe(status);
         // One advance may replay an entire day; operation counts are not an ETA.
         $('restore-progress').removeAttribute('value');
-        message('');restoreTimer=setTimeout(load,2000);
+        message('');restoreTimer=setTimeout(()=>load().catch(()=>{}),2000);
       } else if(error.code==='room_restore_failed') {
         overview=undefined;$('admin-panel').hidden=true;$('member-panel').hidden=true;$('training-next').hidden=true;
         $('restore-panel').hidden=false;$('nav-room').setAttribute('aria-disabled','true');
         $('restore-title').textContent='房间恢复失败';$('restore-help').hidden=true;$('restore-progress').hidden=true;
         $('restore-progress-text').textContent='恢复未完成，未执行交易操作。请联系组织者检查服务记录。';message(error.message,true);
       } else if(error.message.includes('登录'))location.replace('/login');else message(error.message,true);
-    } finally {loadInFlight=false;}
+      throw error;
+    }
   }
-  $('restore-check').onclick=load;
+  $('restore-check').onclick=()=>load().catch(()=>{});
   window.addEventListener('pagehide',()=>clearTimeout(restoreTimer));
   $('logout').onclick=async()=>{try{await api('/api/manage/logout',{});}catch{}sessionStorage.removeItem('arena-management-token');sessionStorage.removeItem('arena-management-username');sessionStorage.removeItem('arena-training-session');localStorage.removeItem('elec-trade-arena-room-v1');location.replace('/login');};
   $('clock-mode').onchange=()=>{const manual=$('clock-mode').value==='manual';$('clock-trading-field').hidden=manual;$('clock-delivery-field').hidden=manual;$('clock-trading-seconds').disabled=manual;$('clock-delivery-seconds').disabled=manual;};$('clock-mode').onchange();
@@ -196,28 +200,31 @@
   $('room-range').onchange=syncCreateFields;$('start-day').onchange=syncCreateFields;
   let roomCreating=false;
   $('create-room').onsubmit=async e=>{e.preventDefault();if(roomCreating||!$('create-room').reportValidity())return;roomCreating=true;const submit=$('create-room').querySelector('[type=submit]');submit.disabled=true;try{const clock={mode:$('clock-mode').value,...($('clock-mode').value==='timed'?{trading_seconds:Number($('clock-trading-seconds').value),delivery_seconds_per_step:Number($('clock-delivery-seconds').value)}:{})};const result=await api('/api/manage/room',{start_day:$('start-day').value,seed:Number($('seed').value),clock,horizon_days:$('room-range').value==='single'?1:null,...($('room-range').value==='custom'?{training_end_day:$('room-end-day').value}:{}),physical_options:{scenario:$('room-scenario').value,npc_enabled:$('room-npc').value==='true'}});message('培训房间已创建，请分配主体后开赛。');await load();}catch(error){message(friendlyError(error.message),true);}finally{roomCreating=false;submit.disabled=false;}};
-  $('start-room').onclick=()=>runTrainingAction(()=>api('/api/manage/start',{}),'正在开赛…','比赛已开始，成员可进入交易房间。');
+  $('start-room').onclick=()=>runTrainingAction(()=>roomAction('start',{}),'正在提交开赛…','比赛已开始，成员可进入交易房间。');
   async function roomAction(action,body,retrying=false){
     const session=overview?.room_session;if(!session)throw new Error('请先创建培训房间');
     const progression=window.TrainingOperation.actions.has(action);
     const pending=progression?(retrying?trainingOperation.repeat():trainingOperation.begin(action,body||{})):null;
     const intent=pending?window.TrainingOperation.forEndpoint(pending,'room'):{action,body};
-    const requestBody=progression?{...intent.body,expected_cursor:pending.cursor,response_view:'cursor'}:body;
-    const options={method:requestBody===undefined?'GET':'POST',headers:{'Content-Type':'application/json',Authorization:`Bearer ${session.token}`},...(requestBody===undefined?{}:{body:JSON.stringify(requestBody)})};
+    const starting=intent.action==='start';
+    const requestBody=progression?{...intent.body,expected_cursor:pending.cursor,...(starting?{room_id:pending.room}:{response_view:'cursor'})}:body;
+    const path=starting?'/api/manage/start':`/api/rooms/${session.id}/${intent.action}`;
+    const options={method:requestBody===undefined?'GET':'POST',headers:{'Content-Type':'application/json',Authorization:`Bearer ${starting?token:session.token}`},...(requestBody===undefined?{}:{body:JSON.stringify(requestBody)})};
     try{
-      const result=progression?await window.TrainingOperation.request(`/api/rooms/${session.id}/${intent.action}`,options):await fetch(`/api/rooms/${session.id}/${action}`,options).then(async response=>({response,payload:await response.json()}));
+      const result=progression?await window.TrainingOperation.request(path,options):await fetch(path,options).then(async response=>({response,payload:await response.json()}));
       const {response,payload}=result;if(!response.ok || payload.code==='room_restoring'){const error=new Error(payload.error||'训练操作失败');error.code=payload.code;error.status=response.status;throw error;}
-      if(progression)trainingOperation.finish('服务端已确认推进；正在读取最新房间状态。',pending);return payload;
+      if(progression)trainingOperation.acknowledge(pending);return payload;
     }catch(error){error.trainingPending=pending;throw error;}
   }
   async function runTrainingAction(operation,pending,success,retrying=false){
     if(trainingBusy)return;
     if(trainingOperation?.read()&&!retrying){trainingOperation.draw();message('已有推进结果待核查，请在推进控件旁核查原状态。',true);return;}
     trainingBusy=true;clockButtons.forEach(id=>$(id).disabled=true);
-    message(pending+' 正在计算和保存比赛，请等待结果。');
-    const slow=setTimeout(()=>message(pending+' 计算尚未完成，请保留本页，勿重复提交。'),5000);
-    try{const result=await operation();clearTimeout(slow);await load();message(typeof success==='function'?success(result):success);}
-    catch(error){trainingOperation?.failed(error,error.trainingPending);const detail=friendlyError(error.message);if(['room_restoring','room_restore_failed','room_restore_busy','progress_cursor_changed'].includes(error.code)){message(detail,true);await load();}else message(detail+'；请核查已提交状态，勿重复推进。',true);}
+    message(pending+' 正在等待服务端响应，勿重复提交。');
+    const slow=setTimeout(()=>message(pending+' 响应尚未确认；等待时长不代表仍在计算，请保留本页核查。'),5000);
+    let confirmed=false;
+    try{const result=await operation();confirmed=true;clearTimeout(slow);message('服务端已确认操作，正在读取并显示最新房间状态…');await load(true);if(trainingOperation?.read()?.acknowledged){message('服务端已确认操作，但本页尚未核实新状态；请继续核查，勿重复提交。',true);return;}message(typeof success==='function'?success(result):success);}
+    catch(error){trainingOperation?.failed(error,error.trainingPending);const detail=friendlyError(error.message);message((confirmed?'操作已确认，页面同步失败：':'操作响应尚未确认或被拒绝：')+detail+'；请核查已提交状态，勿重复提交。',true);if(!confirmed&&['room_restoring','room_restore_failed','room_restore_busy','progress_cursor_changed'].includes(error.code))try{await load();}catch{}}
     finally{clearTimeout(slow);trainingBusy=false;clockButtons.forEach(id=>$(id).disabled=false);if(overview?.room)renderClock(overview.room);trainingOperation?.draw();}
   }
   for(const [id,action] of [['manage-ai','ai-round'],['manage-tick','tick'],['manage-day','advance']])$(id).onclick=()=>runTrainingAction(()=>roomAction(action,{}),action==='advance'?'正在推进到下一天…':'正在更新比赛…','比赛状态已更新');
@@ -340,7 +347,7 @@
   let createDateEdited=false;$('start-day').addEventListener('input',()=>{createDateEdited=true;});
   const now=new Date();$('start-day').value=usableStart(now.toISOString().slice(0,10));syncCreateFields();
   fetch('/api/meta').then(r=>r.json()).then(meta=>{if(!createDateEdited&&document.activeElement!==$('start-day')){$('start-day').value=usableStart(meta.default_start_day);syncCreateFields();}}).catch(()=>{});
-  load().then(()=>{if(new URLSearchParams(location.search).get('room')==='missing')message('请先开培训房间；成员还需分配或自选主体后才能进入。');});
-  const memberTimer=setInterval(()=>{if(overview?.account.role==='member'&&!document.hidden)load();},5000);
+  load().then(()=>{if(new URLSearchParams(location.search).get('room')==='missing')message('请先开培训房间；成员还需分配或自选主体后才能进入。');}).catch(()=>{});
+  const memberTimer=setInterval(()=>{if(overview?.account.role==='member'&&!document.hidden)load().catch(()=>{});},5000);
   window.addEventListener('pagehide',()=>clearInterval(memberTimer));
 })();

@@ -133,3 +133,54 @@ class TrainingProgressHTTPTests(WorldAPITestCase):
         self.assertEqual(status, 409)
         self.assertEqual(rejected["code"], "progress_cursor_changed")
         self.assertEqual(self.room.current_point, 41)
+
+    def test_lost_start_response_keeps_one_start_and_rejects_old_state_or_wrong_room(self):
+        self.rid, self.room = self.create_room()
+
+        def managed(path, body=None, token=None):
+            request = Request(self.origin + path,
+                data=None if body is None else json.dumps(body).encode(),
+                headers={"Content-Type": "application/json", **({"Authorization": "Bearer " + token} if token else {})})
+            try:
+                with urlopen(request, timeout=15) as response:
+                    return response.status, json.load(response)
+            except HTTPError as error:
+                with error:
+                    return error.code, json.load(error)
+
+        admin = managed("/api/manage/login", {"username": "admin", "password": "test-password-123"})[1]["token"]
+        member = managed("/api/manage/login", {"username": "alice", "password": "test-password-123"})[1]["token"]
+        body = {"room_id": self.rid, "expected_cursor": self.room.clock_cursor()}
+        before = deepcopy(self.room.commands)
+        self.assertEqual(managed("/api/manage/start", {**body, "room_id": "wrong-room"}, admin)[0], 409)
+        self.assertEqual(managed("/api/manage/start", body, member)[0], 403)
+        malformed = deepcopy(body)
+        malformed["expected_cursor"]["current_point"] = False
+        self.assertEqual(managed("/api/manage/start", malformed, admin)[0], 400)
+        self.assertEqual(self.room.commands, before)
+        original = server.ArenaHandler._write
+
+        def disconnected(handler, data):
+            if handler.path == "/api/manage/start":
+                with patch.object(handler.wfile, "write", side_effect=BrokenPipeError("synthetic start disconnect")):
+                    return original(handler, data)
+            return original(handler, data)
+
+        with patch.object(server.ArenaHandler, "_write", disconnected):
+            with self.assertRaises(IncompleteRead):
+                managed("/api/manage/start", body, admin)
+        self.assertTrue(self.room.started)
+        self.assertEqual(len(self.room.commands), len(before) + 1)
+        committed = deepcopy(self.room.commands)
+        archived = json.loads((server.ROOM_DATA / (self.rid + ".json")).read_text())
+        self.assertEqual(archived["clock_cursor"], self.room.clock_cursor())
+        self.assertEqual(managed("/api/manage/start", body, admin)[0], 409)
+        self.assertEqual(managed("/api/manage/start", {}, admin)[0], 400)
+        status, overview = managed("/api/manage/overview", token=admin)
+        self.assertEqual(status, 200)
+        self.assertTrue(overview["room"]["started"])
+        self.assertEqual(overview["room"]["clock_cursor"], self.room.clock_cursor())
+        status, _ = managed(f"/api/world/rooms/{self.rid}/start?view=organizer",
+            {"revision": len(self.room.commands) + len(self.room.market.events), "expected_cursor": body["expected_cursor"]}, admin)
+        self.assertEqual(status, 409)
+        self.assertEqual(self.room.commands, committed)

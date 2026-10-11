@@ -1301,6 +1301,8 @@ class ArenaHandler(BaseHTTPRequestHandler):
             _drain_room_clock(room_id, room)
             if action in {"advance", "tick", "clock-step", "clock-end-trading"}:
                 check_progress_cursor(room, body)
+            elif action == "start" and "expected_cursor" in body:
+                check_progress_cursor(room, body)
             def host_response():
                 if is_host and body.get("response_view") == "cursor":
                     # Management only consumes these fields. Full original
@@ -1536,6 +1538,10 @@ class ArenaHandler(BaseHTTPRequestHandler):
             room = self._room(["api", "rooms", room_id])
             if action == "start":
                 MANAGEMENT.authenticate(data, token, admin=True)
+                if body.get("room_id", room_id) != room_id:
+                    raise ProgressCursorChanged()
+                if "expected_cursor" in body:
+                    check_progress_cursor(room, body)
                 observation = {"trading_day": room.trading_day.isoformat(),
                                "point": room.current_point, "market_event_index": len(room.market.events),
                                "rules_version": room.rules.version}
