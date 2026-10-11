@@ -31,7 +31,7 @@ async function api(path, body, token=state.session?.token) {
     headers:{'Content-Type':'application/json',...(token ? {Authorization:`Bearer ${token}`} : {})},
     ...(body === undefined ? {} : {body:JSON.stringify(body)})});
   const payload = await response.json();
-  if (!response.ok || response.status===202 || payload.code==='room_restoring') {const error=new Error(payload.code==='room_restoring'?'房间正在恢复，请稍候，正在自动重连。':payload.error || `请求失败 (${response.status})`);error.status=response.status;error.restoring=response.status===202||payload.code==='room_restoring';throw error;}
+  if (!response.ok || response.status===202 || payload.code==='room_restoring') {const error=new Error(payload.code==='room_restoring'?'房间正在恢复，请稍候，正在自动重连。':payload.error || `请求失败 (${response.status})`);error.status=response.status;error.restoring=response.status===202||payload.code==='room_restoring';if(error.restoring)error.message+=' '+window.RoomRecovery.describe(payload.restoring);throw error;}
   return payload;
 }
 
@@ -150,6 +150,8 @@ function render(room) {
   const manageLink=$('account-manage');if(manageLink){const target=new URLSearchParams({world:state.session.id,delivery_day:state.selectedDay,hour:String(state.selectedPeriod??12)});manageLink.href=`/manage?${target}`;}
   $('room-day').textContent = room.trading_day;
   $('room-status').textContent = `${marketLabel(room)} · 页面每3秒同步一次`;
+  const next=$('room-next');
+  if(next)next.textContent=!room.own?'组织者当前查看全场盘口；成员用各自账号与主体交易。':!room.started?'主体已就绪，等待组织者开赛；可以先查看交割日、时段和盘口。':room.finished?'本局已结束；交易结果查询查看账单，企业工作台查看赛后复盘。':marketState(room)==='open'?'选择交割日和小时申报；申报不等于成交，“我的交易信息”查看委托、成交与撤销。':'当前不可申报；可查看已有委托、成交与交易结果，等待组织者推进。';
   const clockNode=$('room-clock-status');
   if(room.clock){
     const c=room.clock,phase=({waiting:'待开赛',preparation:'开赛准备',trading:'交易阶段',delivery:'交割阶段',review:'复盘与结算'})[c.phase]||'状态待核';
@@ -508,8 +510,8 @@ async function restoreRoomSession() {
       if(response.status!==202||overview.code!=='room_restoring')break;
       if(!overview.account?.username||!overview.room_id||(overviewTarget&&overview.room_id!==overviewTarget))throw new Error('恢复房间或账号上下文不一致，请核对当前入口。');
       overviewTarget=overview.room_id;state.username=overview.account.username;state.syncUnavailable=true;document.body.dataset.roomSync='restoring';
-      $('account-name').textContent=overview.account.name;const feedback='正在恢复当前培训房间，页面保持只读；请等待同步完成。';$('room-status').textContent=feedback;notice(feedback,true,'sync');
-      if(!restoringControls.length)for(const node of document.querySelectorAll('button,input,select'))if(!['room-logout','account-menu-toggle'].includes(node.id)&&!node.hasAttribute('data-modal-close')){restoringControls.push({node,disabled:node.disabled});node.disabled=true;}
+      $('account-name').textContent=overview.account.name;const feedback='正在恢复当前培训房间，交易暂不可用。'+window.RoomRecovery.describe(overview.restoring);$('room-status').textContent=feedback;notice(feedback,true,'sync');
+      if(!restoringControls.length)for(const node of document.querySelectorAll('button,input,select'))if(!['room-logout','account-menu-toggle','leave-room'].includes(node.id)&&!node.hasAttribute('data-modal-close')){restoringControls.push({node,disabled:node.disabled});node.disabled=true;}
       // Freeze the server-confirmed target, preserving the original browser URL/day/hour.
       overviewPath='/api/manage/overview?room_id='+encodeURIComponent(overviewTarget);
       await new Promise(resolve=>setTimeout(resolve,2000));

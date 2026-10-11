@@ -1146,7 +1146,12 @@ class TrainingRoom:
         reference = row.get("settlement_references", {}).get(group)
         if subject and (use_final or omit_trade):
             cutoff = self.finalized_months.get(day.strftime("%Y-%m"), {}).get("as_of_trade_count", len(self.market.trades))
-            known = self.market.trades[:cutoff] if use_final else self.market.trades[:reference["as_of_trade_count"]]
+            known_cutoff = cutoff if use_final else reference["as_of_trade_count"]
+            # The reference engine only reads its input. Month close normally
+            # uses the entire committed trade list; avoid copying that growing
+            # list for every actor at every 15-minute point. Historical prefixes
+            # still use their exact sealed cutoff, excluding all later trades.
+            known = self.market.trades if known_cutoff == len(self.market.trades) else self.market.trades[:known_cutoff]
             reference = self.contract_book.reference(subject,day,hour,known,final=use_final,omit_trade=omit_trade)
         calc=volume_difference_point(meter,contract,contract_cash,price/1000,self.spot_rules,kind,
              fallback_reference=reference,min_contract_price=0.,

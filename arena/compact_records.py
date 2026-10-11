@@ -41,7 +41,16 @@ class ImmutableTuple(tuple):
         return type(self), (tuple(self),)
 
 
+_SCALAR_TYPES = frozenset((str, int, float, bool, bytes, type(None)))
+
+
 def immutable_record(value):
+    # Physical rows and 96-point bills contain millions of scalar leaves. These
+    # exact built-in types are already immutable; avoid container/dataclass
+    # introspection for every leaf while retaining the same recursive freeze.
+    # Subclasses still take the original path (including dataclass subclasses).
+    if type(value) in _SCALAR_TYPES:
+        return value
     if isinstance(value, (ImmutableDict, ImmutableList, ImmutableTuple)):
         return value
     if isinstance(value, dict):

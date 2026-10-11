@@ -46,8 +46,8 @@
   async function api(path,body) {
     const response=await fetch(path,{method:body===undefined?'GET':'POST',headers:{'Content-Type':'application/json',Authorization:`Bearer ${token}`},...(body===undefined?{}:{body:JSON.stringify(body)})});
     const payload=await response.json();
-    if(response.status===202||payload.code==='room_restoring'){const error=new Error('房间正在恢复，请稍候，正在自动重连。');error.status=202;error.restoring=true;throw error;}
-    if(!response.ok){const error=new Error(payload.error||`请求失败（${response.status}），请刷新核对。`);error.status=response.status;throw error;}
+    if(response.status===202||payload.code==='room_restoring'){const error=new Error('房间正在恢复，交易暂不可用。'+window.RoomRecovery.describe(payload.restoring));error.status=202;error.restoring=true;throw error;}
+    if(!response.ok){const error=new Error(payload.error||`请求失败（${response.status}），请刷新核对。`);error.status=response.status;error.code=payload.code;throw error;}
     return payload;
   }
   function validISOCalendarDay(value){if(!/^\d{4}-\d{2}-\d{2}$/.test(value)||Number(value.slice(0,4))<1)return false;const parsed=new Date(value+'T00:00:00Z');return Number.isFinite(parsed.getTime())&&parsed.toISOString().slice(0,10)===value;}
@@ -83,6 +83,7 @@
       if(serial!==mutationSerial)return;
       if(error.dateInput){message(error.message,'error','date');if(!data?.room){hide('world-content',true);hide('world-empty',false);text('world-empty',error.message);}return false;}
       if(error.restoring){syncFeedback(error.message);return false;}
+      if(error.code==='room_restore_failed'){syncFeedback('房间恢复失败，原记录已保留，交易暂不可用。请联系组织者检查服务记录。');return false;}
       // A denied or missing explicit room never switches to another room.
       if([403,404].includes(error.status)){
         data=undefined;hide('world-content',true);hide('world-clock',true);hide('world-teacher',true);hide('world-empty',false);
@@ -216,11 +217,15 @@
   }
   function renderEnterprise(teacher){
     const room=data.room,own=data.own?.actor?data.own:null;
-    hide('world-claim-form',!!own||room.started);
+    const canSelect=!teacher&&data.account?.mode==='self'&&!own&&!room.started;
+    hide('world-claim-form',!canSelect);
     const selected=$('world-actor').value;
-    html('world-actor','<option value="">请选择主体</option>'+(data.actors||[]).map(a=>`<option value="${safe(a.id)}" ${!a.claimable||a.claimed?'disabled':''}>${safe(a.name)} · ${a.side==='buy'?'买方':a.side==='sell'?'卖方':'双向'}${a.claimed?' · 已认领':''}</option>`).join(''));
-    if([...$('world-actor').options].some(o=>o.value===selected&&!o.disabled))$('world-actor').value=selected;
-    text('world-own-help',own?`已选择 ${own.name}，本房间不能更换主体。`:room.started?'已开赛，未选主体的账号无法加入。请联系组织者。':'成员按房间权限自选或由组织者指定主体；主体与交易席位共用本房间账号权限。每人使用自己的账号，开赛后不能再选择或更换。');actorPreview();
+    const filter=$('world-actor-kind')?.value||'',kindNames={generator:'发电企业',industrial:'用电企业',retailer:'售电公司',vpp:'虚拟电厂'};
+    if(document.activeElement!==$('world-actor')){
+      html('world-actor','<option value="">请选择主体</option>'+(data.actors||[]).filter(a=>!filter||a.kind===filter).map(a=>`<option value="${safe(a.id)}" ${!a.claimable||a.claimed?'disabled':''}>${safe(a.name)} · ${safe(kindNames[a.kind]||a.kind)} · ${a.side==='buy'?'仅买入':a.side==='sell'?'仅卖出':'双向'}${a.claimed?' · 已认领':''}</option>`).join(''));
+      if([...$('world-actor').options].some(o=>o.value===selected&&!o.disabled))$('world-actor').value=selected;
+    }
+    text('world-own-help',own?`我的主体：${own.name} · ${kindNames[own.kind]||own.kind} · ${own.side==='sell'?'卖出':own.side==='buy'?'买入':'双向'}。本房间不能更换主体。`:teacher?'组织者为观察身份，请在账号管理中安排成员主体后开赛。':room.started?'已开赛，未选主体的账号无法加入。请联系组织者安排下一局。':canSelect?'选择符合任务的主体后，可进入交易中心等待开赛；开赛后不能更换。':'本账号由组织者指定主体，分配后自动显示。');actorPreview();
     if($('world-month-status'))text('world-month-status',(own?.statement_totals?.months||own?.financial_status?.months||[]).map(m=>`${m.month}：${settlementStatus(m.phase)}${m.pending_reference_points?'（'+m.pending_reference_points+'点待参考）':''}${m.cumulative_known_yuan==null?'':'；账单累计 '+fmt(m.cumulative_known_yuan,2)+' 元'}`).join('；'));
     const kind=actorKind(own),planning=own&&room.started&&['industrial','generator','vpp'].includes(kind)&&!room.completed;hide('world-plan-form',!planning);
     const eligiblePlan=kind==='vpp'||!!room.earliest_delivery&&room.delivery_day>=room.earliest_delivery&&room.delivery_day<=(room.current_month_end||room.month_end||room.training_end_day);
@@ -269,6 +274,7 @@
     const room=data.room,o=data.organizer||{},clock=room.clock,timed=clock?.mode==='timed',running=!!clock?.running,trading=clock?.phase==='trading',delivery=clock?.phase==='delivery';
     if(room.completed)$('world-teacher').open=true;
     hide('world-start',room.started);disable('world-start',busy||room.started||!data.actors?.some(a=>a.claimed));
+    if($('world-members-entry')){$('world-members-entry').href='/manage?'+new URLSearchParams({world:room.id})+'#member-section';hide('world-members-entry',room.started);}
     disable('world-tick',busy||!room.started||room.completed||!!clock&&!delivery||timed&&running);disable('world-finish',busy||!room.started||room.completed||!!clock&&!delivery||timed&&running);
     hide('world-pause',!clock||!timed||!running||room.completed);hide('world-resume',!clock||!timed||running||!room.started||room.completed);
     $('world-resume').className='primary';text('world-resume',delivery?(room.steps===0?'开始物理交割':'继续物理交割'):'继续交易阶段');
@@ -335,6 +341,7 @@
   on('world-create-form','submit',e=>{e.preventDefault();if(!$('world-create-form').reportValidity())return;const horizon=$('world-horizon-days')?.value||'1';const target=new Date(`${$('world-date').value}T00:00:00Z`),start=new Date(target);start.setUTCDate(start.getUTCDate()-2);if(horizon==='1'&&[0,6].includes(start.getUTCDay())){message('目标日前两日是周末，按交易日规则无法为该目标提供申报窗口。请选择另一个目标日。','error');return;}const clock={mode:$('world-clock-mode').value,...($('world-clock-mode').value==='timed'?{trading_seconds:Number($('world-clock-trading-seconds').value),delivery_seconds_per_step:Number($('world-clock-delivery-seconds').value)}:{})};act('create',{delivery_day:$('world-date').value,seed:Number($('world-seed').value),scenario:$('world-scenario').value,scripted_opponent:$('world-scripted').checked,horizon_days:horizon==='full_month'?null:1,...(horizon==='custom'?{training_end_day:$('world-end-day').value}:{}),clock});});
   on('world-delivery-day','change',()=>{if(busy)return;const input=$('world-delivery-day');if(!input.reportValidity())return;deliveryDay=input.value;location.assign(link(view));});
   on('world-actor','change',actorPreview);on('world-claim-form','submit',e=>{e.preventDefault();act('claim',{actor:$('world-actor').value});});
+  on('world-actor-kind','change',()=>renderEnterprise(false));
   for(const [id,action,body] of [['world-start','start'],['world-pause','clock-pause'],['world-resume','clock-resume'],['world-step','clock-step'],['world-end-trading','clock-end-trading'],['world-tick','advance',{steps:1}],['world-finish','advance',{steps:96}],['world-retry','retry']])on(id,'click',()=>act(action,body));
   ['world-plan-mode','world-plan-value'].forEach(id=>on(id,'input',()=>{planDraft={key:`${data.room.id}:${data.own?.actor}:${data.room.delivery_day}`};}));
   on('world-plan-form','submit',e=>{e.preventDefault();if(!$('world-plan-form').reportValidity())return;const kind=actorKind(data.own);const body=kind==='industrial'?{mode:$('world-plan-mode')?.value||'normal',delivery_day:data.room.delivery_day}:kind==='generator'?{available_fraction:Number($('world-plan-value').value)}:{battery_mw:Number($('world-plan-value').value)};act('plan',body);});
@@ -388,7 +395,7 @@
     finally{archiveDownloading=false;button.disabled=busy||syncUnavailable;}
   });
   on('world-logout','click',async()=>{try{await api('/api/manage/logout',{});}finally{sessionStorage.removeItem('arena-management-token');sessionStorage.removeItem('arena-training-session');localStorage.removeItem('elec-trade-arena-room-v1');Object.keys(sessionStorage).filter(k=>k.startsWith('arena-world-draft:')).forEach(k=>sessionStorage.removeItem(k));location.href='/login';}});
-  if($('world-date')){const trading=new Date();while([0,6].includes(trading.getDay()))trading.setDate(trading.getDate()+1);trading.setDate(trading.getDate()+2);$('world-date').value=`${trading.getFullYear()}-${String(trading.getMonth()+1).padStart(2,'0')}-${String(trading.getDate()).padStart(2,'0')}`;}
+  if($('world-date')){const trading=new Date();while([0,6].includes(trading.getDay()))trading.setDate(trading.getDate()+1);trading.setDate(trading.getDate()+2);$('world-date').value=`${trading.getFullYear()}-${String(trading.getMonth()+1).padStart(2,'0')}-${String(trading.getDate()).padStart(2,'0')}`;window.TrainingSetup?.update();}
   bindContext();load().catch(e=>message(e.message,'error'));
   const timer=setInterval(()=>{if(!busy&&!reading&&!document.hidden&&(!data?.room?.completed||syncUnavailable))load().catch(e=>message(e.message,'error','sync'));},3000);
   window.addEventListener('pagehide',()=>clearInterval(timer));

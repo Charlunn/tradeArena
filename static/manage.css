@@ -6,3 +6,6 @@
 
 #message{color:#17693b}#message.error{color:#b42318}
 #restore-progress { width: 100%; max-width: 36rem; }
+.setup-summary,.training-next{display:block;padding:10px 12px;background:#f4f8fc;border-left:3px solid #1688de;color:#36516b!important;line-height:1.65;margin:12px 0!important}
+.assignment-controls{flex-wrap:wrap}.assignment-controls .assign-kind{min-width:120px!important;width:120px}
+@media(max-width:760px){.panel form label{max-width:100%}.panel input,.panel select{min-width:0;max-width:100%}.panel form{align-items:stretch}.claim-row{flex-wrap:wrap}.claim-row select{width:100%;max-width:100%}.claim-row button{width:100%}.setup-summary{overflow-wrap:anywhere}.header-right{gap:8px}.brand{gap:8px}}

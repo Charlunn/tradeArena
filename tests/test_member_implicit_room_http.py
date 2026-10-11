@@ -132,6 +132,7 @@ class MemberImplicitRoomHTTPTests(WorldAPITestCase):
                 self.assertEqual(set(pending), {"code", "restoring", "error", "account", "room_id"})
                 self.assertEqual(pending["room_id"], self.room_b)
                 self.assertEqual(pending["restoring"]["room_id"], self.room_b)
+                self.assertGreaterEqual(pending["restoring"]["elapsed_seconds"], 0)
                 self.assertEqual(set(pending["account"]), {"username", "name", "role", "mode", "seat_id", "room_id", "enabled"})
                 self.assertEqual(pending["account"]["username"], "bob")
                 self.assertNotIn("token", pending)
@@ -142,6 +143,8 @@ class MemberImplicitRoomHTTPTests(WorldAPITestCase):
                 status, implicit = self.request("/api/manage/overview", token=token)
                 self.assertEqual(status, 202)
                 self.assertEqual(implicit["room_id"], self.room_b)
+                self.assertGreaterEqual(implicit["restoring"]["elapsed_seconds"],
+                                        pending["restoring"]["elapsed_seconds"])
             finally:
                 release.set()
             for _ in range(200):

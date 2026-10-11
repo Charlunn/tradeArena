@@ -76,13 +76,15 @@ def request_room_restore(room_id: str) -> dict:
     """Publish only a fully replayed room; requests never wait on replay."""
     directory, management, rooms = ROOM_DATA, MANAGEMENT, ROOMS
     key = (str(directory.resolve()), room_id)
+    def status_view(entry):
+        return {**entry["status"], "elapsed_seconds": round(max(0., monotonic() - entry["started_at"]), 1)}
     with RESTORE_LOCK:
         prior = RESTORATIONS.get(key)
         if prior and prior["rooms"] is rooms and prior["status"]["stage"] != "ready":
             if prior["status"]["stage"] == "failed":
                 raise RoomRestoreFailed()
-            return dict(prior["status"])
-        entry = {"rooms": rooms, "status": {"room_id": room_id, "stage": "queued",
+            return status_view(prior)
+        entry = {"rooms": rooms, "started_at": monotonic(), "status": {"room_id": room_id, "stage": "queued",
                  "commands_completed": 0, "commands_total": None}}
         RESTORATIONS[key] = entry
 
@@ -127,7 +129,7 @@ def request_room_restore(room_id: str) -> dict:
             RESTORE_THREAD = Thread(target=worker, daemon=True, name="room-restore")
             RESTORE_THREAD.start()
     with RESTORE_LOCK:
-        return dict(entry["status"])
+        return status_view(entry)
 
 
 def strict_int(value: object) -> int:
