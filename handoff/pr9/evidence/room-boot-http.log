@@ -1,0 +1,48 @@
+HTTP resource check: 8 page routes, 22 unique referenced assets; exact bytes and MIME types match.
+127.0.0.1 - - [11/Oct/2026 20:48:25] "GET /login HTTP/1.1" 200 -
+127.0.0.1 - - [11/Oct/2026 20:48:25] "GET /manage HTTP/1.1" 200 -
+127.0.0.1 - - [11/Oct/2026 20:48:25] "GET /room HTTP/1.1" 200 -
+127.0.0.1 - - [11/Oct/2026 20:48:25] "GET /world/trade HTTP/1.1" 302 -
+127.0.0.1 - - [11/Oct/2026 20:48:25] "GET /room HTTP/1.1" 200 -
+127.0.0.1 - - [11/Oct/2026 20:48:25] "GET /world HTTP/1.1" 200 -
+127.0.0.1 - - [11/Oct/2026 20:48:25] "GET /enterprise HTTP/1.1" 200 -
+127.0.0.1 - - [11/Oct/2026 20:48:25] "GET /manage/world HTTP/1.1" 200 -
+.127.0.0.1 - - [11/Oct/2026 20:48:25] "GET / HTTP/1.1" 200 -
+127.0.0.1 - - [11/Oct/2026 20:48:25] "GET /login HTTP/1.1" 200 -
+127.0.0.1 - - [11/Oct/2026 20:48:25] "GET /manage HTTP/1.1" 200 -
+127.0.0.1 - - [11/Oct/2026 20:48:25] "GET /room HTTP/1.1" 200 -
+127.0.0.1 - - [11/Oct/2026 20:48:25] "GET /world HTTP/1.1" 200 -
+127.0.0.1 - - [11/Oct/2026 20:48:25] "GET /world/trade HTTP/1.1" 302 -
+127.0.0.1 - - [11/Oct/2026 20:48:25] "GET /room HTTP/1.1" 200 -
+127.0.0.1 - - [11/Oct/2026 20:48:25] "GET /enterprise HTTP/1.1" 200 -
+127.0.0.1 - - [11/Oct/2026 20:48:25] "GET /manage/world HTTP/1.1" 200 -
+127.0.0.1 - - [11/Oct/2026 20:48:25] "GET /static/app.css HTTP/1.1" 200 -
+127.0.0.1 - - [11/Oct/2026 20:48:25] "GET /static/app.js HTTP/1.1" 200 -
+127.0.0.1 - - [11/Oct/2026 20:48:25] "GET /static/common-shell.css HTTP/1.1" 200 -
+127.0.0.1 - - [11/Oct/2026 20:48:25] "GET /static/enterprise.css HTTP/1.1" 200 -
+127.0.0.1 - - [11/Oct/2026 20:48:25] "GET /static/login.css HTTP/1.1" 200 -
+127.0.0.1 - - [11/Oct/2026 20:48:25] "GET /static/login-resource-bg.png HTTP/1.1" 200 -
+127.0.0.1 - - [11/Oct/2026 20:48:25] "GET /static/login.js HTTP/1.1" 200 -
+127.0.0.1 - - [11/Oct/2026 20:48:25] "GET /static/manage-bulk.css HTTP/1.1" 200 -
+127.0.0.1 - - [11/Oct/2026 20:48:25] "GET /static/manage.css HTTP/1.1" 200 -
+127.0.0.1 - - [11/Oct/2026 20:48:25] "GET /static/manage.js HTTP/1.1" 200 -
+127.0.0.1 - - [11/Oct/2026 20:48:25] "GET /static/reference-components.css HTTP/1.1" 200 -
+127.0.0.1 - - [11/Oct/2026 20:48:25] "GET /static/room-pages.js HTTP/1.1" 200 -
+127.0.0.1 - - [11/Oct/2026 20:48:25] "GET /static/room-recovery.js HTTP/1.1" 200 -
+127.0.0.1 - - [11/Oct/2026 20:48:25] "GET /static/room-reference.css HTTP/1.1" 200 -
+127.0.0.1 - - [11/Oct/2026 20:48:25] "GET /static/room.js HTTP/1.1" 200 -
+127.0.0.1 - - [11/Oct/2026 20:48:25] "GET /static/simulation-v2.js HTTP/1.1" 200 -
+127.0.0.1 - - [11/Oct/2026 20:48:25] "GET /static/simulation.css HTTP/1.1" 200 -
+127.0.0.1 - - [11/Oct/2026 20:48:25] "GET /static/source-fidelity.css HTTP/1.1" 200 -
+127.0.0.1 - - [11/Oct/2026 20:48:25] "GET /static/training-operation.js HTTP/1.1" 200 -
+127.0.0.1 - - [11/Oct/2026 20:48:25] "GET /static/training-setup.js HTTP/1.1" 200 -
+127.0.0.1 - - [11/Oct/2026 20:48:25] "GET /static/world.css HTTP/1.1" 200 -
+127.0.0.1 - - [11/Oct/2026 20:48:25] "GET /static/world.js HTTP/1.1" 200 -
+.127.0.0.1 - - [11/Oct/2026 20:48:26] "POST /api/manage/bootstrap HTTP/1.1" 201 -
+127.0.0.1 - - [11/Oct/2026 20:48:26] "GET /api/manage/overview HTTP/1.1" 200 -
+127.0.0.1 - - [11/Oct/2026 20:48:26] "GET /api/world?view=organizer HTTP/1.1" 200 -
+.
+----------------------------------------------------------------------
+Ran 3 tests in 1.657s
+
+OK

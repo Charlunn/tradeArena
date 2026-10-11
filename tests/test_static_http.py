@@ -18,12 +18,15 @@ class Assets(HTMLParser):
     def __init__(self):
         super().__init__()
         self.paths = set()
+        self.scripts = []
 
     def handle_starttag(self, tag, attrs):
         attrs = dict(attrs)
         path = attrs.get("src") if tag in {"script", "img"} else attrs.get("href") if tag == "link" else None
         if path and path.startswith("/static/"):
             self.paths.add(path)
+            if tag == "script":
+                self.scripts.append((path, "defer" in attrs))
 
 
 class StaticHTTPTests(unittest.TestCase):
@@ -79,6 +82,22 @@ class StaticHTTPTests(unittest.TestCase):
                     paths.update(re.findall(r"url\(['\"]?(/static/[^'\"\s)]+)", body.decode()))
             checked.add(path)
         print(f"HTTP resource check: {len(pages)} page routes, {len(paths)} unique referenced assets; exact bytes and MIME types match.")
+
+    def test_each_training_page_loads_operation_helper_before_its_consumer(self):
+        pages = {"/login": "login.js", "/manage": "manage.js", "/room": "room.js",
+                 "/world/trade": "room.js", "/world": "world.js",
+                 "/enterprise": "world.js", "/manage/world": "world.js"}
+        for path, consumer in pages.items():
+            with self.subTest(page=path):
+                _, _, body = self.read(path)
+                parser = Assets()
+                parser.feed(body.decode())
+                scripts = [script for script, _ in parser.scripts]
+                helper = "/static/training-operation.js"
+                self.assertIn(helper, scripts)
+                self.assertLess(scripts.index(helper), scripts.index("/static/" + consumer))
+                self.assertTrue(dict(parser.scripts)[helper])
+                self.assertTrue(dict(parser.scripts)["/static/" + consumer])
 
     def test_fresh_bootstrap_returns_organizer_views_without_a_room(self):
         status, _, raw = self.read("/api/manage/bootstrap", {"username": "fresh-teacher", "password": "synthetic-test-123"})

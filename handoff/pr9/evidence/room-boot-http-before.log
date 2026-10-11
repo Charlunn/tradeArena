@@ -1,0 +1,29 @@
+127.0.0.1 - - [11/Oct/2026 20:47:54] "GET /login HTTP/1.1" 200 -
+127.0.0.1 - - [11/Oct/2026 20:47:54] "GET /manage HTTP/1.1" 200 -
+127.0.0.1 - - [11/Oct/2026 20:47:54] "GET /room HTTP/1.1" 200 -
+F127.0.0.1 - - [11/Oct/2026 20:47:54] "GET /world/trade HTTP/1.1" 302 -
+127.0.0.1 - - [11/Oct/2026 20:47:54] "GET /room HTTP/1.1" 200 -
+F127.0.0.1 - - [11/Oct/2026 20:47:54] "GET /world HTTP/1.1" 200 -
+127.0.0.1 - - [11/Oct/2026 20:47:54] "GET /enterprise HTTP/1.1" 200 -
+127.0.0.1 - - [11/Oct/2026 20:47:54] "GET /manage/world HTTP/1.1" 200 -
+
+======================================================================
+FAIL: test_each_training_page_loads_operation_helper_before_its_consumer (tests.test_static_http.StaticHTTPTests.test_each_training_page_loads_operation_helper_before_its_consumer) (page='/room')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/tradeArena/tests/test_static_http.py", line 97, in test_each_training_page_loads_operation_helper_before_its_consumer
+    self.assertIn(helper, scripts)
+AssertionError: '/static/training-operation.js' not found in ['/static/room-recovery.js', '/static/room.js', '/static/room-pages.js']
+
+======================================================================
+FAIL: test_each_training_page_loads_operation_helper_before_its_consumer (tests.test_static_http.StaticHTTPTests.test_each_training_page_loads_operation_helper_before_its_consumer) (page='/world/trade')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/tradeArena/tests/test_static_http.py", line 97, in test_each_training_page_loads_operation_helper_before_its_consumer
+    self.assertIn(helper, scripts)
+AssertionError: '/static/training-operation.js' not found in ['/static/room-recovery.js', '/static/room.js', '/static/room-pages.js']
+
+----------------------------------------------------------------------
+Ran 1 test in 0.525s
+
+FAILED (failures=2)
