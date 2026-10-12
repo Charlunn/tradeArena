@@ -70,6 +70,6 @@ def run():
         save_room('displaytest1',legacy,directory=directory)
         again=load_room('displaytest1',directory=directory)
         assert again.day_ahead_results=={}
-    print('PASS: no pre-start data, RT40/DA96, frozen same-day, cross-month95→136, future blanks, dispatch causality/balance, public allowlist, restart and legacy blank preservation')
+    print('PASS: no pre-start data, RT40/DA96, frozen same-day, cross-month95->136, future blanks, dispatch causality/balance, public allowlist, restart and legacy blank preservation')
 
 if __name__=='__main__':run()
