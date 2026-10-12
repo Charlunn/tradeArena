@@ -38,7 +38,7 @@ jobs:
           try {
             $ok = $false
             for ($i=0; $i -lt 30; $i++) {
-              if ($p.HasExited) { throw "Server exited unexpectedly" }
+              if ($p.HasExited) { Get-Content "$env:RUNNER_TEMP/server.err"; throw "Server exited unexpectedly" }
               try {
                 $page = Invoke-WebRequest 'http://127.0.0.1:18791/login' -TimeoutSec 2
                 if ($page.StatusCode -eq 200) { $ok=$true; break }
