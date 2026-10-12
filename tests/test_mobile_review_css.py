@@ -112,9 +112,17 @@ class MobileReviewCSSTests(unittest.TestCase):
             self.assertNotEqual(header["display"], "none")
             self.assertEqual((header["position"], header["width"], header["height"], header["clip-path"]), ("absolute", "1px", "1px", "inset(50%)"))
 
-    def test_statement_time_identity_is_compact_and_scoped_to_point_detail(self):
-        css = dict(blocks(Path("static/room-reference.css").read_text(), 390))
+    def test_desktop_statement_time_identity_stays_compact_and_scoped(self):
+        css = dict(blocks(Path("static/room-reference.css").read_text(), 1188))
         rule = css[".statement-points .query-table :is(th,td):first-child"]
         values = dict(part.split(":", 1) for part in rule.split(";") if ":" in part)
         self.assertEqual((values["position"], values["left"], values["width"], values["min-width"], values["max-width"]), ("sticky", "0", "64px", "64px", "64px"))
         self.assertLess(int(values["width"].removesuffix("px")), 390 // 5)
+
+    def test_mobile_point_identity_cannot_overlay_or_clip_amount_values(self):
+        css = dict(blocks(Path("static/room-reference.css").read_text(), 390))
+        first = dict(part.split(":", 1) for part in css[".statement-points .query-table td:first-child"].split(";") if ":" in part)
+        self.assertEqual((first["position"], first["left"], first["width"], first["max-width"]), ("static", "auto", "auto", "none"))
+        value = dict(part.split(":", 1) for part in css[".statement-points .point-value"].split(";") if ":" in part)
+        self.assertEqual((value["white-space"], value["overflow"]), ("nowrap", "visible"))
+        self.assertIn("content:attr(data-label)", css[".statement-points .query-table td:before"])

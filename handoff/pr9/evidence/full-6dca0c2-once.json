@@ -1,0 +1,154 @@
+{
+  "commit_before": "6dca0c29c0d5291c734ae1bafe3e17ed95f1a88b",
+  "status_before": "",
+  "cwd": "/workspace/tradeArena",
+  "engine_fingerprint": "923a455d311cf14a111fbb2f03fea0dcc8a6318624712503ace07b27b09ec930",
+  "start_utc": "2026-10-11T23:51:42.466599+00:00",
+  "command": [
+    "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/bin/python",
+    "-m",
+    "unittest",
+    "discover",
+    "-s",
+    "tests",
+    "-v"
+  ],
+  "OPENBLAS_NUM_THREADS": "1",
+  "OMP_NUM_THREADS": "1",
+  "live_local_browser_processes": [],
+  "exited_zero_rss_browser_records": [
+    {
+      "pid": "982",
+      "state": "Zs",
+      "rss_kib": "0",
+      "name": "chromium"
+    },
+    {
+      "pid": "999",
+      "state": "Z",
+      "rss_kib": "0",
+      "name": "chromium"
+    },
+    {
+      "pid": "1000",
+      "state": "Z",
+      "rss_kib": "0",
+      "name": "chromium"
+    },
+    {
+      "pid": "1020",
+      "state": "Z",
+      "rss_kib": "0",
+      "name": "chromium"
+    },
+    {
+      "pid": "1035",
+      "state": "Z",
+      "rss_kib": "0",
+      "name": "chromium"
+    },
+    {
+      "pid": "1045",
+      "state": "Z",
+      "rss_kib": "0",
+      "name": "chromium"
+    },
+    {
+      "pid": "1064",
+      "state": "Z",
+      "rss_kib": "0",
+      "name": "chromium"
+    },
+    {
+      "pid": "1071",
+      "state": "Z",
+      "rss_kib": "0",
+      "name": "chromium"
+    },
+    {
+      "pid": "1072",
+      "state": "Z",
+      "rss_kib": "0",
+      "name": "chromium"
+    },
+    {
+      "pid": "1153",
+      "state": "Z",
+      "rss_kib": "0",
+      "name": "chromium"
+    },
+    {
+      "pid": "1154",
+      "state": "Z",
+      "rss_kib": "0",
+      "name": "chromium"
+    },
+    {
+      "pid": "1679",
+      "state": "Z",
+      "rss_kib": "0",
+      "name": "chromium"
+    },
+    {
+      "pid": "10296",
+      "state": "Z",
+      "rss_kib": "0",
+      "name": "chromium"
+    }
+  ],
+  "ui_acceptance": false,
+  "no_extra_benchmark": true,
+  "parent_native_gui_separate_environment": true,
+  "phase": "complete",
+  "python_exit_code": 0,
+  "python_end_utc": "2026-10-12T00:05:04.727485+00:00",
+  "python_wall_seconds": 802.2605092939993,
+  "python_tests": 215,
+  "python_test_seconds": 801.915,
+  "python_summary": "OK",
+  "python_log_sha256": "9fbe0cc907b9c1b3287dfec6f5eb2475db0402f27ce0471e23fb397e7931ed69",
+  "node_command": [
+    "node",
+    "--test",
+    "tests/test_training_operation.cjs",
+    "tests/test_manage_sync.cjs",
+    "tests/test_logout_state.cjs",
+    "tests/test_page_logout_lifecycle.cjs",
+    "tests/test_room_modal_state.cjs",
+    "tests/test_room_boot_dependencies.cjs",
+    "tests/test_review_presentation.cjs"
+  ],
+  "node_start_utc": "2026-10-12T00:05:04.733345+00:00",
+  "node_exit_code": 0,
+  "node_end_utc": "2026-10-12T00:05:05.032378+00:00",
+  "node_tests": 41,
+  "node_pass": 41,
+  "node_fail": 0,
+  "node_log_sha256": "097ac40e14b11c1dba70909b96f4bfa5a3529458ec33d3dafc21b3bd8aafb6f9",
+  "required_syntax": [
+    {
+      "command": [
+        "node",
+        "--check",
+        "static/app.js"
+      ],
+      "exit_code": 0,
+      "output": ""
+    },
+    {
+      "command": [
+        "node",
+        "--check",
+        "static/room.js"
+      ],
+      "exit_code": 0,
+      "output": ""
+    }
+  ],
+  "commit_after": "6dca0c29c0d5291c734ae1bafe3e17ed95f1a88b",
+  "status_after": "",
+  "engine_fingerprint_after": "923a455d311cf14a111fbb2f03fea0dcc8a6318624712503ace07b27b09ec930",
+  "end_utc": "2026-10-12T00:05:05.124318+00:00",
+  "same_sha_and_clean": true,
+  "overall_ok": true
+}

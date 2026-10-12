@@ -1,5 +1,5 @@
 // Entire production pages with isolated synthetic DTOs. Never scores human UI/UX.
-const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs');
+const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
 const {boot}=require('./page_boot_smoke.cjs');
 function bundle(route,filename,payload){
   const html=fs.readFileSync('static/'+filename,'utf8');
@@ -50,4 +50,29 @@ test('management retains one assignment form per member and every field has its 
   assert.equal((body.innerHTML.match(/data-label=/g)||[]).length,21);
   assert.match(body.innerHTML,/data-label="成员账号">member-one/);
   assert.equal(JSON.stringify(page.managePayload),before);
+});
+test('statement point labels retain native negative examples, every field, all 96 rows and original exports',async()=>{
+  const points=Array.from({length:96},(_x,point)=>({point,settlement_status:'provisional',meter_mwh:-1,spot_price_yuan_per_kwh:.2,net_contract_mwh:0,contract_price_yuan_per_kwh:.2,contract_price_source:'initial_contract',spot_energy_yuan:0,contract_adjustment_yuan:0,recovery_charge_yuan:0,original_cash_yuan:point===0?-37.8913:point===3?-106.2693:0,settlement_adjustment_yuan:0}));
+  const statement={delivery_day:'2026-10-14',settlement_status:'provisional',pending_reference_points:0,original_total_yuan:-144.1606,monthly_adjustment_yuan:0,recovery_charge_yuan:0,point_rows:points};
+  const room={id:'synthetic-room',own:{seat_id:'synthetic-generator',kind:'generator'},seats:[{id:'synthetic-generator',name:'合成发电企业'}],query_data:{settlements:[statement]}};
+  const before=JSON.stringify(room),env=await boot(bundle('/room','room.html'));
+  env.ctx.syntheticRoom=room;
+  vm.runInContext("state.session={id:'synthetic-room'};state.room=syntheticRoom;state.selectedDay='2026-10-14';state.username='synthetic-user';state.syncUnavailable=false;",env.ctx);
+  const nav=env.ctx.document.querySelector('.system-sidebar nav'),link=nav.querySelector('[data-page="settlement"]');
+  nav.handlers.get('click')({target:link,preventDefault(){}});
+  const host=env.ids.get('query-screen'),button=host.querySelector('[data-statement="0"]');assert.ok(button);
+  await host.handlers.get('click')({target:button});
+  const content=env.ids.get('fusion-room-modal-content');
+  assert.equal(content.querySelectorAll('.point-value').length,96*13);
+  assert.ok(content.innerHTML.includes('data-label="00:00 · 原账（元）"><span class="point-value">-37.8913</span>'));
+  assert.ok(content.innerHTML.includes('data-label="00:45 · 原账（元）"><span class="point-value">-106.2693</span>'));
+  env.ids.get('statement-export').onclick();env.ids.get('statement-json').onclick();
+  assert.equal(env.blobs.length,2);
+  const csv=(await env.blobs[0].text()).trim().split('\r\n');assert.equal(csv.length,97);
+  const rows=line=>[...line.matchAll(/"([^"]*)"/g)].map(m=>m[1]),headers=rows(csv[0]);
+  const original=headers.indexOf('原账元'),final=headers.indexOf('最终金额元');assert.ok(original>=0&&final>=0);
+  csv.slice(1).forEach((line,i)=>{const row=rows(line);assert.equal(Number(row[original]),points[i].original_cash_yuan);assert.equal(row[final],'');});
+  const exported=JSON.parse(await env.blobs[1].text());assert.equal(exported.point_rows.length,96);assert.equal(exported.final_total_yuan,null);
+  assert.deepEqual(exported.point_rows.map(r=>r.original_cash_yuan),points.map(r=>r.original_cash_yuan));
+  assert.equal(JSON.stringify(room),before);
 });
