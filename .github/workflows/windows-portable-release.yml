@@ -34,7 +34,7 @@ jobs:
           & $exe "$root/release/run_internal.py" --check
           if ($LASTEXITCODE -ne 0) { throw "Bundled runtime preflight failed" }
           $data = "$env:RUNNER_TEMP/synthetic-smoke-data"
-          $p = Start-Process -FilePath $exe -ArgumentList @('-m','arena.server','--host','127.0.0.1','--port','18791','--home','room','--data-dir',$data) -WorkingDirectory $root -PassThru -RedirectStandardOutput "$env:RUNNER_TEMP/server.out" -RedirectStandardError "$env:RUNNER_TEMP/server.err"
+          $p = Start-Process -FilePath $exe -ArgumentList @(("`"$root/release/server_entry.py`""),'--host','127.0.0.1','--port','18791','--home','room','--data-dir',$data) -WorkingDirectory $root -PassThru -RedirectStandardOutput "$env:RUNNER_TEMP/server.out" -RedirectStandardError "$env:RUNNER_TEMP/server.err"
           try {
             $ok = $false
             for ($i=0; $i -lt 30; $i++) {

@@ -52,7 +52,7 @@ def main():
     if not 1 <= args.port <= 65535:
         raise SystemExit('Invalid port.')
     os.chdir(ROOT)
-    os.execv(sys.executable, [sys.executable, '-m', 'arena.server', '--host', args.host, '--port', str(args.port), '--home', 'room', '--data-dir', str(data)])
+    os.execv(sys.executable, [sys.executable, str(ROOT / 'release/server_entry.py'), '--host', args.host, '--port', str(args.port), '--home', 'room', '--data-dir', str(data)])
 
 if __name__ == '__main__':
     main()
