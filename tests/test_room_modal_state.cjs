@@ -10,7 +10,7 @@ function environment() {
     room:{own:{seat_id:'synthetic-generator',orders:[]},seats:[{id:'synthetic-generator',name:'合成发电主体'}],earliest_delivery:'2026-10-12',month_end:'2026-10-31'}};
   let boxes=[],opens=0,closes=0,leaving=false;
   class Element {
-    constructor(id){this.id=id;this.value='';this.textContent='';this.disabled=false;this.isConnected=true;this.raw='';}
+    constructor(id){this.id=id;this.value='';this.textContent='';this.disabled=false;this.isConnected=true;this.raw='';this.classList={add(){},remove(){},toggle(){}};}
     set innerHTML(value){
       this.raw=value;
       if(this.id==='cancel-orders-body')boxes=[...value.matchAll(/<input\b[^>]*class="cancel-order"[^>]*>/g)].map(match=>({value:match[0].match(/value="([^"]+)"/)[1],checked:/\schecked(?:\s|>)/.test(match[0]),disabled:/\sdisabled(?:\s|>)/.test(match[0])}));
@@ -19,7 +19,7 @@ function environment() {
     get innerHTML(){return this.raw;}
   }
   function showFusionModal(_title,html){
-    opens++;nodes.clear();state.orderModal=null;
+    opens++;nodes.clear();nodes.set('fusion-room-modal',new Element('fusion-room-modal'));state.orderModal=null;
     for(const [,id] of html.matchAll(/\bid="([^"]+)"/g))nodes.set(id,new Element(id));
     for(const id of ['cancel-orders-body','my-trades-body'])if(nodes.has(id))nodes.get(id).innerHTML=html.match(new RegExp('<tbody id="'+id+'">([\\s\\S]*?)</tbody>'))[1];
     nodes.set('count',new Element('count'));
@@ -71,13 +71,13 @@ test('changing account or subject closes a scoped modal and never carries its se
 test('own-orders background refresh updates rows while retaining unapplied filter drafts and both scroll axes',()=>{
   const e=environment();e.state.room.own.orders=[e.order(17,.2,{side:'buy'}),e.order(18,.28)];e.ctx.openMyTrades();
   e.nodes.get('info-side').value='buy';e.ctx.openMyTrades(true);
-  assert.match(e.nodes.get('my-trades-body').innerHTML,/data-order-id="17"/);
-  assert.doesNotMatch(e.nodes.get('my-trades-body').innerHTML,/data-order-id="18"/);
+  assert.match(e.nodes.get('my-trades-body').innerHTML,/class="info-pick" value="17"/);
+  assert.doesNotMatch(e.nodes.get('my-trades-body').innerHTML,/class="info-pick" value="18"/);
   e.nodes.get('info-side').value='sell';e.nodes.get('info-period').value='13';
   e.scroll.scrollLeft=477;e.scroll.scrollTop=133;
   e.state.room.own.orders=[e.order(17,.2,{side:'buy',remaining_mwh:.25}),e.order(18,.28)];e.ctx.refreshOrderModal();
-  assert.match(e.nodes.get('my-trades-body').innerHTML,/data-order-id="17"/);
-  assert.doesNotMatch(e.nodes.get('my-trades-body').innerHTML,/data-order-id="18"/);
+  assert.match(e.nodes.get('my-trades-body').innerHTML,/class="info-pick" value="17"/);
+  assert.doesNotMatch(e.nodes.get('my-trades-body').innerHTML,/class="info-pick" value="18"/);
   assert.equal(e.nodes.get('info-side').value,'sell');assert.equal(e.nodes.get('info-period').value,'13');
   assert.equal(e.state.orderModal.filter.side,'buy');assert.equal(e.state.orderModal.filter.period,'');
   assert.equal(e.scroll.scrollLeft,477);assert.equal(e.scroll.scrollTop,133);assert.equal(e.opens(),1);
@@ -86,8 +86,8 @@ test('explicit query applies its draft without replacing the dialog or resetting
   const e=environment();e.state.room.own.orders=[e.order(17,.2,{side:'buy'}),e.order(18,.28)];e.ctx.openMyTrades();
   e.nodes.get('info-side').value='sell';e.nodes.get('info-period').value='12';e.scroll.scrollLeft=477;e.scroll.scrollTop=133;
   e.ctx.openMyTrades(true);
-  assert.doesNotMatch(e.nodes.get('my-trades-body').innerHTML,/data-order-id="17"/);
-  assert.match(e.nodes.get('my-trades-body').innerHTML,/data-order-id="18"/);
+  assert.doesNotMatch(e.nodes.get('my-trades-body').innerHTML,/class="info-pick" value="17"/);
+  assert.match(e.nodes.get('my-trades-body').innerHTML,/class="info-pick" value="18"/);
   assert.equal(e.state.orderModal.filter.side,'sell');assert.equal(e.scroll.scrollLeft,477);assert.equal(e.scroll.scrollTop,133);assert.equal(e.opens(),1);
 });
 test('cancel synchronization updates order status and feedback without applying an unqueried filter',()=>{
@@ -107,7 +107,8 @@ test('no account scope or a leaving page cannot open or refresh order dialogs',(
 test('fixed own-order identity includes completed, pending, cancelled and expired quantities using the existing order values',()=>{
   const e=environment();e.state.room.own.orders=[e.order(17,.2,{remaining_mwh:.2}),e.order(18,.2,{status:'cancelled',remaining_mwh:.4}),e.order(19,.2,{status:'expired',remaining_mwh:.3})];
   e.ctx.openMyTrades();const html=e.nodes.get('my-trades-body').innerHTML;
-  assert.match(html,/部分成交 · 成交 0\.300 MWh · 在途 0\.200 MWh/);
-  assert.match(html,/已撤销 · 成交 0\.100 MWh · 已撤 0\.400 MWh/);
-  assert.match(html,/已到期 · 成交 0\.200 MWh · 未执行 0\.300 MWh/);
+  const row=id=>html.split('<tr>').find(part=>part.includes(`class="info-pick" value="${id}"`));
+  assert.match(row(17),/<td>0\.500<\/td><td>0\.300<\/td><td>0\.000<\/td><td>0\.200<\/td><td>申报成功<\/td><td>部分成交/);
+  assert.match(row(18),/<td>0\.500<\/td><td>0\.100<\/td><td>0\.400<\/td><td>0\.000<\/td><td>已撤销/);
+  assert.match(row(19),/<td>0\.500<\/td><td>0\.200<\/td><td>0\.000<\/td><td>0\.000<\/td><td>已到期/);
 });

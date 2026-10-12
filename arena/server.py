@@ -984,6 +984,7 @@ class ArenaHandler(BaseHTTPRequestHandler):
                         room_info = {"id": room_id, "start_day": room.start_day.isoformat(),
                                      "trading_day": room.trading_day.isoformat(), "started": room.started,
                                      "finished": room.finished, "current_point": room.current_point,
+                                     "physical_step": room.physical.step,
                                      "month_end": room.month_end.isoformat(),
                                      "training_end_day": room.training_end_day.isoformat(),
                                      "earliest_delivery": room.earliest_delivery.isoformat() if room.earliest_delivery else None,
@@ -1756,6 +1757,8 @@ class ArenaHandler(BaseHTTPRequestHandler):
             ("static", "training-setup.js"): ("training-setup.js", "text/javascript; charset=utf-8"),
             ("static", "room-recovery.js"): ("room-recovery.js", "text/javascript; charset=utf-8"),
             ("static", "training-operation.js"): ("training-operation.js", "text/javascript; charset=utf-8"),
+            ("static", "training-status.js"): ("training-status.js", "text/javascript; charset=utf-8"),
+            ("static", "training-status.css"): ("training-status.css", "text/css; charset=utf-8"),
         }
         entry = files.get(tuple(parts))
         if entry is None:

@@ -134,6 +134,17 @@ class TrainingRoom:
         scale = self.roster_settings["generation_scale"]
         if type(scale) not in (int,float) or not isfinite(scale) or not 0 < scale <= 100:
             raise ValueError("invalid network and generation scale")
+        quantity_scale = max(1., scale / 20.)
+        # Saved rules already contain absolute limits. Mark the frozen settings
+        # so archive reload/practice cloning cannot apply the scale twice.
+        if not self.roster_settings.get("quantity_limits_scaled", False):
+            rules = replace(rules, max_order_quantity_mwh=rules.max_order_quantity_mwh*quantity_scale,
+                            max_hourly_gross_mwh=rules.max_hourly_gross_mwh*quantity_scale)
+            self.rules = rules
+            self.roster_settings["quantity_limits_scaled"] = True
+
+        if type(scale) not in (int,float) or not isfinite(scale) or not 0 < scale <= 100:
+            raise ValueError("invalid network and generation scale")
         self.scenario_controls.setdefault("west_central_capacity_mw", 4.0 * scale)
         self.scenario_controls.setdefault("east_central_capacity_mw", 8.0 * scale)
         levers = {key:value for key,value in self.scenario_controls.items()
@@ -172,6 +183,10 @@ class TrainingRoom:
         self.generation_plans: dict[tuple[str, date], float] = {}
         self._generation_factors_cache: dict[date, dict[str, float]] = {}
         catalog = profiles()
+        for profile in catalog.values():
+            for key in ("rated_mw", "onsite_pv_mw", "waste_heat_mw"):
+                if key in profile: profile[key] *= quantity_scale
+
         self.production = {
             row.id: ProductionModel(
                 row.profile_id, "iot" if row.retailer_id and
@@ -368,6 +383,7 @@ class TrainingRoom:
         for point in range(self.current_point):
             self._commit_interval(self.trading_day, point)
         self.last_ai_point = None
+        self.ai_ordered.clear()
 
     def _require_open(self) -> None:
         if not self.started or self.finished or not 40 <= self.current_point < 60:
@@ -719,10 +735,31 @@ class TrainingRoom:
         base += round_number * (.006 if side == "buy" else -.006)
         return [(base, target)]
 
+    def _public_hour_price_reference(self, period: int) -> float:
+        """Only already-published DA and realized same-hour observations.
+
+        This is a transparent persistence forecast, not access to future clearing.
+        All humans can inspect the same published curves on the public display.
+        """
+        vintage = self.day_ahead_results.get(self.trading_day.isoformat(), {})
+        prices = vintage.get("prices", [])
+        hourly = prices[period*4:period*4+4]
+        prior = []
+        for day in sorted(self.public_spot)[-7:]:
+            values = self.public_spot[day][period*4:period*4+4]
+            if len(values) == 4:
+                prior.append(sum(values)/4)
+        if hourly:
+            reference = sum(hourly)/len(hourly)
+            return .8*reference + .2*sum(prior)/len(prior) if prior else reference
+        return sum(prior)/len(prior) if prior else self.rules.fusion_price_min
+
     def _ai_orders(self, round_number: int) -> int:
         day = self.earliest_delivery
-        if day is None or not self.market.is_trading_day:
+        if (day is None or not self.market.is_trading_day or not self.started or
+                self.finished or not 40 <= self.current_point < 60):
             return 0
+        eligible_days = [day + timedelta(days=i) for i in range((self.month_end-day).days+1)]
         placed = 0
         active = self._active_ai() if self.npc_enabled else set()
         history = tuple(self.public_spot.get(self.trading_day.isoformat(), []))
@@ -730,30 +767,47 @@ class TrainingRoom:
             arrivals = sorted(active, key=lambda key: _rng(self.seed, self.trading_day, period,
                               round_number, key, "arrival").random())
             for seat_id in arrivals:
-                if ((period + _rng(seat_id, day, "hours").randrange(3)) % 3 != 0 or
+                # Fixed action budget: rotate one eligible maturity per hour,
+                # never multiply every actor's submissions by all month dates.
+                offset = _rng(self.seed, seat_id, period, "maturity").randrange(len(eligible_days))
+                day = eligible_days[(offset + round_number - 1) % len(eligible_days)]
+                if ((period + _rng(seat_id, self.trading_day, "hours").randrange(3)) % 3 != 0 or
                         (seat_id, day, period, round_number) in self.ai_ordered):
                     continue
                 row = self.participants[seat_id]
                 forecast = self._forecast(seat_id, day, period)
                 side = ("sell" if 18 <= period <= 22 else "buy") if row.kind == "vpp" else row.side
                 position = self._position(seat_id, day, period)
-                desired = (forecast - position if side == "buy" else
-                           forecast + position if row.kind == "generator" else
-                           position - self._baseline(seat_id, day, period) + forecast * .25)
-                rng = _rng(self.seed, seat_id, self.trading_day, "private_signal")
-                signal = row.base_price + rng.uniform(-.012, .012)
-                if history:
-                    signal = .6 * signal + .4 * history[-1]
+                personality = _rng(self.seed, seat_id, "risk-profile")
+                risk = personality.uniform(.05, .95)
+                lead = (day-self.trading_day).days
+                uncertainty = min(.045, .003 + lead*.0012)
+                reference = self._public_hour_price_reference(period)
+                belief = _rng(self.seed, seat_id, day, period, "belief").uniform(-1, 1)
+                signal = max(self.rules.spot_price_min, min(self.rules.spot_price_max,
+                             reference + belief*uncertainty))
+                # Insurance premium is an explicit heterogeneous preference.
+                # Low-risk-averse actors retain exposure instead of always filling.
+                premium = risk*min(.04, uncertainty + reference*.035)
+                reservation = signal + (premium if side == "buy" else -premium)
+                coverage = .4 + .55*risk
+                if side == "buy" and signal > self.rules.fusion_price_max:
+                    coverage = max(coverage, .95)
+                desired = (forecast*coverage - position if side == "buy" else
+                           forecast*coverage + position if row.kind == "generator" else
+                           position - self._baseline(seat_id, day, period) + forecast*.25)
                 obs = Observation(self.trading_day, day, period, position,
                     self.rules.max_monthly_actions - self.market.actions_used(seat_id),
-                    history, signal, max(0., desired), self.rules.fusion_price_min,
+                    history, reservation, max(0., desired), self.rules.fusion_price_min,
                     self.rules.fusion_price_max, load_forecast_mwh=forecast,
                     book=visible_book(self.market, seat_id, day, period),
                     max_order_quantity_mwh=self.rules.max_order_quantity_mwh)
-                policy = AdaptiveAgent(side, margin=.004 if row.size == "大型" else .012,
-                                       fraction=.55 if row.size == "大型" else .25)
+                block = {"大型": .95, "中大型": .8, "中型": .55, "小型": .3}[row.size]
+                policy = AdaptiveAgent(side, margin=0., fraction=block)
                 evidence = self.decision_observation(seat_id, day, period) if self.record_decisions else {}
-                evidence["ai_private_signal"] = {"expected_price": signal, "expected_uncovered_mwh": max(0., desired)}
+                evidence["ai_private_signal"] = {"expected_price": signal, "reservation_price": reservation,
+                    "public_hour_reference": reference, "forecast_method": "published-hour-persistence-v1",
+                    "risk_aversion": risk, "target_coverage": coverage, "expected_uncovered_mwh": max(0., desired)}
                 for intent in policy.decide(obs):
                     outcome = {"accepted": True}
                     try:
@@ -771,7 +825,7 @@ class TrainingRoom:
                         outcome = {"accepted": False, "reason_code": str(error)}
                     outcome["market_event_index_after"] = len(self.market.events)
                     self.trace(seat_id, "ai", "quote_decision", evidence, asdict(intent), outcome,
-                               {"policy_id": "adaptive-observation-v2", "policy_type": "deterministic_heuristic"})
+                               {"policy_id": "maturity-risk-observation-v3", "policy_type": "deterministic_heuristic"})
                 self.ai_ordered.add((seat_id, day, period, round_number))
         return placed
 
@@ -830,8 +884,9 @@ class TrainingRoom:
         self.current_point += 1
         if self.current_point < 96:
             interval = self.rules.points_per_period * 2
-            if (self.current_point == 10 * self.rules.points_per_period + 1 or
-                    self.current_point % interval == 0) and self.last_ai_point != self.current_point:
+            if (40 <= self.current_point < 60 and
+                    (self.current_point == 10 * self.rules.points_per_period + 1 or
+                     self.current_point % interval == 0) and self.last_ai_point != self.current_point):
                 self.last_ai_point = self.current_point
                 self.ai_rounds_today += 1
                 self._ai_orders(self.ai_rounds_today)

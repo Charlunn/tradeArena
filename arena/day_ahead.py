@@ -52,7 +52,7 @@ def clear_day(room, day):
         for (kind,node), cap in sorted(capacities.items()):
             if kind=='solar': maximum=cap*min(1.,weather['solar_factor']); cost=0.
             elif kind=='wind': maximum=cap*min(1.,weather['wind_factor']); cost=10.
-            elif kind=='hydro': maximum=min(cap,hydro_budget[node]/24); cost=90.
+            elif kind=='hydro': maximum=min(cap,hydro_budget[node]/24); cost=80.
             else:
                 maximum=max(0.,cap-sum(q for n,q,end in repairs if n==node and boundary+point<end))
                 cost=world.controls['coal_cost_yuan_per_mwh']

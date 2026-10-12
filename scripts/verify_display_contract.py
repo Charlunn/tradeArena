@@ -62,14 +62,17 @@ def run():
         restored=load_room('displaytest1',directory=directory)
         assert restored.day_ahead_results==room.day_ahead_results
         assert snapshot(restored,'displaytest1')['days']==november['days']
-        # A saved no-DA legacy projection stays blank, even after a second save/reload.
+        # Changed market policy must reject legacy replay and preserve its file.
         archive=directory/'displaytest1.json'; payload=json.loads(archive.read_text(encoding='utf-8'))
-        payload.pop('day_ahead_results');payload['engine_fingerprint']='923a455d311cf14a111fbb2f03fea0dcc8a6318624712503ace07b27b09ec930';archive.write_text(json.dumps(payload),encoding='utf-8')
-        legacy=load_room('displaytest1',directory=directory)
-        assert legacy.day_ahead_results=={}
-        save_room('displaytest1',legacy,directory=directory)
-        again=load_room('displaytest1',directory=directory)
-        assert again.day_ahead_results=={}
-    print('PASS: no pre-start data, RT40/DA96, frozen same-day, cross-month95->136, future blanks, dispatch causality/balance, public allowlist, restart and legacy blank preservation')
+        payload['engine_fingerprint']='923a455d311cf14a111fbb2f03fea0dcc8a6318624712503ace07b27b09ec930'
+        archive.write_text(json.dumps(payload),encoding='utf-8'); original=archive.read_bytes()
+        try:
+            load_room('displaytest1',directory=directory)
+        except ValueError as error:
+            assert 'different engine' in str(error)
+        else:
+            raise AssertionError('Legacy economic replay must not silently migrate')
+        assert archive.read_bytes()==original
+    print('PASS: no pre-start data, RT40/DA96, frozen same-day, cross-month95->136, future blanks, dispatch causality/balance, public allowlist, restart and legacy replay rejection without data loss')
 
 if __name__=='__main__':run()

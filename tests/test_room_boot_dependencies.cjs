@@ -34,8 +34,8 @@ test('unmodified room HTML and every declared production script initialize with 
     replaceChildren(){}
   }
   for(const [,id] of html.matchAll(/\bid="([^"]+)"/g))nodes.set(id,new Element());
-  const queryNodes=new Map(['.system-sidebar nav','.workspace-tab','.breadcrumb'].map(selector=>[selector,new Element()]));
-  const ctx={window:{addEventListener(){}},document:{body:new Element(),hidden:false,addEventListener(){},getElementById:id=>nodes.get(id)||null,
+  const queryNodes=new Map(['.system-sidebar nav','.workspace-tab','.workspace-home','.shell','.breadcrumb'].map(selector=>[selector,new Element()]));
+  const ctx={TextEncoder:require('node:util').TextEncoder,TextDecoder:require('node:util').TextDecoder,ResizeObserver:class{observe(){}},window:{addEventListener(){}},document:{body:new Element(),hidden:false,addEventListener(){},getElementById:id=>nodes.get(id)||null,
       querySelector:selector=>queryNodes.get(selector)||null,querySelectorAll:()=>[]},
     sessionStorage:{getItem:()=> 'synthetic-token'},localStorage:{getItem:()=>null},URLSearchParams,
     location:{search:'?room=synthetic-room&hour=0&delivery_day=2026-10-14',hash:'',replace(){throw Error('unexpected navigation');}},

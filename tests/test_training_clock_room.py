@@ -37,7 +37,7 @@ class TrainingClockRoomTests(unittest.TestCase):
             with self.subTest(options=options), self.assertRaises(ValueError):
                 TrainingClock.from_options(options)
 
-    def test_full_day_ticks_match_advance_day_and_keep_post_cutoff_ai(self):
+    def test_full_day_ticks_match_advance_day_and_stop_post_cutoff_ai(self):
         legacy, adapted = make_room(seed=77), make_room(seed=77)
         legacy.start()
         adapted.start()
@@ -51,7 +51,7 @@ class TrainingClockRoomTests(unittest.TestCase):
         self.assertEqual(ai_at_cutoff, 3)
         for _ in range(4):
             adapted.advance_tick()
-        self.assertEqual(adapted.ai_rounds_today, ai_at_cutoff + 1)
+        self.assertEqual(adapted.ai_rounds_today, ai_at_cutoff)
         for _ in range(32):
             adapted.advance_tick()
         self.assertEqual(adapted.trading_day, legacy.trading_day)
@@ -77,7 +77,7 @@ class TrainingClockRoomTests(unittest.TestCase):
         for _ in range(4):
             room.advance_tick()
         self.assertEqual(room.current_point, 64)
-        self.assertEqual(room.ai_rounds_today, before + 1)
+        self.assertEqual(room.ai_rounds_today, before)
 
     def test_restart_restores_clock_paused_and_checks_economic_cursor(self):
         room = make_room(clock={"mode": "timed", "trading_seconds": 60,
@@ -158,7 +158,7 @@ class TrainingClockRoomTests(unittest.TestCase):
                 for _ in range(4):
                     call(path + "/clock-step", {}, created["host_token"])
                 self.assertEqual(current.current_point, 64)
-                self.assertEqual(current.ai_rounds_today, ai_before + 1)
+                self.assertEqual(current.ai_rounds_today, ai_before)
             finally:
                 server.shutdown()
                 server.server_close()

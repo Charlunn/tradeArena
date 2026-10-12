@@ -254,7 +254,7 @@ function render(room) {
   $('fusion-room-unit').value = room.own ? (room.seats.find(seat=>seat.id===room.own.seat_id)?.name || room.own.seat_id) : '全场盘口（观察）';
   const used=room.own?.actions_used ?? 0, remaining=room.own?.actions_remaining ?? 0;
   $('room-action-usage').innerHTML=room.own?`<span>本月申报限制：${used+remaining}</span><span>已申报/撤销笔数：${used}</span><span>剩余申报/撤销笔数：${remaining}</span>`:'组织者 · 全场盘口';
-  $('source-header-date').textContent=room.trading_day.replaceAll('-','/');
+  window.TrainingStatus.render(room);
   renderSourceDepth(room);
   $('stat-phase').textContent = marketLabel(room);
   $('stat-point').textContent = `${room.current_point} / ${room.points_per_day}`;
@@ -304,7 +304,7 @@ function renderFusionRoom(room) {
     const canTrade=!!own&&isTradeOpen(room);
     const unavailable=!own?'管理员不占用交易主体':!room.started?'比赛尚未开始':!isScheduledTradingDay(room)?'非交易日，当前休市':'当前不能交易';
     const compactQuote=(list,label,side)=>`<span class="${side}"><b>${label}</b> ${list[0]?`${fmt(list[0].price*1000,3)} / ${fmt(list[0].remaining_mwh,3)}`:'—'}</span>`;
-    return `<tr><td><span class="period-tag" data-depth-hour="${hour}" tabindex="0" role="button">${String(hour).padStart(2,'0')}:00-${String(hour+1).padStart(2,'0')}:00</span><span class="market-compact last-price">最新 ${last?fmt(last.price*1000,1):'—'}</span></td><td><span class="market-full">${last?fmt(last.price*1000,1):'—'}</span><span class="market-compact compact-book">${compactQuote(bids,'买','bid')}${compactQuote(asks,'卖','ask')}</span></td>${[0,1,2].map(i=>depth(bids,i,'bid')).join('')}${[0,1,2].map(i=>depth(asks,i,'ask')).join('')}<td>${own?`${fmt(own.positions_mwh?.[hour],3)}<small>${fmt(own.positions_mwh?.[hour],3)}</small>`:'—'}</td><td>${own?fmt(open.reduce((sum,order)=>sum+order.remaining_mwh,0),3):'—'}</td><td><span class="market-full">${own?fmt(own.available_buy_mwh?.[hour],3):'—'}</span><span class="market-compact compact-capacity"><span>买 ${own?fmt(own.available_buy_mwh?.[hour],3):'—'}</span><span>卖 ${own?fmt(own.available_sell_mwh?.[hour],3):'—'}</span></span></td><td>${own?fmt(own.available_sell_mwh?.[hour],3):'—'}</td><td class="trade-actions"><button class="quick-buy" type="button" data-room-trade="${hour}" aria-label="${hour} 时段快速申报" title="${canTrade?'快速申报':unavailable}" ${canTrade?'':'disabled'}><span class="source-icon" aria-hidden="true">&#xe7a0;</span><span class="action-label">申报</span></button><button class="quick-cancel" type="button" data-room-cancel="${hour}" aria-label="${hour} 时段快速撤销" title="${canTrade?'快速撤销':unavailable}" ${canTrade?'':'disabled'}><span class="source-icon" aria-hidden="true">&#xe7a2;</span><span class="action-label">撤单</span></button></td></tr>`;
+    return `<tr data-row-hour="${hour}" class="${state.selectedPeriod===hour?'selected-period':''}"><td><span class="period-tag" data-depth-hour="${hour}" tabindex="0" role="button">${String(hour).padStart(2,'0')}:00-${String(hour+1).padStart(2,'0')}:00</span><span class="market-compact last-price">最新 ${last?fmt(last.price*1000,1):'—'}</span></td><td><span class="market-full">${last?fmt(last.price*1000,1):'—'}</span><span class="market-compact compact-book">${compactQuote(bids,'买','bid')}${compactQuote(asks,'卖','ask')}</span></td>${[0,1,2].map(i=>depth(bids,i,'bid')).join('')}${[0,1,2].map(i=>depth(asks,i,'ask')).join('')}<td>${own?`${fmt(own.positions_mwh?.[hour],3)}<small>${fmt(own.positions_mwh?.[hour],3)}</small>`:'—'}</td><td>${own?fmt(open.reduce((sum,order)=>sum+order.remaining_mwh,0),3):'—'}</td><td><span class="market-full">${own?fmt(own.available_buy_mwh?.[hour],3):'—'}</span><span class="market-compact compact-capacity"><span>买 ${own?fmt(own.available_buy_mwh?.[hour],3):'—'}</span><span>卖 ${own?fmt(own.available_sell_mwh?.[hour],3):'—'}</span></span></td><td>${own?fmt(own.available_sell_mwh?.[hour],3):'—'}</td><td class="trade-actions"><button class="quick-buy" type="button" data-room-trade="${hour}" aria-label="${hour} 时段快速申报" title="${canTrade?'快速申报':unavailable}" ${canTrade?'':'disabled'}><span class="source-icon" aria-hidden="true">&#xe7a0;</span><span class="action-label">申报</span></button><button class="quick-cancel" type="button" data-room-cancel="${hour}" aria-label="${hour} 时段快速撤销" title="${canTrade?'快速撤销':unavailable}" ${canTrade?'':'disabled'}><span class="source-icon" aria-hidden="true">&#xe7a2;</span><span class="action-label">撤单</span></button></td></tr>`;
   });
   $('fusion-room-body').innerHTML=hours.join('');
 }
@@ -538,11 +538,12 @@ $('room-my-trades').addEventListener('click',()=>openMyTrades());
 $('book-day').addEventListener('change', async (event) => {await selectDeliveryDay(event.target.value);});
 $('fusion-room-day').addEventListener('change',async event=>{await selectDeliveryDay(event.target.value);});
 $('fusion-room-body').addEventListener('click',event=>{
-  const selected=event.target.closest('[data-depth-hour]');if(selected){state.selectedPeriod=Number(selected.dataset.depthHour);renderSourceDepth(state.room);}
+  const selected=event.target.closest('[data-depth-hour]');if(selected)selectDepthPeriod(Number(selected.dataset.depthHour));
   const trade=event.target.closest('[data-room-trade]'),cancel=event.target.closest('[data-room-cancel]');
   if(trade)openRoomTrade(Number(trade.dataset.roomTrade));
   if(cancel)openRoomCancel(Number(cancel.dataset.roomCancel));
 });
+$('fusion-room-body').addEventListener('dblclick',event=>{if(event.target.closest('button,input,select,a'))return;const row=event.target.closest('[data-row-hour]');if(row)selectDepthPeriod(Number(row.dataset.rowHour));});
 $('fusion-room-modal-close').onclick=closeFusionModal;
 $('fusion-room-modal').addEventListener('click',event=>{
   if(event.target===$('fusion-room-modal')||event.target.closest('[data-modal-close]'))closeFusionModal();
@@ -741,6 +742,12 @@ $('fusion-room-modal-content').addEventListener('click',async event=>{
 },true);
 
 // Source capture: details switch changes the work area from 24 to 15 + 9 columns.
+function selectDepthPeriod(hour){state.selectedPeriod=Math.max(0,Math.min(23,hour));
+  $('book-period').value=state.selectedPeriod;
+  const route=new URL(location.href);route.searchParams.set('hour',state.selectedPeriod);history.replaceState(null,'',route);
+  const enterprise=$('nav-enterprise');if(enterprise)enterprise.href='/enterprise'+route.search;
+  for(const id of ['account-world','account-manage']){const link=$(id);if(link){const url=new URL(link.href,location.origin);url.searchParams.set('hour',state.selectedPeriod);link.href=url.pathname+url.search;}}
+document.querySelectorAll('#fusion-room-body tr[data-row-hour]').forEach(row=>row.classList.toggle('selected-period',Number(row.dataset.rowHour)===state.selectedPeriod));renderSourceDepth(state.room);}
 function renderSourceDepth(room){
   if(!room)return;
   const hour=state.selectedPeriod??0,day=state.selectedDay;
@@ -748,10 +755,11 @@ function renderSourceDepth(room){
   const table=(side,title)=>{const list=book.filter(o=>o.side===side).sort((a,b)=>side==='buy'?b.price-a.price:a.price-b.price);return `<table><thead><tr><th>${title}</th><th>量</th><th>价</th></tr></thead><tbody>${Array.from({length:10},(_,i)=>`<tr><td>${i+1}</td><td>${list[i]?fmt(list[i].remaining_mwh,3):'-'}</td><td>${list[i]?fmt(list[i].price*1000,3):'-'}</td></tr>`).join('')}</tbody></table>`;};
   const last=room.recent_trades.filter(t=>t.delivery_day===day&&t.period===hour).at(-1);
   const trades=room.recent_trades.filter(t=>t.delivery_day===day&&t.period===hour),prices=trades.map(t=>t.price*1000),low=Math.min(0,...prices),high=Math.max(1,...prices);
-  const chart=`<div class="depth-price-chart"><span>电价</span><svg viewBox="0 0 360 240" role="img" aria-label="当前时段已公布成交价格"><path d="M40 15V210H345" stroke="#909399" fill="none"/>${Array.from({length:5},(_,i)=>`<path d="M40 ${15+i*48.75}H345" stroke="#ddd"/><text x="35" y="${19+i*48.75}" text-anchor="end">${fmt(high-(high-low)*i/4,0)}</text>`).join('')}${prices.length?`<polyline points="${prices.map((v,i)=>`${45+295*i/Math.max(1,prices.length-1)},${210-(v-low)/(high-low)*195}`).join(' ')}" fill="none" stroke="#1890ff" stroke-width="1.5"/>`:'<text x="190" y="115" text-anchor="middle">暂无成交</text>'}</svg></div>`;
-  $('room-detail-box').innerHTML=`<div class="depth-heading"><button data-depth-step="-1" aria-label="上一时段">‹</button><span title="${String(hour).padStart(2,'0')}:00-${String(hour+1).padStart(2,'0')}:00 ${safe(day)} ${last?fmt(last.price*1000,3):'-'} 元/MWh">${String(hour).padStart(2,'0')}:00-${String(hour+1).padStart(2,'0')}:00　${safe(day)}　${last?fmt(last.price*1000,3):'-'} 元/MWh</span><button data-depth-step="1" aria-label="下一时段">›</button></div><div class="depth-pair">${table('sell','卖')}${table('buy','买')}</div>${chart}`;
+  const pane=$('room-detail-box'),style=getComputedStyle(pane),width=Math.max(160,pane.clientWidth-parseFloat(style.paddingLeft)-parseFloat(style.paddingRight)),left=48,right=width-12,bottom=225,top=18,height=bottom-top;
+  const chart=`<div class="depth-price-chart"><span>电价 · 元/MWh</span><svg viewBox="0 0 ${width} 260" role="img" aria-label="${hour}时段已公布成交价格"><path d="M${left} ${top}V${bottom}H${right}" stroke="#909399" fill="none"/>${Array.from({length:5},(_,i)=>`<path d="M${left} ${top+i*height/4}H${right}" stroke="#ddd"/><text x="${left-6}" y="${top+4+i*height/4}" text-anchor="end">${fmt(high-(high-low)*i/4,0)}</text>`).join('')}${prices.length?`<polyline points="${prices.map((v,i)=>`${left+(right-left)*i/Math.max(1,prices.length-1)},${bottom-(v-low)/(high-low)*height}`).join(' ')}" fill="none" stroke="#1890ff" stroke-width="1.5"/>${prices.length===1?`<circle cx="${left}" cy="${bottom-(prices[0]-low)/(high-low)*height}" r="3" fill="#1890ff"/>`:""}`:`<text x="${(left+right)/2}" y="125" text-anchor="middle">暂无成交</text>`}</svg></div>`;
+  $('room-detail-box').innerHTML=`<div class="depth-heading"><button data-depth-step="-1" aria-label="上一时段">‹</button><span title="${String(hour).padStart(2,'0')}:00-${String(hour+1).padStart(2,'0')}:00 ${safe(day)} ${last?fmt(last.price*1000,3):'-'} 元/MWh">${String(hour).padStart(2,'0')}:00-${String(hour+1).padStart(2,'0')}:00　${safe(day)}<small>最新价 ${last?fmt(last.price*1000,3):'—'} 元/MWh</small></span><button data-depth-step="1" aria-label="下一时段">›</button></div><div class="depth-pair">${table('sell','卖')}${table('buy','买')}</div>${chart}`;
 }
-$('room-detail-box').addEventListener('click',event=>{const b=event.target.closest('[data-depth-step]');if(b){state.selectedPeriod=Math.max(0,Math.min(23,(state.selectedPeriod??0)+Number(b.dataset.depthStep)));renderSourceDepth(state.room);}});
+$('room-detail-box').addEventListener('click',event=>{const b=event.target.closest('[data-depth-step]');if(b){selectDepthPeriod((state.selectedPeriod??0)+Number(b.dataset.depthStep));}});
 $('source-sidebar-toggle').addEventListener('click',()=>{const collapsed=document.body.classList.toggle('sidebar-collapsed');$('source-sidebar-toggle').textContent=collapsed?'›':'‹';$('source-sidebar-toggle').setAttribute('aria-expanded',String(!collapsed));});
 $('fusion-room-body').addEventListener('keydown',event=>{if(['Enter',' '].includes(event.key)&&event.target.matches('[data-depth-hour]')){event.preventDefault();event.target.click();}});
 // Start narrow displays with the existing menu folded; the same toggle reopens it.
@@ -763,3 +771,5 @@ if(window.matchMedia&&window.matchMedia('(max-width:650px)').matches){
 
 // Public display carries only the selected room id, never a bearer token.
 document.getElementById("account-display")?.addEventListener("click",function(){const q=new URLSearchParams(location.search);if(q.get("room"))this.href="/display?room="+encodeURIComponent(q.get("room"));});
+
+let depthResizeFrame;const depthResizeObserver=new ResizeObserver(()=>{cancelAnimationFrame(depthResizeFrame);depthResizeFrame=requestAnimationFrame(()=>{if(!$('room-detail-box').hidden)renderSourceDepth(state.room);});});depthResizeObserver.observe($('room-detail-box'));

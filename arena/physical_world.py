@@ -92,10 +92,15 @@ class PhysicalWorld:
                 if p.archetype == 'hydro':
                     daily = conf['daily_water_mwh'] * share
                     asset.update(reservoir_capacity_m3=4*daily/WATER_MWH_PER_M3)
-                    state = {'reservoir_m3':2*daily/WATER_MWH_PER_M3, 'previous_mw':0.}
+                    state = {'reservoir_m3':2*daily/WATER_MWH_PER_M3,
+                             'previous_mw':asset['capacity_mw']*min(1.,.55*controls['hydro_inflow'])}
                 else:
                     state = {'previous_mw':0., 'on':False, 'shutting_down':False, 'run_points':0,
                              'down_points':conf.get('min_down_points', 0), 'starts':0, 'repair_step':0}
+                # A training month begins in an operating grid, not a province-wide black start.
+                if p.archetype == 'thermal':
+                    state.update(previous_mw=asset['capacity_mw']*.75, on=True,
+                                 run_points=conf['min_up_points'], down_points=0)
                 self.generator_state[p.id] = state
                 self.assets[p.id] = asset
             elif p.profile_id:
@@ -104,7 +109,7 @@ class PhysicalWorld:
                                      'capacity_mw':production[p.id].profile['rated_mw'] * production[p.id].load_factor}
             elif p.kind == 'vpp':
                 # Explicit storage assets, not a second copy of the VPP's clients.
-                cap = 4*p.size_weight; power = p.size_weight
+                cap = 4*p.size_weight*max(1.,scale/20.); power = p.size_weight*max(1.,scale/20.)
                 self.batteries[p.id] = {'stored_mwh':cap/2, 'capacity_mwh':cap,
                                         'power_mw':power, 'efficiency':.9}
                 key = 'battery:' + p.id
@@ -113,7 +118,7 @@ class PhysicalWorld:
         self.lines = [
             {'id':'west-central','source':'west','target':'central','capacity_mw':controls['west_central_capacity_mw'],'reactance_pu':.1},
             {'id':'central-east','source':'central','target':'east','capacity_mw':controls['east_central_capacity_mw'],'reactance_pu':.12},
-            {'id':'west-east','source':'west','target':'east','capacity_mw':self.options.get('west_east_capacity_mw', .75*scale),'reactance_pu':.2}]
+            {'id':'west-east','source':'west','target':'east','capacity_mw':self.options.get('west_east_capacity_mw', 2.*scale),'reactance_pu':.2}]
         for line in self.lines:
             if type(line['capacity_mw']) not in (int,float) or not isfinite(line['capacity_mw']) or not 0<=line['capacity_mw']<=1000:
                 raise ValueError('invalid three-node line capacity')
@@ -245,7 +250,7 @@ class PhysicalWorld:
                 maximum=min(cap,available*WATER_MWH_PER_M3/self.dt,s['previous_mw']+conf['ramp_mw_per_point']*share)
                 minimum=min(maximum,max(0.,s['previous_mw']-conf['ramp_mw_per_point']*share))
                 water_flows[key]={'before_m3':s['reservoir_m3'],'inflow_m3':inflow,'spill_m3':spill,'available_m3':available}
-                cost=90.
+                cost=80.
             else:
                 available = not (scenario in {'outage','tight'} and 10<=hour<16)
                 if self.step>=s['repair_step'] and self._rng('fault:'+key).random()<1-exp(-.002*self.dt):
