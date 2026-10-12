@@ -15,6 +15,12 @@ import urllib.request
 import webbrowser
 import zipfile
 
+# Embedded Python ignores PYTHONIOENCODING; redirected Windows streams may
+# otherwise use an ANSI code page that cannot encode Chinese diagnostics.
+for _stream in (sys.stdout, sys.stderr):
+    if hasattr(_stream, 'reconfigure'):
+        _stream.reconfigure(encoding='utf-8', errors='backslashreplace')
+
 ROOT = Path(__file__).resolve().parents[1]
 PINS = {'numpy': '2.2.4', 'scipy': '1.15.3'}
 

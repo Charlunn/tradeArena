@@ -23,11 +23,11 @@ jobs:
         run: |
           python scripts/build_windows_portable.py --version 0.1.0-rc.4 --vendor-dir "$env:RUNNER_TEMP/vendors" --output "$env:RUNNER_TEMP/tradeArena-0.1.0-rc.4-Windows-x64-portable.zip"
           if ($LASTEXITCODE -ne 0) { throw "Build failed" }
-          Expand-Archive "$env:RUNNER_TEMP/tradeArena-0.1.0-rc.4-Windows-x64-portable.zip" "$env:RUNNER_TEMP/verify"
+          Expand-Archive "$env:RUNNER_TEMP/tradeArena-0.1.0-rc.4-Windows-x64-portable.zip" "$env:RUNNER_TEMP/verify with spaces/训练包"
       - name: Verify native Windows runtime and HTTP startup
         shell: pwsh
         run: |
-          $root = "$env:RUNNER_TEMP/verify/tradeArena"
+          $root = "$env:RUNNER_TEMP/verify with spaces/训练包/tradeArena"
           $exe = "$root/runtime/python/python.exe"
           $signature = Get-AuthenticodeSignature $exe
           if ($signature.Status -ne 'Valid') { throw "Python Authenticode signature invalid" }
@@ -58,7 +58,7 @@ jobs:
       - name: Verify actual launcher, authenticated rooms and saved-data recovery
         shell: pwsh
         run: |
-          $root = "$env:RUNNER_TEMP/verify/tradeArena"
+          $root = "$env:RUNNER_TEMP/verify with spaces/训练包/tradeArena"
           $exe = "$root/runtime/python/python.exe"
           & $exe "$env:GITHUB_WORKSPACE/scripts/verify_portable_lifecycle.py" --root $root --launcher
           if ($LASTEXITCODE -ne 0) { throw "Actual launcher lifecycle failed" }

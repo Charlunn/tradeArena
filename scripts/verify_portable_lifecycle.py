@@ -26,7 +26,7 @@ def main():
     args = parser.parse_args()
     root = args.root.resolve()
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
-    with tempfile.TemporaryDirectory(prefix='arena-lifecycle-') as temp:
+    with tempfile.TemporaryDirectory(prefix='arena 生命周期 ') as temp:
         work = Path(temp)
         env = dict(os.environ, LOCALAPPDATA=str(work / 'profile'))
         if args.launcher:
@@ -57,7 +57,7 @@ def main():
         room_id = None
         seat_id = None
         old_entry = work / 'rc3-entry.py'
-        old_entry.write_text('import sys, runpy\nsys.path.insert(0, ' + repr(str(root)) + ')\nrunpy.run_module("arena.server", run_name="__main__")\n')
+        old_entry.write_text('import sys, runpy\nsys.path.insert(0, ' + repr(str(root)) + ')\nrunpy.run_module("arena.server", run_name="__main__")\n', encoding='utf-8')
         for cycle in range(2):
             log = work / f'server-{cycle}.log'
             with log.open('wb') as output:
@@ -70,7 +70,7 @@ def main():
                 try:
                     for _ in range(120):
                         if process.poll() is not None:
-                            raise AssertionError('Server exited: '+log.read_text(errors='replace'))
+                            raise AssertionError('Server exited: '+log.read_text(encoding='utf-8', errors='replace'))
                         try:
                             request('/login'); break
                         except (OSError, urllib.error.URLError):
@@ -130,7 +130,7 @@ def main():
                         process.terminate()
                     process.wait(timeout=20)
                     process.stdin.close()
-            errors = log.read_text(errors='replace')
+            errors = log.read_text(encoding='utf-8', errors='replace')
             if 'Traceback' in errors or 'Exception occurred' in errors:
                 raise AssertionError('Server emitted an exception: '+errors)
         if args.launcher:
