@@ -63,8 +63,8 @@ def run():
         assert restored.day_ahead_results==room.day_ahead_results
         assert snapshot(restored,'displaytest1')['days']==november['days']
         # A saved no-DA legacy projection stays blank, even after a second save/reload.
-        archive=directory/'displaytest1.json'; payload=json.loads(archive.read_text())
-        payload.pop('day_ahead_results');payload['engine_fingerprint']='923a455d311cf14a111fbb2f03fea0dcc8a6318624712503ace07b27b09ec930';archive.write_text(json.dumps(payload))
+        archive=directory/'displaytest1.json'; payload=json.loads(archive.read_text(encoding='utf-8'))
+        payload.pop('day_ahead_results');payload['engine_fingerprint']='923a455d311cf14a111fbb2f03fea0dcc8a6318624712503ace07b27b09ec930';archive.write_text(json.dumps(payload),encoding='utf-8')
         legacy=load_room('displaytest1',directory=directory)
         assert legacy.day_ahead_results=={}
         save_room('displaytest1',legacy,directory=directory)
