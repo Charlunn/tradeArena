@@ -251,7 +251,7 @@ def capture_training_export(room_id: str, room: TrainingRoom) -> TrainingExportS
             "_generation_factors_cache", "physical", "interval_ledger",
             "opening_contract_counterparty", "_opening_contract_cache", "_contract_book",
             "finalized_months", "_final_settlements", "settlement_adjustments", "monthly_adjustment_ledger",
-            "settlement_policy", "settlements", "public_spot", "current_point",
+            "settlement_policy", "settlements", "public_spot", "day_ahead_results", "current_point",
             "started", "finished", "_contract_slots", "_contract_index_revision")
         projection = {key: getattr(room, key) for key in names}
         projection["commands"] = [{key: command[key] for key in command
@@ -527,6 +527,7 @@ def save_room(room_id: str, room: TrainingRoom, *, directory: Path | None = None
                "generation_snapshot": room.generation_snapshot,
                "roster_snapshot": roster_snapshot(room.roster),
                "commands": room.commands, "pending_decisions": room.pending_decisions,
+               "day_ahead_results": room.day_ahead_results,
                "clock": room.clock.export(), "clock_cursor": room.clock_cursor()}
     target = directory / f"{room_id}.json"
     pending = directory / f"{room_id}.tmp"
@@ -635,6 +636,13 @@ def load_room(room_id: str, *, directory: Path | None = None,
         _prepare_export_records(room)
         if progress:
             progress(index, len(commands))
+    # Keep published vintages immutable. Older candidate archives never had a
+    # cleared DA result: retain blanks, rather than backfilling imaginary history.
+    saved_ahead = payload.get("day_ahead_results", {})
+    for day, value in saved_ahead.items():
+        if room.day_ahead_results.get(day) != value:
+            raise ValueError("saved day-ahead clearing differs from replay")
+    room.day_ahead_results = deepcopy(saved_ahead)
     saved_cursor = payload.get("clock_cursor")
     if saved_cursor is not None and saved_cursor != room.clock_cursor():
         raise ValueError("saved clock cursor does not match economic replay")
@@ -937,6 +945,19 @@ class ArenaHandler(BaseHTTPRequestHandler):
         try:
             parts = self._parts()
             query = parse_qs(urlparse(self.path).query)
+            if parts == ["api", "display"]:
+                with ROOM_LOCK, MANAGEMENT_LOCK:
+                    data = MANAGEMENT.read()
+                    account = MANAGEMENT.authenticate(data, self._access_token())
+                    rid = query.get("room_id", [account.get("room_id") if account["role"] == "member" else data.get("room_id")])[0]
+                    if not rid:
+                        self._json(200, {"room_id": None})
+                        return
+                    from .world_api import resolve
+                    room = resolve(sys.modules[__name__], rid, account, data)
+                    from .display import snapshot as display_snapshot
+                    self._json(200, display_snapshot(room, rid, query.get("month", [None])[0]))
+                return
             if parts[:2] == ["api", "world"]:
                 self._world_request("GET", parts, query, None)
                 return
@@ -1701,6 +1722,9 @@ class ArenaHandler(BaseHTTPRequestHandler):
             ("static", "favicon.svg"): ("favicon.svg", "image/svg+xml"),
             (): (self.home_page, "text/html; charset=utf-8"),
             ("room",): ("room.html", "text/html; charset=utf-8"),
+            ("display",): ("display.html", "text/html; charset=utf-8"),
+            ("static", "display.css"): ("display.css", "text/css; charset=utf-8"),
+            ("static", "display.js"): ("display.js", "text/javascript; charset=utf-8"),
             ("manage",): ("manage.html", "text/html; charset=utf-8"),
             ("login",): ("login.html", "text/html; charset=utf-8"),
             ("world",): ("world.html", "text/html; charset=utf-8"),

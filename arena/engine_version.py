@@ -19,5 +19,7 @@ ENGINE_FINGERPRINT = _fingerprint()
 
 
 def require_compatible(payload):
-    if payload.get('engine_fingerprint') != ENGINE_FINGERPRINT:
+    # rc.4 migration adds public DA vintages only; no physical/market rule changes.
+    legacy_display_only = {'923a455d311cf14a111fbb2f03fea0dcc8a6318624712503ace07b27b09ec930'}
+    if payload.get('engine_fingerprint') not in {ENGINE_FINGERPRINT, *legacy_display_only}:
         raise ValueError('saved simulation uses a different engine; retain the archive and open it with its original code version')

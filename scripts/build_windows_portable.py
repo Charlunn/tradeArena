@@ -26,7 +26,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--output', type=Path, required=True)
     ap.add_argument('--vendor-dir', type=Path, required=True)
-    ap.add_argument('--version', default='0.1.0-rc.4')
+    ap.add_argument('--version', default='0.1.0-rc.5')
     args = ap.parse_args()
     if args.output.exists():
         raise SystemExit('Retain existing output; choose a new path.')

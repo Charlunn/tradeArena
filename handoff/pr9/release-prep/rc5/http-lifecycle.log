@@ -1,0 +1,3 @@
+PASS cycle=0: authenticated room overview, world projections, pages, logout
+PASS cycle=1: authenticated room overview, world projections, pages, logout
+PASS package lifecycle; all data synthetic and isolated

@@ -111,6 +111,14 @@ def main():
                         overview = request('/api/manage/overview')
                     assert overview['room']['started'] is True
                     assert overview['room']['current_point'] == 40
+                    display=request('/api/display?room_id='+room_id)
+                    assert display['committed_step']==40
+                    assert sum(v is not None for d in display['days'] for v in d['realtime'])==40
+                    # Current package-created rooms publish exactly today's DA.
+                    assert sum(v is not None for d in display['days'] for v in d['day_ahead'])==96
+                    assert not {'seed','actors','own','orders','organizer'}.intersection(display)
+                    request('/display')
+                    request('/static/display.js')
                     for view in ('organizer', 'public', 'trade'):
                         result = request(f'/api/world/rooms/{room_id}?view={view}')
                         assert result.get('room') is not None

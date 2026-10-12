@@ -760,3 +760,6 @@ if(window.matchMedia&&window.matchMedia('(max-width:650px)').matches){
   $('source-sidebar-toggle').textContent='›';
   $('source-sidebar-toggle').setAttribute('aria-expanded','false');
 }
+
+// Public display carries only the selected room id, never a bearer token.
+document.getElementById("account-display")?.addEventListener("click",function(){const q=new URLSearchParams(location.search);if(q.get("room"))this.href="/display?room="+encodeURIComponent(q.get("room"));});

@@ -21,9 +21,9 @@ jobs:
       - name: Build pinned offline package
         shell: pwsh
         run: |
-          python scripts/build_windows_portable.py --version 0.1.0-rc.4 --vendor-dir "$env:RUNNER_TEMP/vendors" --output "$env:RUNNER_TEMP/tradeArena-0.1.0-rc.4-Windows-x64-portable.zip"
+          python scripts/build_windows_portable.py --version 0.1.0-rc.5 --vendor-dir "$env:RUNNER_TEMP/vendors" --output "$env:RUNNER_TEMP/tradeArena-0.1.0-rc.5-Windows-x64-portable.zip"
           if ($LASTEXITCODE -ne 0) { throw "Build failed" }
-          Expand-Archive "$env:RUNNER_TEMP/tradeArena-0.1.0-rc.4-Windows-x64-portable.zip" "$env:RUNNER_TEMP/verify with spaces/训练包"
+          Expand-Archive "$env:RUNNER_TEMP/tradeArena-0.1.0-rc.5-Windows-x64-portable.zip" "$env:RUNNER_TEMP/verify with spaces/训练包"
       - name: Verify native Windows runtime and HTTP startup
         shell: pwsh
         run: |
@@ -66,10 +66,16 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "World-create lifecycle failed" }
           & $exe "$env:GITHUB_WORKSPACE/scripts/verify_portable_lifecycle.py" --root $root --legacy-first
           if ($LASTEXITCODE -ne 0) { throw "rc.3-entry saved-data recovery failed" }
+      - name: Verify public heatmap publication and forecast clearing
+        shell: pwsh
+        run: |
+          $root = "$env:RUNNER_TEMP/verify with spaces/训练包/tradeArena"
+          & "$root/runtime/python/python.exe" "$env:GITHUB_WORKSPACE/scripts/verify_display_contract.py" --root $root
+          if ($LASTEXITCODE -ne 0) { throw "Display publication or day-ahead simulation failed" }
       - name: Publish prerelease assets after verification
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create v0.1.0-rc.4 --repo "${{ github.repository }}" --target "$env:GITHUB_SHA" --prerelease --title 'tradeArena 0.1.0-rc.4 Windows免安装候选' --notes-file release/GITHUB-RELEASE-NOTES.md "$env:RUNNER_TEMP/tradeArena-0.1.0-rc.4-Windows-x64-portable.zip" "$env:RUNNER_TEMP/tradeArena-0.1.0-rc.4-Windows-x64-portable.zip.sha256"
+          gh release create v0.1.0-rc.5 --repo "${{ github.repository }}" --target "$env:GITHUB_SHA" --prerelease --title 'tradeArena 0.1.0-rc.5 Windows免安装候选' --notes-file release/GITHUB-RELEASE-NOTES.md "$env:RUNNER_TEMP/tradeArena-0.1.0-rc.5-Windows-x64-portable.zip" "$env:RUNNER_TEMP/tradeArena-0.1.0-rc.5-Windows-x64-portable.zip.sha256"
           if ($LASTEXITCODE -ne 0) { throw "Release publishing failed; do not overwrite an existing release" }

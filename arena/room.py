@@ -208,6 +208,7 @@ class TrainingRoom:
         self.settlement_policy = IllustrativeTwoSettlement()
         self.settlements: dict[str, CompactSequence] = {key: CompactSequence() for key in self.seats}
         self.public_spot: dict[str, list[float]] = {}
+        self.day_ahead_results: dict[str, dict] = {}
         self.commands: list[dict] = []
         self.ai_ordered: set[tuple[str, date, int, int]] = set()
         self.current_point = 0
@@ -360,6 +361,8 @@ class TrainingRoom:
 
     def _open_day(self) -> None:
         # Room training begins at 10:00; no AI orders are inserted before access.
+        from .day_ahead import clear_day
+        self.day_ahead_results[self.trading_day.isoformat()] = clear_day(self, self.trading_day)
         self.current_point = 10 * self.rules.points_per_period
         self.public_spot.setdefault(self.trading_day.isoformat(), [])
         for point in range(self.current_point):
@@ -1065,22 +1068,7 @@ class TrainingRoom:
                                                              if abs(quantity) > 1e-9 else None),
                                       "contract_value_yuan": round(value, 6)})
                 day += timedelta(days=1)
-        day_ahead = []
-        if self.started:
-            day = self.start_day + timedelta(days=1)
-            last_published = min(self.trading_day + timedelta(days=1), self.training_end_day)
-            points = self.rules.periods_per_day * self.rules.points_per_period
-            while day <= last_published:
-                rng = _rng(self.seed, day.isoformat(), "day-ahead-forecast-v1")
-                centre = self.rules.initial_user_contract_price
-                prices = [round(min(self.rules.spot_price_max, max(self.rules.spot_price_min,
-                    centre + .035 * sin(2 * pi * (point * 24 / points - 16) / 24)
-                    + rng.uniform(-.015, .015))), 4) for point in range(points)]
-                day_ahead.append({"day": day.isoformat(), "prices": prices,
-                                  "forecast": True, "source": "seeded_forecast_v1",
-                                  "published_day": (day - timedelta(days=1)).isoformat(),
-                                  "price_unit": "yuan/kWh"})
-                day += timedelta(days=1)
+        day_ahead = self.published_day_ahead()
         return {"contracts": contracts,
                 "trades": [{**asdict(trade), "delivery_day": trade.delivery_day.isoformat(),
                             "market_type": getattr(self.market.orders.get(trade.buy_order_id),
@@ -1090,6 +1078,12 @@ class TrainingRoom:
                              for day, prices in sorted(self.public_spot.items())],
                 "day_ahead": day_ahead,
                 "settlements": self.display_settlements(seat_id)}
+
+    def published_day_ahead(self):
+        if not self.started:
+            return []
+        return [deepcopy(value) for day, value in sorted(self.day_ahead_results.items())
+                if day <= self.trading_day.isoformat() and value["published_step"] <= self.physical.step]
 
     @property
     def battery_plans(self):

@@ -237,11 +237,12 @@
       const prices=(ahead?data.day_ahead||[]:data.realtime||[]).find(d=>d.day===day)?.prices||[];
       const history=publicData?.room?.id===state.session?.id?(publicData.history||[]).filter(r=>r.day===day):[];
       const quantities=Array(96).fill(null),ratios=Array(96).fill(null);
+      if(ahead){const cleared=(data.day_ahead||[]).find(d=>d.day===day);(cleared?.generation_mw||[]).forEach((v,i)=>{quantities[i]=v;});}
       if(!ahead)for(const r of history){const i=r.point??r.step%96;if(i<0||i>95)continue;const supply=Number(r.total_supply_mwh),demand=Number(r.total_requested_mwh);if(Number.isFinite(supply))quantities[i]=supply*4;if(Number.isFinite(supply)&&demand>0)ratios[i]=supply/demand;}
-      const series=ratio?[{label:ahead?'日前供需比':'供需比（已供电量/需求电量）',color:'#1890ff',values:ratios}]:[{label:'主体净上网功率（MW）',color:'#344e5a',values:quantities},{label:ahead?'日前预测均价（元/MWh）':'出清均价（元/MWh）',color:'#e33',values:Array.from({length:96},(_,i)=>prices[i]==null?null:Number(prices[i])*1000)}];
+      const series=ratio?[{label:ahead?'日前供需比':'供需比（已供电量/需求电量）',color:'#1890ff',values:ratios}]:[{label:ahead?'日前出清功率（MW）':'主体净上网功率（MW）',color:'#344e5a',values:quantities},{label:ahead?'日前出清均价（元/MWh）':'出清均价（元/MWh）',color:'#e33',values:Array.from({length:96},(_,i)=>prices[i]==null?null:Number(prices[i])*1000)}];
       cols=['时段',...Array.from({length:96},(_,i)=>point(i+1))];rows=series.map(v=>[v.label,...v.values.map(n=>n==null?'—':number(n,3))]);
       content=sourceChart(series,pages[current][1],ratio)+table(cols,rows).replace('class="query-table"','class="query-table spot-data-table"');
-      hint=publicError?`公开数据读取失败：${publicError}`:ahead?'当前模型发布日前预测价格，尚未提供日前出清总量及供需比，缺项保留为空。':'总量使用模型主体净上网功率，供需比使用净上网电量/请求需求电量；仅展示已实现并公开的时点，空值不按零处理。';
+      hint=publicError?`公开数据读取失败：${publicError}`:ahead?'教学日前静态DC出清：当日零点发布整日96点，未来日期未发布。价格来自预测供需与线路约束，不是实际价格倒填；未覆盖机组启停、跨点爬坡及储能优化。':'总量使用模型主体净上网功率，供需比使用净上网电量/请求需求电量；仅展示已实现并公开的时点，空值不按零处理。';
     } else if (['auction','auctionResults'].includes(current)) {
       if (!auction) { loadAuction(); frame('<p class="query-empty">正在读取集中竞价…</p>'); return; }
       hint=(auction.rule_label || '集中竞价仿真训练')+'；申报后等待组织者统一出清，不按连续盘口立即成交。';
