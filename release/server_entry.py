@@ -1,7 +1,11 @@
 """Explicit package-root bootstrap, including embedded Python isolated mode."""
 from pathlib import Path
-import runpy
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-runpy.run_module('arena.server', run_name='__main__')
+# Keep the live server registered under its canonical module identity.
+# World routes resolve this module to share ROOMS, locks and management state.
+from arena.server import main
+
+if __name__ == '__main__':
+    main()

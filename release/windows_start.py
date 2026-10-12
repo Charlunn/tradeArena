@@ -6,7 +6,6 @@ import ipaddress
 import json
 import os
 from pathlib import Path
-import runpy
 import socket
 import subprocess
 import sys
@@ -97,6 +96,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--configure', action='store_true')
     parser.add_argument('--backup', action='store_true')
+    parser.add_argument('--no-browser', action='store_true', help='Start normally without opening a browser')
     args = parser.parse_args()
     if os.name != 'nt' or sys.version_info[:2] != (3, 13):
         raise RuntimeError('此双击入口需要 Windows 64位 Python 3.13；Linux请用 run_internal.py')
@@ -155,9 +155,11 @@ def main():
                             return
                 except OSError:
                     time.sleep(.5)
-        threading.Thread(target=open_when_ready, daemon=True).start()
+        if not args.no_browser:
+            threading.Thread(target=open_when_ready, daemon=True).start()
         sys.argv = ['arena.server', '--host', host, '--port', str(port), '--home', 'room', '--data-dir', str(data)]
-        runpy.run_module('arena.server', run_name='__main__')
+        from arena.server import main as server_main
+        server_main()
 
 
 if __name__ == '__main__':
