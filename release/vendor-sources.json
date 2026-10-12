@@ -1,0 +1,22 @@
+[
+  {
+    "file": "numpy-2.2.4-cp313-cp313-win_amd64.whl",
+    "bytes": 12636885,
+    "sha256": "207a2b8441cc8b6a2a78c9ddc64d00d20c303d79fba08c577752f080c4007ee3",
+    "source": "https://files.pythonhosted.org/packages/52/17/d0dd10ab6d125c6d11ffb6dfa3423c3571befab8358d4f85cd4471964fcd/numpy-2.2.4-cp313-cp313-win_amd64.whl",
+    "registry_sha256_verified": true
+  },
+  {
+    "file": "python-3.13.5-embed-amd64.zip",
+    "bytes": 10903542,
+    "sha256": "7d2650fd9d1b9d002d4a315d5f354247fd6a44f30517c7ef577b08f57a0fb6d9",
+    "source": "https://www.python.org/ftp/python/3.13.5/python-3.13.5-embed-amd64.zip"
+  },
+  {
+    "file": "scipy-1.15.3-cp313-cp313-win_amd64.whl",
+    "bytes": 40988851,
+    "sha256": "b90ab29d0c37ec9bf55424c064312930ca5f4bde15ee8619ee44e69319aab163",
+    "source": "https://files.pythonhosted.org/packages/87/2e/892ad2862ba54f084ffe8cc4a22667eaf9c2bcec6d2bff1d15713c6c0703/scipy-1.15.3-cp313-cp313-win_amd64.whl",
+    "registry_sha256_verified": true
+  }
+]

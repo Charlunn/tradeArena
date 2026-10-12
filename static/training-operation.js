@@ -96,7 +96,7 @@
     for(const button of [checkButton,retryButton]){button.type='button';button.className='outline';}
     checkButton.textContent='核查已提交状态';retryButton.textContent='核查后重试本次推进';
     container.replaceChildren(status,checkButton,retryButton);
-    let checkedKey='',checking=false,notice='',checkRecord=null,autoIdentity='',autoAttempts=0,autoAfter=0,autoStopped=false;
+    let checkedKey='',checking=false,notice='',checkRecord=null,autoIdentity='',autoAttempts=0,autoAfter=0,autoStopped=false,displayScope='';
     const identity=p=>p&&!p.invalid?JSON.stringify([p.username,p.room,p.action,p.started_at,p.body.steps??null,p.cursor]):'';
     const sameRecord=(a,b)=>!!identity(a)&&identity(a)===identity(b);
     function armAuto(record){autoIdentity=identity(record);autoAttempts=0;autoAfter=Date.now()+1000;autoStopped=false;}
@@ -171,6 +171,8 @@
     }
     function draw() {
       if(leaving)return;
+      const scope=key();
+      if(scope!==displayScope){displayScope=scope;notice='';checkedKey='';autoIdentity='';autoAttempts=0;autoAfter=0;autoStopped=false;}
       const pending=read();container.hidden=!pending&&!notice;
       if(!pending){status.textContent=notice;checkButton.hidden=true;retryButton.hidden=true;return;}
       checkButton.hidden=false;checkButton.disabled=checking||busy();
