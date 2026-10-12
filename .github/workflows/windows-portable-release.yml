@@ -7,7 +7,7 @@ permissions:
   contents: read
 concurrency:
   group: windows-portable-candidate
-  cancel-in-progress: false
+  cancel-in-progress: true
 jobs:
   build-verify-release:
     runs-on: windows-latest
