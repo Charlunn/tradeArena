@@ -17,6 +17,8 @@ test('completed enterprise puts summary before long details, retains all 288 row
   assert.ok(page.html.indexOf('id="world-total"')<page.html.indexOf('id="world-exposure"'));
   assert.match(env.ids.get('world-total').textContent,/123\.45/);
   assert.match(env.ids.get('world-month-status').textContent,/暂计/);
+  assert.match(env.ids.get('world-bill-state').textContent,/训练与逐日交割已完成/);
+  assert.match(env.ids.get('world-bill-state').textContent,/所示金额为暂计，不表示日账缺失/);
   assert.equal(env.ids.get('world-ledger-detail').open,false);assert.equal(env.ids.get('world-exposure-detail').open,false);
   assert.match(env.ids.get('world-ledger-count').textContent,/288/);
   assert.equal((env.ids.get('world-ledger').innerHTML.match(/<tr>/g)||[]).length,288);
@@ -42,6 +44,16 @@ test('organizer readable records preserve raw data and completion does not reope
   await env.ids.get('world-refresh').handlers.get('click')();
   assert.equal(env.ids.get('world-teacher').open,true,'explicitly opened settings survive same-state refresh');
 });
+test('completed observer page says no personal bill instead of missing room bills or an unknown personal finality',async()=>{
+  const payload={room:completeRoom(),account:{username:'synthetic-user',role:'admin'},viewer:{organizer:true},actors:[],public_world:{step:288}};
+  const env=await boot(bundle('/enterprise','world-enterprise.html',payload));
+  assert.match(env.ids.get('world-ledger-scope').textContent,/观察身份，没有个人交割账单/);
+  assert.match(env.ids.get('world-ledger-scope').textContent,/已实现 288 点/);
+  assert.doesNotMatch(env.ids.get('world-ledger-scope').textContent,/本房尚无/);
+  assert.match(env.ids.get('world-result-text').innerHTML,/不适用个人净付款或个人结算状态/);
+  assert.doesNotMatch(env.ids.get('world-result-text').innerHTML,/状态待核实/);
+  assert.equal(env.ids.get('world-download').hidden,true);assert.equal(env.ids.get('world-ledger-detail').hidden,true);
+});
 test('management retains one assignment form per member and every field has its mobile row label',async()=>{
   const page=bundle('/manage','manage.html');
   page.managePayload={account:{username:'synthetic-user',name:'合成教师',role:'super_admin'},administrators:[],members:[{username:'member-one',name:'成员一',mode:'assigned',room_id:'synthetic-room'},{username:'member-two',name:'成员二',mode:'self',room_id:'synthetic-room'},{username:'member-three',name:'成员三',mode:'assigned',seat_id:'synthetic-generator',room_id:'synthetic-room'}],seats:[{id:'synthetic-generator',name:'合成发电企业',kind:'generator',side:'sell',available:true}],room:{id:'synthetic-room',started:false,finished:false,start_day:'2026-10-12',training_end_day:'2026-10-14',trading_day:'2026-10-12',earliest_delivery:'2026-10-14',month_end:'2026-10-31'},room_session:{id:'synthetic-room',token:'synthetic-room-token'}};
@@ -50,6 +62,33 @@ test('management retains one assignment form per member and every field has its 
   assert.equal((body.innerHTML.match(/data-label=/g)||[]).length,21);
   assert.match(body.innerHTML,/data-label="成员账号">member-one/);
   assert.equal(JSON.stringify(page.managePayload),before);
+});
+test('production management automatically confirms an old first read with one POST, restores controls and clears stale guidance',async()=>{
+  const room={...completeRoom(),started:false,completed:false,finished:false,trading_day:'2026-10-12',current_point:0,clock:{mode:'manual',phase:'waiting',running:false,trade_step:0},clock_cursor:{trading_day:'2026-10-12',is_trading_day:true,current_point:0,started:false,finished:false},month_end:'2026-10-31'};
+  const members=Array.from({length:6},(_x,i)=>({username:'synthetic-member-'+i,name:'成员'+i,room_id:room.id,mode:'assigned',seat_id:i<3?'synthetic-'+i:null}));
+  const payload={room,account:{username:'synthetic-user',name:'合成教师',role:'super_admin'},members,administrators:[],seats:[],room_session:{id:room.id,token:'synthetic-room-token'}};
+  const page=bundle('/manage','manage.html');page.managePayload=payload;const old=JSON.parse(JSON.stringify(payload)),env=await boot(page);let posts=0,reads=0;
+  assert.match(env.ids.get('training-next').textContent,/已认领主体 3 人/);assert.match(env.ids.get('training-next').textContent,/另有 3 人尚未安排/);assert.match(env.ids.get('training-next').textContent,/不阻止/);
+  env.ctx.fetch=async(_path,options={})=>{
+    if(options.method==='POST'){posts++;room.started=true;room.current_point=40;room.clock.phase='trading';room.clock_cursor={...room.clock_cursor,current_point:40,started:true};return {ok:true,status:200,json:async()=>({started:true})};}
+    reads++;return {ok:true,status:200,json:async()=>reads===1?old:payload};
+  };
+  await env.ids.get('start-room').onclick();const key='arena-training-operation-v1:synthetic-user:synthetic-room';assert.ok(env.ctx.localStorage.getItem(key));
+  await env.tick(1000);assert.equal(env.ctx.localStorage.getItem(key),null);assert.equal(posts,1);assert.equal(reads,2);
+  assert.equal(env.ids.get('clock-step').disabled,false);assert.equal(env.ids.get('message').textContent,'最新房间进度已同步。');
+  room.trading_day='2026-10-14';room.current_point=60;room.clock.phase='delivery';room.clock.simulated_trading_time='15:00';
+  await env.ids.get('restore-check').onclick();assert.equal(env.ids.get('manage-day').textContent,'完成最后交割并结束本局');
+  assert.match(env.ids.get('manage-clock-status').textContent,/交割进度/);assert.doesNotMatch(env.ids.get('manage-clock-status').textContent,/15:00/);
+});
+test('production organizer stops all automatic polling after confirmed action plus forbidden read, preserving the pending owner record',async()=>{
+  const room={...completeRoom(),completed:false,started:true,closed:false,trading_day:'2026-10-12',steps:40,market_state:'open',clock:{mode:'manual',phase:'trading',running:false,trade_step:0},clock_cursor:{trading_day:'2026-10-12',is_trading_day:true,current_point:40,started:true,finished:false},revision:1};
+  const payload={room,account:{username:'synthetic-user',role:'admin'},viewer:{organizer:true},actors:[{id:'synthetic-generator',claimed:true}],public_world:{step:40},organizer:{claims:{},retry:{state:'unavailable'}}};
+  const env=await boot(bundle('/manage/world','world-organizer.html',payload));let posts=0,reads=0;
+  env.ctx.fetch=async(_path,options={})=>{if(options.method==='POST'){posts++;return {ok:true,status:200,json:async()=>({clock_cursor:{...room.clock_cursor,current_point:41}})};}reads++;return {ok:false,status:403,json:async()=>({error:'synthetic read denied'})};};
+  await env.ids.get('world-step').handlers.get('click')();
+  assert.equal(posts,1);assert.equal(reads,1);await env.tick(10000);await env.tick(100000);assert.equal(reads,1);
+  const p=JSON.parse(env.ctx.localStorage.getItem('arena-training-operation-v1:synthetic-user:synthetic-room'));assert.equal(p.acknowledged,true);assert.equal(p.cursor.current_point,40);
+  assert.match(env.ids.get('world-message').textContent,/HTTP 403/);assert.match(env.ids.get('world-message').textContent,/自动核查已停止/);
 });
 test('statement point labels retain native negative examples, every field, all 96 rows and original exports',async()=>{
   const points=Array.from({length:96},(_x,point)=>({point,settlement_status:'provisional',meter_mwh:-1,spot_price_yuan_per_kwh:.2,net_contract_mwh:0,contract_price_yuan_per_kwh:.2,contract_price_source:'initial_contract',spot_energy_yuan:0,contract_adjustment_yuan:0,recovery_charge_yuan:0,original_cash_yuan:point===0?-37.8913:point===3?-106.2693:0,settlement_adjustment_yuan:0}));

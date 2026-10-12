@@ -104,3 +104,10 @@ test('no account scope or a leaving page cannot open or refresh order dialogs',(
   const before=e.nodes.get('cancel-orders-body').innerHTML;e.leave();e.state.room.own.orders=[];e.ctx.refreshOrderModal();
   assert.equal(e.nodes.get('cancel-orders-body').innerHTML,before);assert.equal(e.opens(),1);
 });
+test('fixed own-order identity includes completed, pending, cancelled and expired quantities using the existing order values',()=>{
+  const e=environment();e.state.room.own.orders=[e.order(17,.2,{remaining_mwh:.2}),e.order(18,.2,{status:'cancelled',remaining_mwh:.4}),e.order(19,.2,{status:'expired',remaining_mwh:.3})];
+  e.ctx.openMyTrades();const html=e.nodes.get('my-trades-body').innerHTML;
+  assert.match(html,/部分成交 · 成交 0\.300 MWh · 在途 0\.200 MWh/);
+  assert.match(html,/已撤销 · 成交 0\.100 MWh · 已撤 0\.400 MWh/);
+  assert.match(html,/已到期 · 成交 0\.200 MWh · 未执行 0\.300 MWh/);
+});

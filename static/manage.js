@@ -15,7 +15,7 @@
   let trainingBusy=false;
   const clockButtons=['start-room','manage-ai','manage-tick','manage-day','manage-auction-clear','clock-pause','clock-resume','clock-step','clock-end-trading'];
   const trainingOperation=window.TrainingOperation.mount($('training-operation'),()=>window.TrainingOperation.context(overview?.account,overview?.room,new URLSearchParams(location.search).get('world')||new URLSearchParams(location.search).get('room')),{
-    busy:()=>trainingBusy,check:load,
+    busy:()=>trainingBusy,check:()=>load(true),confirmed:()=>{message('最新房间进度已同步。');if(overview?.room)renderClock(overview.room);},
     retry:pending=>runTrainingAction(()=>roomAction(pending.action,pending.body,true),'正在核查后重试本次原状态…','推进状态已核实',true)
   });
   const secondsText=value=>{const n=Math.max(0,Math.ceil(Number(value)||0));return `${Math.floor(n/60)}分${String(n%60).padStart(2,'0')}秒`;};
@@ -27,10 +27,13 @@
     $('manage-clock-status').hidden=!clock;
     $('clock-controls').hidden=!clock||room.finished||!room.started;
     if(!clock)return;
+    clockButtons.forEach(id=>$(id).disabled=trainingBusy||!!trainingOperation?.read()||!!room.finished);
     const running=!!clock.running, timed=clock.mode==='timed', phase=phaseText(clock.phase);
     const remaining=(clock.phase==='trading'?clock.phase_remaining_seconds:clock.remaining_seconds)==null?'—':secondsText(clock.phase==='trading'?clock.phase_remaining_seconds:clock.remaining_seconds);
     const timing=timed?`${running?'运行中':'已暂停'} · 阶段剩余 ${remaining}`:'手动单步，无自动计时';
-    $('manage-clock-status').textContent=`${phase} · ${timing} · 当前步 ${clock.trade_step??0}/20 · 仿真时间 ${clock.simulated_trading_time||'—'}${clock.error?` · 错误：${clock.error}`:''}`;
+    $('manage-clock-status').textContent=`${phase} · ${timing} · ${clock.phase==='trading'?`交易步 ${clock.trade_step??0}/20 · 交易阶段仿真时间 ${clock.simulated_trading_time||'—'}`:`交割进度 ${room.trading_day} 第${room.current_point}/96点；交易阶段时间已停止，物理时间见世界管理`}${clock.error?` · 错误：${clock.error}`:''}`;
+    const finalDay=room.trading_day>=(room.training_end_day||room.month_end);
+    $('manage-day').textContent=finalDay?'完成最后交割并结束本局':'完成交割并进入下一训练日';
     $('clock-pause').hidden=!timed||!running;
     $('clock-resume').hidden=!timed||running||room.finished;
     const canStep=['trading','delivery'].includes(clock.phase)&&!(timed&&running)&&!room.finished;
@@ -85,7 +88,7 @@
     const ready=overview.members.filter(m=>m.enabled!==false&&m.room_id===room?.id&&m.seat_id).length;
     const waiting=overview.members.filter(m=>m.enabled!==false&&m.room_id===room?.id&&!m.seat_id).length;
     $('training-next').hidden=false;
-    $('training-next').textContent=!room?'下一步：创建短练习房间，再创建成员并安排任务身份。':room.finished?'本局已结束：进入世界管理核对结算、复盘或同题重练。':!room.started?`下一步：安排成员主体（已就绪 ${ready} 人，待安排 ${waiting} 人），准备好后开赛。`:'成员可进入融合交易；组织者在下方控制训练进度，日结算与复盘见企业工作台。';
+    $('training-next').textContent=!room?'下一步：创建短练习房间，再创建成员并安排任务身份。':room.finished?'本局已结束：进入世界管理核对结算、复盘或同题重练。':!room.started?`本房已认领主体 ${ready} 人；账号池另有 ${waiting} 人尚未安排（含既有账号）。未安排账号不阻止已认领成员开赛；只需确认本次参加者已就绪。`:'成员可进入融合交易；组织者在下方控制训练进度，日结算与复盘见企业工作台。';
     const workspaceEntry=$('world-workspace-entry');
     if(workspaceEntry){workspaceEntry.hidden=false;const params=new URLSearchParams(location.search);params.delete('world');if(room&&!params.has('room'))params.set('room',room.id);workspaceEntry.href='/manage/world'+(params.size?'?'+params:'');}
     if(room&&document.activeElement!==$('manage-auction-day')){const day=room.earliest_delivery||room.month_end;$('manage-auction-day').min=day;$('manage-auction-day').max=room.month_end;if(!$('manage-auction-day').value||$('manage-auction-day').value<day)$('manage-auction-day').value=day;}
@@ -162,6 +165,7 @@
     clearTimeout(restoreTimer);
     if(!overview)message('正在加载比赛状态…');
     try {
+      const pendingAtRead=trainingOperation?.read();
       const fresh=await api('/api/manage/overview');
       if(isLeaving())return false;
       overview=fresh;
@@ -171,7 +175,7 @@
       const worldRoom=new URLSearchParams(location.search).get('world')||new URLSearchParams(location.search).get('room');
       if(['admin','super_admin'].includes(overview.account.role)&&worldRoom){const params=new URLSearchParams(location.search);params.delete('world');params.set('room',worldRoom);$('world-workspace-entry').href='/manage/world?'+params;}
       if(['admin','super_admin'].includes(overview.account.role))renderAdmin();else renderMember();
-      if(overview.room?.clock_cursor)trainingOperation?.reconcile(overview.room.clock_cursor);
+      if(overview.room?.clock_cursor)trainingOperation?.reconcile(overview.room.clock_cursor,pendingAtRead);
       if(overview.room)renderClock(overview.room);
       if($('message').textContent==='正在加载比赛状态…')message('');
     } catch(error) {
@@ -363,6 +367,6 @@
   const now=new Date();$('start-day').value=usableStart(now.toISOString().slice(0,10));syncCreateFields();
   fetch('/api/meta').then(r=>r.json()).then(meta=>{if(!isLeaving()&&!createDateEdited&&document.activeElement!==$('start-day')){$('start-day').value=usableStart(meta.default_start_day);syncCreateFields();}}).catch(()=>{});
   load().then(()=>{if(new URLSearchParams(location.search).get('room')==='missing')message('请先开培训房间；成员还需分配或自选主体后才能进入。');}).catch(()=>{});
-  const memberTimer=setInterval(()=>{if(!isLeaving()&&overview?.account.role==='member'&&!document.hidden)load().catch(()=>{});},5000);
+  const memberTimer=setInterval(()=>{if(!isLeaving()&&!trainingOperation?.isChecking?.()&&overview?.account.role==='member'&&!document.hidden)load().catch(()=>{});},5000);
   window.addEventListener('pagehide',()=>clearInterval(memberTimer));
 })();

@@ -102,7 +102,8 @@ class MobileReviewCSSTests(unittest.TestCase):
         mobile = header_style(self.page, 390, 1)
         self.assertEqual((mobile["width"], mobile["max-width"], mobile["white-space"]), ("auto", "none", "nowrap"))
         self.assertEqual(mobile["display"], "flex")
-        self.assertEqual(header_style(self.page, 1188, 1)["max-width"], "42px")
+        self.assertEqual(header_style(self.page, 1188, 1)["max-width"], "none")
+        self.assertEqual(header_style(self.page, 1800, 1)["max-width"], "42px")
         self.assertEqual(len(self.page.select_all), 1)
         self.assertEqual(self.page.select_all[0]["aria-label"], "全选未分配成员")
 

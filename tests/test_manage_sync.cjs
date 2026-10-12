@@ -29,7 +29,7 @@ test('render failure propagates without resolving the stored pending operation',
   let reconciles=0;
   const ctx=context({api:async()=>({account:{name:'Teacher',role:'admin'},room:{clock_cursor:{started:true}}}),
     renderAdmin:()=>{throw Error('synthetic render failure');},
-    trainingOperation:{reconcile(){reconciles++;}}});
+    trainingOperation:{read:()=>null,reconcile(){reconciles++;}}});
   vm.runInContext(loadSource,ctx);
   await assert.rejects(ctx.load(),/synthetic render failure/);
   assert.equal(reconciles,0);
@@ -67,7 +67,7 @@ test('an accepted operation cannot show full success while the original cursor r
 });
 test('management read arriving during logout cannot render or reconcile the old account',async()=>{
   let resolve,leaving=false,renders=0,reconciles=0;
-  const ctx=context({isLeaving:()=>leaving,api:()=>new Promise(yes=>{resolve=yes;}),renderAdmin:()=>renders++,trainingOperation:{reconcile:()=>reconciles++}});
+  const ctx=context({isLeaving:()=>leaving,api:()=>new Promise(yes=>{resolve=yes;}),renderAdmin:()=>renders++,trainingOperation:{read:()=>null,reconcile:()=>reconciles++}});
   vm.runInContext(loadSource,ctx);
   const pending=ctx.load();leaving=true;
   resolve({account:{name:'Teacher',role:'admin'},room:{clock_cursor:{started:true}}});

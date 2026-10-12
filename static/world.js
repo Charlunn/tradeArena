@@ -9,9 +9,9 @@
   const params = new URLSearchParams(location.search);
   let roomId = params.get('room')||params.get('room_id'), deliveryDay=params.get('delivery_day'), selectedHour = Math.max(0,Math.min(23,Number(params.get('hour')) || 0));
   let archiveDownloading=false, decisionDownloading=false, pendingOrder=null;
-  let data, busy=false, reading=false, planDraft=null, mutationSerial=0, readSettled=Promise.resolve(), syncUnavailable=false, syncControls=[], busyControls=[];
+  let data, busy=false, reading=false, planDraft=null, mutationSerial=0, readSettled=Promise.resolve(), syncUnavailable=false, readFailure=null, syncTerminal=false, syncControls=[], busyControls=[];
   const trainingOperation=window.TrainingOperation.mount($('world-training-operation'),()=>window.TrainingOperation.context(data?.account,data?.room,roomId),{
-    busy:()=>busy,check:()=>load(true),retry:pending=>act(pending.action,pending.body,true)
+    busy:()=>busy,check:async()=>{const ok=await load(true);if(ok===false&&readFailure)throw readFailure;},confirmed:()=>message('最新房间进度已同步。','','sync'),retry:pending=>act(pending.action,pending.body,true)
   });
   const safe=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const fmt=(value,digits=3)=>value!==null&&value!==undefined&&value!==''&&Number.isFinite(Number(value))?Number(value).toLocaleString('zh-CN',{minimumFractionDigits:digits,maximumFractionDigits:digits}):'—';
@@ -62,6 +62,7 @@
     if(reading){if(!force)return;await readSettled;return load(true);}
     reading=true;let finishRead;readSettled=new Promise(resolve=>{finishRead=resolve;});
     const serial=mutationSerial;
+    const pendingAtRead=trainingOperation?.read();
     try {
       const query=new URLSearchParams({view});
       if(roomId)query.set('room_id',roomId);
@@ -85,19 +86,20 @@
       }
       if(isLeaving()||serial!==mutationSerial)return;
       if(invalidDate){deliveryDay=payload.room?.delivery_day||null;const current=new URL(location.href);if(deliveryDay)current.searchParams.set('delivery_day',deliveryDay);else current.searchParams.delete('delivery_day');history.replaceState(null,'',current);message('交割日格式无效，已恢复本房间合法日期；可直接重新选择日期。','error','date');}
-      data=payload;syncUnavailable=false;syncControls.forEach(({node,disabled})=>{if(node.isConnected)node.disabled=disabled;});syncControls=[];document.body.dataset.worldSync='ready';if($('world-message').dataset.source==='sync')message('','','sync');if(data.room){roomId=data.room.id;deliveryDay=deliveryDay||data.room.delivery_day;const c=data.room.clock;data.room.started=data.room.started??!!(c&&c.phase!=='waiting');data.room.closed=data.room.closed??(marketState(data.room)!=='open');data.room.steps=Number(data.room.steps??c?.point??0);const start=new Date(`${data.room.start_day}T00:00:00Z`),end=new Date(`${data.room.training_end_day||data.room.delivery_day}T00:00:00Z`);data.room.horizon_steps=Number(data.room.total_physical_steps)||(Number.isFinite(start.getTime())&&Number.isFinite(end.getTime())?Math.max(96,(Math.floor((end-start)/86400000)+1)*96):96);}bindContext();render();
+      data=payload;syncUnavailable=false;readFailure=null;syncTerminal=false;syncControls.forEach(({node,disabled})=>{if(node.isConnected)node.disabled=disabled;});syncControls=[];document.body.dataset.worldSync='ready';if($('world-message').dataset.source==='sync')message('','','sync');if(data.room){roomId=data.room.id;deliveryDay=deliveryDay||data.room.delivery_day;const c=data.room.clock;data.room.started=data.room.started??!!(c&&c.phase!=='waiting');data.room.closed=data.room.closed??(marketState(data.room)!=='open');data.room.steps=Number(data.room.steps??c?.point??0);const start=new Date(`${data.room.start_day}T00:00:00Z`),end=new Date(`${data.room.training_end_day||data.room.delivery_day}T00:00:00Z`);data.room.horizon_steps=Number(data.room.total_physical_steps)||(Number.isFinite(start.getTime())&&Number.isFinite(end.getTime())?Math.max(96,(Math.floor((end-start)/86400000)+1)*96):96);}bindContext();render(pendingAtRead);
     } catch(error) {
       if(isLeaving()||serial!==mutationSerial)return;
+      readFailure=error;syncTerminal=[400,401,403,404,409].includes(error.status)&&!error.restoring;
       if(error.dateInput){message(error.message,'error','date');if(!data?.room){hide('world-content',true);hide('world-empty',false);text('world-empty',error.message);}return false;}
       if(error.restoring){syncFeedback(error.message);return false;}
       if(error.code==='room_restore_failed'){syncFeedback('房间恢复失败，原记录已保留，交易暂不可用。请联系组织者检查服务记录。');return false;}
       // A denied or missing explicit room never switches to another room.
-      if([403,404].includes(error.status)){
+      if([401,403,404].includes(error.status)){
         data=undefined;hide('world-content',true);hide('world-clock',true);hide('world-teacher',true);hide('world-empty',false);
-        text('world-empty',error.status===404?'指定房间不存在，请向组织者核对入口。':view==='organizer'?'本账号没有组织者权限，请进入企业工作台或省级公开信息。':'本账号未在开赛前选择该房间主体，无法进入。请返回管理联系组织者，下一房间在开赛前选择。');
+        text('world-empty',error.status===401?'登录状态已失效，请重新登录；原待核查记录保留。':error.status===404?'指定房间不存在，请向组织者核对入口。':view==='organizer'?'本账号没有组织者权限，请进入企业工作台或省级公开信息。':'本账号未在开赛前选择该房间主体，无法进入。请返回管理联系组织者，下一房间在开赛前选择。');
         if(view==='organizer'){$('world-teacher')?.remove();$('world-clock')?.remove();$('world-content').replaceChildren();}
       }
-      if(![403,404].includes(error.status)){syncFeedback('连接中断，正在自动重连；当前显示上次同步，操作暂不可用。');return false;}
+      if(![401,403,404].includes(error.status)){syncFeedback('连接中断，正在自动重连；当前显示上次同步，操作暂不可用。');return false;}
       message(error.message,'error','sync');throw error;
     } finally {reading=false;finishRead();}
   }
@@ -171,7 +173,7 @@
       // retry-date recovery, and every uncertain/error path below.
       const directSnapshot=payload.room&&payload.public_world&&Array.isArray(payload.history)&&
         (action==='create'||payload.room.delivery_day===(deliveryDay||contextDay||payload.room.delivery_day));
-      if(directSnapshot){syncUnavailable=false;document.body.dataset.worldSync='ready';render();}
+      if(directSnapshot){syncUnavailable=false;readFailure=null;syncTerminal=false;document.body.dataset.worldSync='ready';render(pending);}
       const synced=directSnapshot?true:await load(true);if(synced===false){if(submittingOrder&&pendingOrder){pendingOrder.status='unknown';pendingOrder.checked=false;saveOrderPending();renderOrderPending();}message('操作已提交；房间同步尚未完成，请等待恢复后核对，不要重复提交。','error','sync');return true;}
       if(submittingOrder)clearOrderPending();
       const messages={orders:'委托已提交，请查看成交与剩余量。',cancel:'委托已撤销。',retry:'同题练习已创建，原参与者的初始状态已恢复。',advance:'交割与结算已更新。','clock-pause':'仿真时钟已暂停。','clock-resume':'仿真时钟已恢复。','clock-step':'已推进一步；到达阶段边界时会自动暂停。','clock-end-trading':'交易阶段已结束，时钟已暂停。'};
@@ -181,10 +183,10 @@
       const messages={'recovery exceeds available production capacity':'追赶进度所需产能超过本主体可用产能，未保存计划；请选择普通生产或削峰，并结合剩余任务核对。','training end must be within 366 days of the start':'最后交割日须在训练起始日后366天以内。','stale revision':'房间状态已变化，本次未执行。已刷新，请核对后自行决定。','not a participant in this room':'本账号未在开赛前选择主体，不能进入该房间。','quantity exceeds remaining actor forecast bound':'申报量超过本人剩余预测上限，本次未执行。','trading is closed':'合约窗口已关闭，本次未执行。','contract window is closed':'合约窗口已关闭，本次未执行。','pause the clock before manual advance':'请先暂停时钟，再手动推进。','clock is not in an active phase':'当前阶段不能控制时钟。','clock is not in trading preparation':'当前已不在交易准备阶段。','clock already started':'时钟已经启动。','clock is already running':'时钟正在运行。','manual clock uses single steps':'手动模式请使用“推进一步”。','clock stopped after a processing error; inspect the saved room':'时钟因处理错误停止，请检查房间记录。','room clock is not in an active phase':'当前阶段不能推进时钟。','actor unavailable':'该主体不可用或已被选择，请刷新后另选。','finish the current world room first':'请先完成当前训练房间。'};
       const unknown=!(error.status===202&&error.restoring)&&(!error.status||error.status>=500||error.restoring);
       if(submittingOrder&&pendingOrder){if(accepted||unknown&&!(error.status===202&&error.restoring)){pendingOrder.status='unknown';pendingOrder.checked=false;saveOrderPending();}else clearOrderPending();}
-      message(accepted?'操作已提交，后续同步尚未确认；请刷新核对，不要重复提交。':unknown?'响应尚未确认，请核查已提交状态，不要重复提交。':messages[error.message]||`服务端拒绝：${error.message}`,'error',accepted?'sync':'action');if(error.code!=='training_response_unknown')try{await load(true);}catch(_){}return accepted;
+      message(accepted&&syncTerminal?`操作已提交；状态读取被拒绝（HTTP ${error.status}），自动核查已停止，原记录保留。请核对登录与权限，不要重复提交。`:accepted?'操作已提交，后续同步尚未确认；请刷新核对，不要重复提交。':unknown?'响应尚未确认，请核查已提交状态，不要重复提交。':messages[error.message]||`服务端拒绝：${error.message}`,'error',accepted?'sync':'action');if(error.code!=='training_response_unknown'&&!syncTerminal)try{await load(true);}catch(_){}return accepted;
     }finally{setBusy(false);}
   }
-  function render(){
+  function render(cursorRecord=null){
     if(isLeaving())return;
     if(archiveDownloading)disable('world-organizer-download',true);
     if(!data)return;
@@ -206,7 +208,7 @@
     if(view==='organizer')renderOrganizer();
     if(view==='trade')renderTrade();
     if(view==='enterprise')renderEnterprise(teacher);
-    if(data.room?.clock_cursor)trainingOperation?.reconcile(data.room.clock_cursor);
+    if(cursorRecord&&data.room?.clock_cursor)trainingOperation?.reconcile(data.room.clock_cursor,cursorRecord);
     if(view==='organizer'&&pendingBeforeRender&&!trainingOperation?.read())renderOrganizer();
   }
   function defaultDetails(id,context,open){
@@ -285,18 +287,22 @@
     text('world-ledger-count',`${ledger.length} 条，保留全部区间`);
     defaultDetails('world-exposure-detail',`${room.id}:${own?.actor||'observer'}:${!!room.completed}`,!room.completed);
     const pending=Number(totals?.pending_reference_points||0),adjustments=own?.settlement_adjustments||[];
+    const observer=teacher&&!own;
     const days=[...new Set(ledger.map(r=>r.day).filter(Boolean))].sort(),months=own?.financial_status?.months||[];
-    text('world-ledger-scope',ledger.length?`本房累计已实现：${days[0]||'—'} 至 ${days.at(-1)||'—'}，共 ${ledger.length} 点。所选交割日 ${room.delivery_day} 用于计划与合同查看，不筛选以下累计账单。${months.some(m=>m.calendar_month_finalized)&&months.some(m=>!m.calendar_month_finalized)?' 累计包含已最终结算月份与暂计月份。':''}`:'本房尚无已实现交割账单；所选日期用于计划与合同查看。');
+    text('world-ledger-scope',observer?`组织者为观察身份，没有个人交割账单；本房已实现 ${room.committed_physical_steps??data.public_world?.step??room.steps} 点。成员在各自主体下查看账单，观察者空值不表示成员账单缺失。`:ledger.length?`本房累计已实现：${days[0]||'—'} 至 ${days.at(-1)||'—'}，共 ${ledger.length} 点。所选交割日 ${room.delivery_day} 用于计划与合同查看，不筛选以下累计账单。${months.some(m=>m.calendar_month_finalized)&&months.some(m=>!m.calendar_month_finalized)?' 累计包含已最终结算月份与暂计月份。':''}`:'本人尚无已实现交割账单；所选日期用于计划与合同查看。');
     text('world-download','下载本人全时段已实现结算 CSV');
     const finalized=statement?.phase==='final';
     const amountLabel=finalized?'最终账单净付款':pending?'累计已知账单净付款':'累计暂计账单净付款';
-    text('world-total',statement?`${amountLabel} ${fmt(statement.cumulative_known_yuan,2)} 元。已结日账 ${fmt(statement.closed_day_statement_yuan,2)} 元 + 未出日账的已实现暂计 ${fmt(statement.unbilled_known_yuan,2)} 元（${statement.unbilled_point_count||0} 点）。${pending?` ${pending} 点待参考价结算，回收金额尚未完整确认。`:''} 表计电量 ${fmt(totals?.meter_mwh,6)} MWh。`:'选择自己的主体后查看个人结算。');
-    text('world-cash-explanation',statement&&ledger.length?`已结日账：原账 ${fmt(statement.closed_day_original_yuan,2)} 元 ${signedMoney(statement.closed_day_adjustment_yuan)} 元月末经济调整 = ${fmt(statement.closed_day_statement_yuan,2)} 元。逐点原账完整保留；原始汇总与舍入差额见下方对账明细。`:'尚无已实现付款可拆分；物理交割后，这里显示原账、已有调整和净付款解释。');
+    text('world-bill-state',observer?'组织者观察身份不适用个人金额；请进入世界管理查看全场记录，成员账单由各自账号核对。':statement?`${room.completed?'训练与逐日交割已完成':'当前已实现交割按账本累计'}；${finalized?'金额已按引擎状态最终确认。':pending?`仍有 ${pending} 点待参考价确认，金额为已知小计，尚非最终金额。`:'月度最终确认尚未完成，所示金额为暂计，不表示日账缺失。'}`:'获得本人主体并实现交割后，显示个人账单及其确认状态。');
+    if(observer){text('world-month-status','个人结算状态不适用（观察身份）');text('world-total','本账号没有个人累计账单金额。');text('world-cash-explanation','成员账单在各自企业工作台中按主体查看。');}
+    if(!observer)text('world-total',statement?`${amountLabel} ${fmt(statement.cumulative_known_yuan,2)} 元。已结日账 ${fmt(statement.closed_day_statement_yuan,2)} 元 + 未出日账的已实现暂计 ${fmt(statement.unbilled_known_yuan,2)} 元（${statement.unbilled_point_count||0} 点）。${pending?` ${pending} 点待参考价结算，回收金额尚未完整确认。`:''} 表计电量 ${fmt(totals?.meter_mwh,6)} MWh。`:'选择自己的主体后查看个人结算。');
+    if(!observer)text('world-cash-explanation',statement&&ledger.length?`已结日账：原账 ${fmt(statement.closed_day_original_yuan,2)} 元 ${signedMoney(statement.closed_day_adjustment_yuan)} 元月末经济调整 = ${fmt(statement.closed_day_statement_yuan,2)} 元。逐点原账完整保留；原始汇总与舍入差额见下方对账明细。`:'尚无已实现付款可拆分；物理交割后，这里显示原账、已有调整和净付款解释。');
     const ledgerTableForStatement=$('world-ledger')?.closest('.table-scroll')||$('world-ledger')?.closest('table');
     if(ledgerTableForStatement&&!$('world-statement-audit'))ledgerTableForStatement.insertAdjacentHTML('beforebegin','<div id="world-statement-audit" class="query-note"></div>');
     const roundingDetail=s=>{const c=s.display_components_yuan||{};return `物理计价 ${fmt(c.physical_cash_yuan,2)} 元；合同影响 ${fmt(c.contract_effect_yuan,2)} 元；${s.pending_reference_points?'已知规则回收':'规则回收'} ${fmt(c.recovery_charge_yuan,2)} 元。组件分位合计 ${fmt(s.display_component_total_yuan,2)} 元 ${signedMoney(s.component_rounding_yuan)} 元组件舍入桥 = 逐点汇总到分 ${fmt(s.rounded_point_total_yuan,2)} 元；逐点汇总到分 ${signedMoney(s.statement_rounding_yuan)} 元账单舍入桥 = 账单累计 ${fmt(s.cumulative_known_yuan,2)} 元。原始逐点汇总 ${fmt(s.raw_point_total_yuan,6)} 元；差额（逐点到分减账单）${signedMoney(s.raw_minus_statement_yuan)} 元。`;};
     if($('world-statement-audit'))$('world-statement-audit').innerHTML=statement?`<details><summary>原始逐点金额与舍入对账</summary><p>本房累计：${roundingDetail(statement)}</p><p>账单按不可变日账分位加已有日级经济调整；未出日账的已实现点按月暂计到分，并纳入累计。跨月先各月分别汇总，再累加各月账单。两条舍入桥只解释展示差额，不计入交易、规则回收、经济调整或清算池。待参考点仍未完整确认。</p>${statement.months.map(m=>`<details><summary>${safe(m.month)} · ${settlementStatus(m.phase)} · 账单累计 ${fmt(m.cumulative_known_yuan,2)} 元${m.pending_reference_points?` · ${m.pending_reference_points}点待参考`:''}</summary><p>已结 ${m.closed_day_count} 张日账：原账 ${fmt(m.closed_day_original_yuan,2)} 元 ${signedMoney(m.closed_day_adjustment_yuan)} 元日级经济调整 = ${fmt(m.closed_day_statement_yuan,2)} 元；未出日账 ${m.unbilled_point_count} 个已实现点暂计 ${fmt(m.unbilled_known_yuan,2)} 元；本月账单累计 ${fmt(m.cumulative_known_yuan,2)} 元。</p><p>${roundingDetail(m)}</p></details>`).join('')}</details>`:'';
     disable('world-download',busy||!ledger.length);
+    hide('world-download',observer);hide('world-ledger-detail',observer);
     const ledgerTable=$('world-ledger')?.closest('table');if(ledgerTable){const head=ledgerTable.querySelector('thead tr');if(head)head.innerHTML='<th>区间</th><th>状态</th><th>实际电量<br>MWh</th><th>合同电量<br>MWh</th><th>本人合同价<br>元/MWh</th><th>参考价<br>元/MWh</th><th>合同现金<br>元</th><th>量差电费<br>元</th><th>规则回收<br>元</th><th>原账<br>元</th><th>调整<br>元</th><th>最终金额<br>元</th>';}
     html('world-ledger',ledger.length?ledger.map(r=>`<tr><td>${safe(r.day||'')} ${interval(r.point??r.step)}</td><td>${settlementStatus(r.settlement_status)}</td><td>${fmt(r.meter_mwh,6)}</td><td>${fmt(r.contract_mwh,6)}</td><td>${r.contract_price_yuan_per_kwh==null?'—':fmt(Number(r.contract_price_yuan_per_kwh)*1000,6)}<br><small>${safe(contractPriceSource(r.contract_price_source))}</small></td><td>${fmt(r.reference_price_yuan_per_mwh,6)}</td><td>${fmt(r.contract_cash_yuan,6)}</td><td>${fmt(r.spot_cash_yuan,6)}</td><td>${r.recovery_pending?'待结算':fmt(r.recovery_charge_yuan,6)}</td><td>${fmt(r.original_cash_yuan??r.cash_yuan,6)}</td><td>${fmt(r.settlement_adjustment_yuan,6)}</td><td>${rowFinal(own,r)?fmt(Number(r.original_cash_yuan??r.cash_yuan)+Number(r.settlement_adjustment_yuan||0),6):'—'}</td></tr>`).join(''):'<tr><td colspan="12">尚无已交割的个人账单。</td></tr>');
     const auditAnchor=$('world-ledger-detail')||ledgerTable;
@@ -309,9 +315,10 @@
     const financialDetails=$('world-financial-audit')?.dataset.scope===financialScope?['world-initial-contract-detail','world-adjustment-detail'].filter(id=>$(id)?.open):[];
     if($('world-financial-audit'))$('world-financial-audit').innerHTML=`<details id="world-initial-contract-detail" class="review-details"><summary>本人初始合同记录（${initial.length*24} 个小时记录）</summary><div class="table-scroll"><table class="world-table"><thead><tr><th>交割日</th><th>时段</th><th>电量 MWh</th><th>合同价 元/MWh</th><th>价源</th></tr></thead><tbody>${contractRows}</tbody></table></div></details><details id="world-adjustment-detail" class="review-details"><summary>月末结算调整（${adjustments.length} 笔；按原状态确认）</summary><div class="table-scroll"><table class="world-table"><thead><tr><th>交割日</th><th>原账总额</th><th>追加调整</th><th>已知总额（按状态确认）</th><th>逐点复核</th></tr></thead><tbody>${adjustmentRows}</tbody></table></div></details>`;
     if($('world-financial-audit'))$('world-financial-audit').dataset.scope=financialScope;
+    hide('world-financial-audit',observer);hide('world-statement-audit',observer);
     financialDetails.forEach(id=>{if($(id))$(id).open=true;});
     hide('world-result',!room.completed);
-    if(room.completed)html('world-result-text',`<p>${fmt(room.total_physical_steps||96,0)} 个物理交割点已完成。本人累计账单净付款 ${fmt(statement?.cumulative_known_yuan,2)} 元（${settlementStatus(statement?.phase)}）。任务、已交付与待完成数量见上方生产状态；结算明细以账本为准。</p>`);
+    if(room.completed)html('world-result-text',observer?`<p>本房 ${fmt(room.total_physical_steps||96,0)} 个物理交割点已完成。当前为组织者观察身份，不适用个人净付款或个人结算状态；成员按各自主体核对账单与复盘。</p>`:`<p>${fmt(room.total_physical_steps||96,0)} 个物理交割点已完成。本人累计账单净付款 ${fmt(statement?.cumulative_known_yuan,2)} 元（${settlementStatus(statement?.phase)}）。任务、已交付与待完成数量见上方生产状态；结算明细以账本为准。</p>`);
     renderReview(teacher,own);
   }
   function renderOrganizer(){
@@ -325,7 +332,7 @@
     $('world-resume').className='primary';text('world-resume',delivery?(room.steps===0?'开始物理交割':'继续物理交割'):'继续交易阶段');
     text('world-clock-help',room.completed?'本局已结束，可核对结算与同题练习。':!room.started?'成员选好主体后开赛；定时模式从开赛开始计时。':trading?(marketState(room)==='non_trading_day'?'今日按本场日历休市，不能人工申报或撤单；物理训练可继续。':marketState(room)==='no_delivery_window'?'本交易日无可申报交割日，申报与撤单关闭；物理训练可继续。':'暂停仅冻结时间；合法窗口的连续竞价仍按有效对手盘实时撮合，集中竞价需组织者统一出清。恢复后继续原剩余时间，交易结束自动暂停。'):delivery?`交易已结束，时钟${running?'运行中':'已暂停'}。${room.steps===0?'核对交易后开始物理交割；未成交报价将在首个交割点到期。':'可暂停核对已交割点。'} 生产和机组计划按所选D+2交割日生效；电池计划从下一未实现区间生效。`:'当天交割已完成，可核对日结算。');
     hide('world-step',!clock||room.completed||delivery);disable('world-step',busy||!room.started||timed&&running);hide('world-end-trading',!clock||!trading||room.completed);disable('world-end-trading',busy||timed&&running);hide('world-tick',!!clock&&!delivery);hide('world-finish',!!clock&&!delivery);
-    text('world-tick',room.closed?'交割15分钟':'锁定合同并交割15分钟');text('world-finish',room.closed?'完成当天交割':'锁定合同并完成当天交割');
+    text('world-tick',room.closed?'交割15分钟':'锁定合同并交割15分钟');text('world-finish',room.trading_day>=room.training_end_day?'完成最后交割并结束本局':room.closed?'完成当天交割并继续训练':'锁定合同并完成当天交割');
     const scenarioConfig=o.config?.scenario;
     const scenario=scenarioConfig&&typeof scenarioConfig==='object'?(scenarioConfig.scenario||'normal'):scenarioConfig;
     const opening=o.initial_contracts||{},manifest=opening.manifest||{},adjustmentSummary=o.settlement_adjustments||{};
@@ -446,6 +453,6 @@
   on('world-logout','click',()=>window.TrainingOperation.logout({token,stop:()=>{clearInterval(timer);mutationSerial++;document.querySelectorAll('button,input,select').forEach(node=>{node.disabled=true;});},feedback:text=>message(text,'','logout',true)}));
   if($('world-date')){const trading=new Date();while([0,6].includes(trading.getDay()))trading.setDate(trading.getDate()+1);trading.setDate(trading.getDate()+2);$('world-date').value=`${trading.getFullYear()}-${String(trading.getMonth()+1).padStart(2,'0')}-${String(trading.getDate()).padStart(2,'0')}`;window.TrainingSetup?.update();}
   bindContext();load().catch(e=>message(e.message,'error'));
-  const timer=setInterval(()=>{if(!isLeaving()&&!busy&&!reading&&!document.hidden&&(!data?.room?.completed||syncUnavailable))load().catch(e=>message(e.message,'error','sync'));},3000);
+  const timer=setInterval(()=>{if(!isLeaving()&&!busy&&!reading&&!document.hidden&&!syncTerminal&&!trainingOperation?.isChecking?.()&&(!trainingOperation?.read()||readFailure?.restoring)&&(!data?.room?.completed||syncUnavailable))load().catch(e=>message(e.message,'error','sync'));},3000);
   window.addEventListener('pagehide',()=>clearInterval(timer));
 })();

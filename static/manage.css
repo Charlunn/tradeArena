@@ -19,12 +19,13 @@
 .member-table :is(th,td):nth-child(5){width:280px;min-width:240px;white-space:normal;word-break:normal;overflow-wrap:break-word;line-height:1.6}
 .training-operation{padding:10px 12px;margin:12px 0;border-left:3px solid #1688de;background:#f4f8fc;line-height:1.7}.training-operation p{color:#36516b!important;margin-bottom:8px!important}.training-operation button{margin:4px 8px 0 0;white-space:normal;height:auto;min-height:34px}.selected-subject{display:block;flex-basis:100%;max-width:48ch;white-space:normal;overflow-wrap:anywhere;line-height:1.6;color:#36516b}
 @media(max-width:760px){.panel form label{max-width:100%}.panel input,.panel select{min-width:0;max-width:100%}.panel form{align-items:stretch}.claim-row{flex-wrap:wrap}.claim-row select{width:100%;max-width:100%}.claim-row button{width:100%}.setup-summary{overflow-wrap:anywhere}.header-right{gap:8px}.brand{gap:8px}}
-@media(max-width:760px){
+@media(max-width:1480px){
   .member-table{min-width:0;width:100%}.member-table :is(thead,tbody,tr){display:block}
   .member-table th{display:none}.member-table th:first-child{display:flex;align-items:center;gap:8px;width:auto;max-width:none;padding:8px 0}.member-table th:first-child:after{content:'全选未分配成员'}
   .member-table thead th:first-child{position:static;width:auto;min-width:0;max-width:none;height:auto;white-space:nowrap}
   .member-table thead th:not(:first-child){display:block;position:absolute;left:0;right:auto;top:0;width:1px;min-width:0;max-width:1px;height:1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap;box-shadow:none}
   .member-table tbody tr{padding:10px 0;border-bottom:1px solid #dfe6ee}
   .member-table td,.member-table td:first-child,.member-table td:nth-child(4),.member-table td:nth-child(5),.member-table td:last-child{position:static;display:grid;grid-template-columns:100px minmax(0,1fr);gap:8px;width:auto;min-width:0;max-width:none;height:auto;padding:5px 0;border:0;box-shadow:none;white-space:normal;overflow-wrap:anywhere}
+  .member-table tbody td:first-child{width:auto;min-width:0;max-width:none}
   .member-table td:before{content:attr(data-label);color:#6e7b8d}.member-table td:last-child{display:block}.member-table td:last-child:before{display:block;margin-bottom:6px}
 }

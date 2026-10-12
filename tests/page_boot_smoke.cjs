@@ -1,7 +1,8 @@
 // Execute exact HTTP-delivered HTML/scripts in a small DOM adapter. Not visual acceptance.
 const vm=require('node:vm'),assert=require('node:assert/strict');
 function environment(bundle){
-  const ids=new Map(),all=[],calls=[],intervals=[],errors=[],blobs=[];
+  const ids=new Map(),all=[],calls=[],intervals=[],errors=[],blobs=[],clock={now:Date.now()};
+  class PageDate extends Date{static now(){return clock.now;}}
   class Element {
     constructor(tag='div',attrs={}){
       this.tagName=tag.toUpperCase();this.attrs=attrs;this.id=attrs.id||'';this.children=[];this.parentElement=null;this.dataset={};this.handlers=new Map();this.style={};this.disabled='disabled'in attrs;this.hidden='hidden'in attrs;this.open='open'in attrs;this._value=attrs.value;this.textContent='';this.isConnected=true;
@@ -33,6 +34,7 @@ function environment(bundle){
     after(n){this.parentElement?.append(n);}
     focus(){}
     click(){}
+    remove(){this.isConnected=false;if(this.id)ids.delete(this.id);}
   }
   function simple(n,selector){
     const no=selector.match(/:not\(([^)]+)\)/);if(no&&simple(n,no[1]))return false;
@@ -57,7 +59,7 @@ function environment(bundle){
   const doc={body:all.find(n=>n.tagName==='BODY'),hidden:false,activeElement:null,getElementById:id=>ids.get(id)||null,createElement:tag=>new Element(tag),addEventListener(){},querySelectorAll:s=>all.filter(n=>matches(n,s)),querySelector:s=>all.find(n=>matches(n,s))||null};
   const store=()=>{const map=new Map([['arena-management-token','synthetic-token'],['arena-management-username','synthetic-user']]);return {getItem:k=>map.get(k)??null,setItem:(k,v)=>map.set(k,v),removeItem:k=>map.delete(k)};};
   class Downloads extends URL{static createObjectURL(blob){blobs.push(blob);return 'blob:synthetic-download';}static revokeObjectURL(){}}
-  const ctx={window:{addEventListener(){},scrollTo(){}},document:doc,sessionStorage:store(),localStorage:store(),URL:Downloads,URLSearchParams,AbortController,Event,Blob,
+  const ctx={window:{addEventListener(){},scrollTo(){}},document:doc,sessionStorage:store(),localStorage:store(),URL:Downloads,URLSearchParams,AbortController,Event,Blob,Date:PageDate,
     location:{href:'http://127.0.0.1:18769'+bundle.route+'?room=synthetic-room&hour=0&delivery_day=2026-10-14',search:'?room=synthetic-room&hour=0&delivery_day=2026-10-14',hash:'',replace(path){throw Error('unexpected navigation '+path);}},history:{replaceState(){}},
     setTimeout:()=>1,clearTimeout(){},setInterval:fn=>{intervals.push(fn);return intervals.length;},clearInterval(){},
     console:{log(){},warn:(...v)=>errors.push(v),error:(...v)=>errors.push(v)},
@@ -65,7 +67,7 @@ function environment(bundle){
       const success=bundle.worldPayload&&path.startsWith('/api/world?')?bundle.worldPayload:bundle.managePayload&&path==='/api/manage/overview'?bundle.managePayload:null;
       const payload=success||(path==='/api/meta'?{default_start_day:'2026-10-12'}:path==='/api/manage/bootstrap'?{required:false}:{error:'synthetic read failure'});
       return {ok:!!success||['/api/meta','/api/manage/bootstrap'].includes(path),status:success||['/api/meta','/api/manage/bootstrap'].includes(path)?200:503,json:async()=>payload};}};
-  vm.createContext(ctx);return {ctx,ids,calls,errors,blobs};
+  vm.createContext(ctx);return {ctx,ids,calls,errors,blobs,tick:async ms=>{clock.now+=ms;intervals.forEach(fn=>fn());await new Promise(setImmediate);}};
 }
 async function boot(bundle){
   const env=environment(bundle);

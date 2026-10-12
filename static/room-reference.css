@@ -148,6 +148,7 @@ body.query-view{grid-template-rows:50px 36px 35px 0 auto}.nav-item{height:auto;m
 .statement-points{margin:12px 0}.statement-points summary{cursor:pointer;color:#1674cd}.statement-points .query-table-scroll{max-height:50vh}
 .statement-points .query-table :is(th,td):first-child{position:sticky;left:0;width:64px;min-width:64px;max-width:64px;padding:5px 6px;white-space:nowrap;background:#fff;z-index:2;box-shadow:2px 0 3px #dfe6ee}
 .statement-points .query-table th:first-child{background:#fafafa;z-index:3}
+.point-mobile-hint{display:none}
 @media(max-width:850px){
   .my-trades-table-scroll :is(th,td):first-child{width:128px;min-width:128px;max-width:128px;padding:5px 6px}
   .statement-list :is(th,td):nth-child(2){width:128px;min-width:128px;max-width:128px;padding:7px 6px}
@@ -160,6 +161,7 @@ body.query-view{grid-template-rows:50px 36px 35px 0 auto}.nav-item{height:auto;m
   .statement-points .query-table td:first-child{position:static;left:auto;width:auto;min-width:0;max-width:none;padding:4px 0;box-shadow:none}
   .statement-points .query-table td:before{content:attr(data-label);color:#606266;overflow-wrap:anywhere}
   .statement-points .point-value{white-space:nowrap;overflow:visible;font-variant-numeric:tabular-nums}
+  .statement-points .point-desktop-hint{display:none}.statement-points .point-mobile-hint{display:inline}
 }
 .cancel-list>.modal-actions,.my-trades-list>.modal-actions{position:sticky;bottom:0;background:#fff;padding:12px 0;margin-top:10px;border-top:1px solid #ebeef5}
 .fusion-room-dialog:has(#room-quick-form){overflow:hidden}

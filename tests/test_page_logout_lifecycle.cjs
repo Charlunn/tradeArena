@@ -22,7 +22,7 @@ test('each page refuses new requests after logout and rejects late response bodi
 test('world read arriving after logout leaves the previous snapshot and controls untouched',async()=>{
   let leaving=false,resolve,calls=0;
   const original={room:{id:'synthetic-room'},own:{actor:'synthetic-actor'}};
-  const ctx={isLeaving:()=>leaving,reading:false,readSettled:Promise.resolve(),mutationSerial:0,roomId:'synthetic-room',deliveryDay:null,data:original,view:'enterprise',URLSearchParams,
+  const ctx={isLeaving:()=>leaving,reading:false,readSettled:Promise.resolve(),mutationSerial:0,roomId:'synthetic-room',deliveryDay:null,data:original,view:'enterprise',URLSearchParams,trainingOperation:null,
     validISOCalendarDay:()=>true,api:()=>{calls++;return new Promise(yes=>{resolve=yes;});}};
   vm.createContext(ctx);vm.runInContext(slice(sources.world,'  async function load(','  function setBusy('),ctx);
   const pending=ctx.load();leaving=true;resolve({room:{id:'other-synthetic-room'}});await pending;
