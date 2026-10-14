@@ -262,17 +262,20 @@ class TrainingRoom:
         return (self.physical_options.get("npc_policy") == "enterprise-reconstruction-v1" and
                 self.physical_options.get("npc_arrivals") is True)
 
-    def advance_arrivals(self, target: int) -> int:
+    def advance_arrivals(self, target: int, before_tie: str | None = None) -> int:
         """Journal one externally admitted frontier, not its internal NPC events."""
         if not self.uses_enterprise_arrivals or not self.started or self.finished:
             raise ValueError("enterprise arrival scheduling is not active")
         if type(target) is not int or target < self.npc_arrival_cursor:
             raise ValueError("arrival frontier cannot move backwards")
-        if target == self.npc_arrival_cursor:
+        if target == self.npc_arrival_cursor and self.npc_arrival_queue._sealed_through >= target:
             return 0
         from .npc_arrival_adapter import drain
-        placed = drain(self, target)
-        self.commands.append({"type": "arrivals", "target": target})
+        placed = drain(self, target, before_tie)
+        command = {"type": "arrivals", "target": target}
+        if before_tie is not None:
+            command["before_tie"] = before_tie
+        self.commands.append(command)
         return placed
 
     def clock_can_trade(self) -> bool:
