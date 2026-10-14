@@ -134,7 +134,23 @@ class TrainingRoom:
         scale = self.roster_settings["generation_scale"]
         if type(scale) not in (int,float) or not isfinite(scale) or not 0 < scale <= 100:
             raise ValueError("invalid network and generation scale")
-        quantity_scale = max(1., scale / 20.)
+        quantity_multiplier = self.roster_settings.get("physical_quantity_multiplier", 1.)
+        if (type(quantity_multiplier) not in (int, float) or not isfinite(quantity_multiplier)
+                or not 1 <= quantity_multiplier <= 100):
+            raise ValueError("physical quantity multiplier must be finite and between 1 and 100")
+        applied_multiplier = self.roster_settings.get("physical_quantity_multiplier_applied")
+        fresh_quantity_scale = applied_multiplier is None
+        if applied_multiplier is not None and applied_multiplier != quantity_multiplier:
+            raise ValueError("saved physical quantity multiplier cannot be changed")
+        if quantity_multiplier != 1:
+            if fresh_quantity_scale and (profile_snapshots is not None or generation_snapshot is not None
+                                         or self.roster_settings.get("quantity_limits_scaled")):
+                raise ValueError("scaled physical quantities require fresh inputs or matching saved metadata")
+            if not fresh_quantity_scale and (profile_snapshots is None or generation_snapshot is None):
+                raise ValueError("scaled restore requires complete absolute physical snapshots")
+            self.roster_settings["physical_quantity_multiplier_applied"] = quantity_multiplier
+        resolved_physical_options = dict(physical_options or {})
+        quantity_scale = max(1., scale / 20.) * quantity_multiplier
         # Saved rules already contain absolute limits. Mark the frozen settings
         # so archive reload/practice cloning cannot apply the scale twice.
         if not self.roster_settings.get("quantity_limits_scaled", False):
@@ -147,13 +163,18 @@ class TrainingRoom:
             raise ValueError("invalid network and generation scale")
         self.scenario_controls.setdefault("west_central_capacity_mw", 4.0 * scale)
         self.scenario_controls.setdefault("east_central_capacity_mw", 8.0 * scale)
+        if quantity_multiplier != 1 and fresh_quantity_scale:
+            for key in ("west_central_capacity_mw", "east_central_capacity_mw"):
+                self.scenario_controls[key] *= quantity_multiplier
+            if "west_east_capacity_mw" in resolved_physical_options:
+                resolved_physical_options["west_east_capacity_mw"] *= quantity_multiplier
         levers = {key:value for key,value in self.scenario_controls.items()
                   if key not in {"west_central_capacity_mw","east_central_capacity_mw","onsite_pv_capacity_mw","waste_heat_capacity_mw"}}
         MonthlyLevers.from_dict(levers)
         for key in ("west_central_capacity_mw","east_central_capacity_mw"):
             value = self.scenario_controls[key]
-            if type(value) not in (int,float) or not isfinite(value) or not 0 <= value <= 1000:
-                raise ValueError("line capacities must be between 0 and 1000 MW")
+            if type(value) not in (int,float) or not isfinite(value) or not 0 <= value <= 1000 * quantity_multiplier:
+                raise ValueError("line capacities exceed the declared synthetic quantity scale")
         self.month_preset = month_preset_snapshot or month_preset(start_day)
         initial_month_end = date(start_day.year + (start_day.month == 12),
                               start_day.month % 12 + 1, 1) - timedelta(days=1)
@@ -165,13 +186,16 @@ class TrainingRoom:
         self.training_end_day = training_end_day or (start_day + timedelta(days=rules.earliest_delivery_offset_days + horizon_days - 1) if horizon_days else initial_month_end)
         if not start_day <= self.training_end_day <= start_day + timedelta(days=366):
             raise ValueError("training end must be within 366 days of the start")
-        self.physical_options = dict(physical_options or {})
+        self.physical_options = resolved_physical_options
         self.npc_enabled = self.physical_options.get("npc_enabled", True)
         if type(self.npc_enabled) is not bool:
             raise ValueError("npc_enabled must be boolean")
         self.market = Market(rules, start_day)
         self.roster = make_roster(roster_saved)
         self.participants = {row.id: row for row in self.roster}
+        if quantity_multiplier != 1 and not fresh_quantity_scale:
+            if set(profile_snapshots) != {row.id for row in self.roster if row.profile_id}:
+                raise ValueError("scaled restore requires every owned factory snapshot")
         self.seats = {row.id: RoomSeat(row.id, row.name, row.side, row.archetype,
                                       row.kind, row.zone, row.size, row.retailer_id,
                                       len(row.client_ids), row.claimable)
@@ -202,13 +226,14 @@ class TrainingRoom:
             for kind in ("thermal", "hydro", "solar", "wind"):
                 for key, value in generation_snapshot[kind].items():
                     if key.endswith("_mw") or key.endswith("_mwh") or key == "ramp_mw_per_point":
-                        generation_snapshot[kind][key] = value * scale
+                        generation_snapshot[kind][key] = value * scale * quantity_multiplier
         if self.physical_options.get("scenario") == "light_load":
             for model in self.production.values(): model.load_factor *= 480 / 1680
         self.generation_snapshot = generation_snapshot
         self.physical = PhysicalWorld(seed, start_day, self.roster, self.production,
                                       generation_snapshot, self.scenario_controls, scale, self.physical_options,
-                                      (rules.spot_price_min*1000, rules.spot_price_max*1000))
+                                      (rules.spot_price_min*1000, rules.spot_price_max*1000),
+                                      quantity_multiplier=quantity_multiplier)
         self.scenario = _CommittedScenario(self.physical)
         self.interval_ledger = []
         self._contract_slots = {}
