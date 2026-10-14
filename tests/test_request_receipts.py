@@ -55,3 +55,15 @@ class RequestReceiptTests(WorldAPITestCase):
         copy = lookup(self.room, "load_cement_002", intent)
         copy["order_ids"].append(999)
         self.assertEqual(lookup(self.room, "load_cement_002", intent), first["request_receipt"])
+
+    def test_status_is_actor_scoped_and_does_not_advance_or_mutate(self):
+        _, first = self.action(self.rid, "orders", self.body, self.alice)
+        before = deepcopy(self.room.commands)
+        query = {"request_id": self.body["request_id"]}
+        code, found = self.world(self.rid, "receipt-status", query, self.alice, method="POST")
+        self.assertEqual(code, 200)
+        self.assertEqual(found["request_receipt"], first["request_receipt"])
+        code, other = self.world(self.rid, "receipt-status", query, self.bob, method="POST")
+        self.assertEqual(code, 200)
+        self.assertIsNone(other["request_receipt"])
+        self.assertEqual(self.room.commands, before)
