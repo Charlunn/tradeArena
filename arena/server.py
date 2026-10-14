@@ -37,6 +37,7 @@ from .training_clock import TrainingClock
 from .arrival_ingress import IngressGate, AdmissionExpired
 from .arrival_runtime import capture_frame, is_due
 from .npc_arrivals import POINT, CLOSE
+from . import request_receipts
 from .spot_rules import load_spot_rules_for_date
 from .roster import roster_snapshot
 from .presets import month_preset, monthly_presets, scenario_controls as preset_controls
@@ -661,6 +662,8 @@ def load_room(room_id: str, *, directory: Path | None = None,
             room.cancel(command["seat_id"], command["order_id"])
         elif kind == "ai_round":
             room.ai_round()
+        elif kind == "request_receipt":
+            request_receipts.restore(room, command)
         elif kind == "arrivals":
             room.advance_arrivals(command["target"], command.get("before_tie"))
         elif kind == "tick":
@@ -1498,6 +1501,11 @@ class ArenaHandler(BaseHTTPRequestHandler):
                 raise PermissionError("only the organizer controls the room clock")
             if action in seat_actions and seat_id is None:
                 raise PermissionError("an assigned participant seat is required")
+            request_identity = request_receipts.identity("arena", action, body)
+            prior_receipt = request_receipts.lookup(room, seat_id, request_identity)
+            if prior_receipt is not None:
+                return 200, deepcopy({**room.snapshot(token), "request_receipt": prior_receipt,
+                                      "request_replayed": True})
             _drain_room_clock(room_id, room)
             if action in {"advance", "tick", "clock-step", "clock-end-trading"}:
                 check_progress_cursor(room, body)
@@ -1566,7 +1574,9 @@ class ArenaHandler(BaseHTTPRequestHandler):
                 "mode", "available_fraction", "duration_points", "fraction", "orders", "order_ids") if key in body}}
             prior_events = len(room.market.events)
             result_order = None
+            committed_receipt = None
             def mutate(candidate):
+                nonlocal committed_receipt
                 nonlocal result_order
                 if action == "start":
                     candidate.start()
@@ -1601,6 +1611,8 @@ class ArenaHandler(BaseHTTPRequestHandler):
                                                   strict_number(body["available_fraction"]))
                 else:
                     candidate.curtail(seat_id, strict_int(body["duration_points"]), strict_number(body["fraction"]))
+                committed_receipt = request_receipts.record(candidate, seat_id, request_identity,
+                    action, prior_events, arrival_metadata())
                 candidate.trace(seat_id, "organizer" if is_host else "human", action,
                                 observation, intent,
                                 {"accepted": True, "order_id": result_order["id"] if result_order else None,
@@ -1621,7 +1633,11 @@ class ArenaHandler(BaseHTTPRequestHandler):
                 return 200, deepcopy({**room.snapshot(token),
                        "auction": auction_snapshot(room, seat_id, is_host)})
             else:
-                return 200, host_response()
+                payload = host_response()
+                if committed_receipt is not None:
+                    payload["request_receipt"] = committed_receipt
+                    payload["request_replayed"] = False
+                return 200, payload
 
     def _manage_post(self, action: str, body: dict) -> None:
         # Account entry must stay available while a room computes its next day.
