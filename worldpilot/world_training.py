@@ -24,7 +24,7 @@ def runtime_manifest():
     import numpy
     root=Path(__file__).resolve().parent.parent
     names=('arena/core.py','arena/config.py','arena/room.py','arena/physical_world.py',
-           'arena/production.py','arena/generation.py','arena/settlement.py','arena/contract_book.py',
+           'arena/production.py','arena/solar_geometry.py','arena/generation.py','arena/settlement.py','arena/contract_book.py',
            'arena/compact_records.py','worldpilot/world_training.py')
     return {'python':platform.python_version(),'scipy':scipy.__version__,'numpy':numpy.__version__,
             'solver':'scipy.optimize.linprog/highs',

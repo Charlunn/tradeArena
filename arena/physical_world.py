@@ -8,6 +8,7 @@ from datetime import timedelta
 from hashlib import sha256
 from math import exp, isfinite, pi, sin
 from random import Random
+from .solar_geometry import solar_shape
 from .compact_records import CompactSequence, RecordRange, physical_summary, immutable_record
 
 NODES = ('west', 'central', 'east')
@@ -148,7 +149,7 @@ class PhysicalWorld:
                 cloud = .35+(self.cloud-.35)*.96**lead
                 wind = .4+(self.wind_factor-.4)*.97**lead
                 rows.append({'step':self.step+lead-1,
-                             'solar_factor':max(0.,sin(pi*(hour-6)/12))*(1-cloud)*self.controls['solar_resource'],
+                             'solar_factor':solar_shape(self.start_day+timedelta(days=(self.step+lead-1)//96),hour)*(1-cloud)*self.controls['solar_resource'],
                              'wind_factor':wind*self.controls['wind_resource']})
             self._forecast_vintages[key] = {'issued_step':self.step,'kind':'uncalibrated_conditional_mean','points':rows}
             # Vintages referenced by published decision snapshots remain in those
@@ -168,7 +169,7 @@ class PhysicalWorld:
         lead = max(0,absolute-self.step)
         if participant.archetype == 'solar':
             cloud = .35+(self.cloud-.35)*.96**lead
-            fraction = max(0.,sin(pi*(hour+.5-6)/12))*(1-cloud)*self.controls['solar_resource']
+            fraction = solar_shape(day,hour+.5)*(1-cloud)*self.controls['solar_resource']
         elif participant.archetype == 'wind':
             fraction = (.4+(self.wind_factor-.4)*.97**lead)*self.controls['wind_resource']
         elif participant.archetype == 'hydro': fraction = min(1.,.55*self.controls['hydro_inflow'])
@@ -194,7 +195,7 @@ class PhysicalWorld:
         cloud = max(0.,min(.95,.35+.96*(self.cloud-.35)+self._rng('weather').gauss(0,.06)))
         wind = max(.02,min(.95,.4+.97*(self.wind_factor-.4)+.3*(cloud-self.cloud)+self._rng('wind').gauss(0,.035)))
         hour = (point+.5)/4; scenario = self.options.get('scenario','normal')
-        solar_factor = max(0.,sin(pi*(hour-6)/12))*(1-cloud)*self.controls['solar_resource']
+        solar_factor = solar_shape(day,hour)*(1-cloud)*self.controls['solar_resource']
         if scenario == 'cloudy' and 10 <= hour < 16: solar_factor *= .25
         lines = deepcopy(self.lines)
         if scenario in {'congested','tight'}:

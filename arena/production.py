@@ -11,6 +11,7 @@ import json
 from math import pi, sin
 from pathlib import Path
 from random import Random
+from .solar_geometry import solar_shape
 
 
 def profiles() -> dict[str, dict]:
@@ -126,7 +127,7 @@ class ProductionModel:
         return round(fixed[hour] + flex[hour], 4)
 
     def _onsite_hourly(self, day: date, hour: float, realized: bool) -> tuple[float, float]:
-        daylight = max(0.0, sin(pi * (hour - 6) / 12))
+        daylight = solar_shape(day,hour)
         cloud = _rng(self.seed, day, "rooftop_pv").uniform(0.55, 1.0) if realized else 0.8
         pv = self.profile["onsite_pv_mw"] * self.load_factor * daylight * cloud
         # Waste heat follows the continuously operating kiln, not the movable grinder.
