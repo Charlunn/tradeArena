@@ -164,6 +164,13 @@ class TrainingRoom:
         self.scenario_controls.setdefault("west_central_capacity_mw", 4.0 * scale)
         self.scenario_controls.setdefault("east_central_capacity_mw", 8.0 * scale)
         if quantity_multiplier != 1 and fresh_quantity_scale:
+            line_inputs = {key: self.scenario_controls[key] for key in
+                           ("west_central_capacity_mw", "east_central_capacity_mw")}
+            if "west_east_capacity_mw" in resolved_physical_options:
+                line_inputs["west_east_capacity_mw"] = resolved_physical_options["west_east_capacity_mw"]
+            if any(type(value) not in (int, float) or not isfinite(value) or not 0 <= value <= 1000
+                   for value in line_inputs.values()):
+                raise ValueError("invalid unscaled line capacity")
             for key in ("west_central_capacity_mw", "east_central_capacity_mw"):
                 self.scenario_controls[key] *= quantity_multiplier
             if "west_east_capacity_mw" in resolved_physical_options:
@@ -196,6 +203,13 @@ class TrainingRoom:
         if quantity_multiplier != 1 and not fresh_quantity_scale:
             if set(profile_snapshots) != {row.id for row in self.roster if row.profile_id}:
                 raise ValueError("scaled restore requires every owned factory snapshot")
+            required_profiles = profiles()
+            for row in self.roster:
+                if not row.profile_id:
+                    continue
+                snapshot = profile_snapshots[row.id]
+                if not isinstance(snapshot, dict) or not set(required_profiles[row.profile_id]) <= set(snapshot):
+                    raise ValueError("scaled restore requires complete nonempty factory profiles")
         self.seats = {row.id: RoomSeat(row.id, row.name, row.side, row.archetype,
                                       row.kind, row.zone, row.size, row.retailer_id,
                                       len(row.client_ids), row.claimable)
