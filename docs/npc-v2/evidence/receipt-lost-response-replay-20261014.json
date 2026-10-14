@@ -1,0 +1,60 @@
+{
+  "status": "browser_archive_replay_verified",
+  "engine_fingerprint": "23d2a4ed098f221c79231560ba4ae2703ea66c88e6411edc4f2b04be06d92a50",
+  "seconds": 11.137685589001194,
+  "archive_sha256": "a7cb7dcfb2b176ec94ddcfb9cff3302e91e956b88c14ff3420004bb908aff798",
+  "cursor": {
+    "trading_day": "2026-10-28",
+    "is_trading_day": true,
+    "current_point": 42,
+    "started": true,
+    "finished": false,
+    "arrival_microseconds": 1913081476
+  },
+  "orders": 4294,
+  "trades": 1966,
+  "command_counts": {
+    "join": 1,
+    "start": 1,
+    "arrivals": 25,
+    "tick": 2,
+    "submit": 1,
+    "request_receipt": 1
+  },
+  "events_sha256": "fcb719284a9591c906322485ece0d6fb4fb301854eb96a22c4360f620515a1b9",
+  "queue_sha256": "6db90d0cc249bfc9d8e24265417cefaee31bc607f2273db28cc1cae84ac173dc",
+  "receipts": [
+    {
+      "digest": "32f2a4a24246af54094e91e48a31d0b898164f852d92e9ab5414487cce34b325",
+      "receipt": {
+        "request_id": "856c8b11fffb529630989ebef96f1bb5",
+        "action": "orders",
+        "accepted": true,
+        "order_ids": [
+          4294
+        ],
+        "actions_used": 1,
+        "market_event_index_after": 6260,
+        "trading_day": "2026-10-28",
+        "point": 41,
+        "arrival": {
+          "server_sequence": 1,
+          "trading_day": "2026-10-28",
+          "published_point_at_receipt": 41,
+          "microseconds": 1278575466,
+          "tie": "a6179d588c15235fcfc907f52072966c23edbecb9478c886b4521ec24910cfe9",
+          "phase_at_receipt": "trading"
+        }
+      }
+    }
+  ],
+  "member_actions": 1,
+  "member_order": {
+    "id": 4294,
+    "agent_id": "load_cement_002",
+    "quantity_mwh": 1.0,
+    "remaining_mwh": 1.0,
+    "status": "open"
+  },
+  "restored_running": false
+}
