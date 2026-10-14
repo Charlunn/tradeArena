@@ -384,6 +384,12 @@ class TrainingRoom:
             self._commit_interval(self.trading_day, point)
         self.last_ai_point = None
         self.ai_ordered.clear()
+        if self.physical_options.get("npc_policy") == "enterprise-reconstruction-v1":
+            # Opening attention is part of the deterministic day transition;
+            # NPC activity must not depend on a human clicking "run AI".
+            self.last_ai_point = self.current_point
+            self.ai_rounds_today += 1
+            self._ai_orders(self.ai_rounds_today)
 
     def _require_open(self) -> None:
         if not self.started or self.finished or not 40 <= self.current_point < 60:
