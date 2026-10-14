@@ -420,6 +420,8 @@ class TrainingRoom:
             self._ai_orders(self.ai_rounds_today)
 
     def _require_open(self) -> None:
+        if self.clock.error:
+            raise ValueError("clock stopped after a processing error; inspect the saved room")
         if not self.started or self.finished or not 40 <= self.current_point < 60:
             raise ValueError("room is not open for trading")
 
