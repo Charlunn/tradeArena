@@ -1492,6 +1492,10 @@ class ArenaHandler(BaseHTTPRequestHandler):
             token = self._access_token()
             is_host, seat_id = room.authenticate(token)
             self._check_managed_room(room_id, token)
+            if action == "receipt-status":
+                if seat_id is None:
+                    raise PermissionError("an assigned participant seat is required")
+                return 200, {"request_receipt": request_receipts.status(room, seat_id, body.get("request_id"))}
             host_actions = {"start", "advance", "tick", "ai-round", "auction-clear",
                             "clock-pause", "clock-resume", "clock-step", "clock-end-trading"}
             seat_actions = {"orders", "orders-batch", "cancel", "cancel-period", "production-plan", "generation-plan", "curtail", "auction-submit", "auction-cancel"}
