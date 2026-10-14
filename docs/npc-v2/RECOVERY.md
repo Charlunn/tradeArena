@@ -29,3 +29,16 @@ Fresh own-cloud-browser fixture npcbuild0002: synthetic administrator logged in,
 Visible defects discovered: observer delivery-tab selection was not repainted when public data was unchanged; last-price display used only the global recent 50 trades and wrongly showed empty prices for previously traded periods. Root fixed both, committed remotely (1c21b59d6ded2c9efbfa173720676509da65cb8b includes both files), and created a fresh isolated ui-v3 room for browser regression. Independent actual-fill check confirms 20 traded hourly periods per delivery day while the old 50-trade window contained 0 and 16, respectively.
 
 Still incomplete: browser regression of the two presentation fixes; useful active/periodic amendments; explicit handling of pending reference cases; realistic heterogeneous forecasts and production flexibility; economic regime evaluation; final whole-month performance, restore, replay, and full UI acceptance. No merge or release.
+
+## Incremental checkpoint 2026-10-14 00:55 UTC
+
+Latest source checkpoint: 2421b7c0f11f0a699815a973677aca5a5d9c3e9a. Engine fingerprint a685dc575c024072753d53bf520c8fb40f956004ff22ebb40edb6845eb5a11e9.
+
+- Observer delivery-tab and hourly last-fill fixes passed actual browser regression in ui-v3.
+- Quota now limits successful declarations, not free date assessments. Stable private forecast variation and quotes distinct from walk-away bounds replace the zero-surplus tie.
+- Opening-only actors retain plans; active/periodic actors have bounded material amendments. Confirmed no exposure permits cancel-only, charged once per period. Failed replacement rolls back predecessors and quota; another feasible candidate can proceed. Independent targeted fault injection and exact Market replay passed.
+- Pending settlement reference is explicitly estimated from the already-published hourly curve within contract bounds. No final/month-future/private counterpart reference is consulted. It is a decision assumption, not a claim of accurate future recovery charges.
+- New-policy opening orders execute during start/day transitions without a manual AI button. Verified in own cloud Chrome ui-v5 by login, start, opening the book; no AI-round click was used.
+- Fresh 1,350-subject Oct28–31 four-day engine run: 384 points, 6,366 orders, 3,498 trades, 5 room commands. Exact event and participant-state archive replay passed. Run to end: 39.39s; restore: 48.54s; complete run/save/replay: 92.91s; process peak RSS 922,036 KiB. Kernel/replay result, not four days of browser interaction. Raw fixture remains local and contains only synthetic accounts; no account files uploaded.
+
+Not accepted yet: full-month resource/restore benchmark, realistic regime calibration and large-entity volume coverage, flexible production integration, complete member/browser flow and broader information/fairness audit. No merge or release. Previous historical full-month evidence is still unavailable and is not substituted by this four-day run.
