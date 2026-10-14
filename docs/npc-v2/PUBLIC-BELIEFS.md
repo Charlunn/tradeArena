@@ -38,5 +38,8 @@ cache retains only the largest current-issuance projection; public snapshots
 already own their detached historical copies. Public hourly beliefs are shared
 by step/day, not recalculated by all 1040 trading seats.
 
-Acceptance is pending the new exact-runtime month run/replay and browser checks.
-The prior df72 full-month replay does not validate this changed runtime.
+Exact runtime849565 has now passed its independent 31-day replay (703.83s),
+matching all compared market/state/plan digests and selected statements. The raw
+archive remained unchanged. See evidence/public-belief-month-replay-20261014.json
+and evidence/public-belief-ui-20261014/README.md for actual browser coverage.
+This establishes bounded synthetic behavior, not empirical Qinghai calibration.

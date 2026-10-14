@@ -34,3 +34,24 @@ uploaded. Screenshot shows the timed member view after cancellation.
 
 These are bounded desktop/clock/trade/settlement checks. Previous df72 narrow
 checks are version-pinned; no claim of new 390px or all-role blind completion.
+
+### Restart and narrow follow-through, 23:14–23:22 UTC
+
+Stopped and restarted the local native Terminal service. The existing member page
+showed authoritative recovery progress1/132 then87/132, then returned the three
+settlements; the room remained ended288/288 with698remaining declaration actions.
+The last recovery text became visually transparent but remained in the accessibility
+tree. CSS now hides expired notice visibility; actual refresh still announces
+“盘口已刷新”, then role-status count returns to0after expiry.
+
+Native browser resize and125%zoom yielded400x606CSSpx (not a390px mobile device).
+Collapsed the menu; all13quote columns retain table-cell display. Ended-room
+submission is disabled. Opened settlement through its actually visible name text,
+not a center click obscured by sticky operation columns. The former unwrapped
+export footer clipped the Excel action; it now wraps within the dialog.
+Screenshots narrow-ended-book.png and narrow-settlement-fixed.png document this.
+Clicked the visible Excel action at this width:61338bytes, ZIP CRC valid, SHA256
+50d467452a8cf2487bb58fbb96e16babf629786501cc55308a40eb82b9316260, identical to
+the earlier desktop settlement-20261003.xlsx. This check did not repeat a live
+narrow order on runtime849565; the earlier live narrow submit/cancel is pinned
+to df72 and remains separately identified.

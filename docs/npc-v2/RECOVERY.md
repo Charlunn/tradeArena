@@ -1,6 +1,18 @@
 # NPC enterprise recovery checkpoint
 
-Updated 2026-10-14 UTC. Status: incomplete; not release-ready.
+Updated 2026-10-14 23:22 UTC. Current source and evidence are preserved remotely;
+NPC foundation run/replay and bounded actual UI checks passed. Completed-room
+cache measurement remains active. Not merged or release-ready.
+
+## Current checkpoint
+
+Runtime849565 completed1350registered entities (1040trading seats),31days and
+2976points. Independent replay matched344722orders,233995trades, market/state/plan
+digests and two selected statements, including month-end adjustment. Public
+weather/issued notices now feed bounded beliefs shared only as public information;
+private positions and risk preferences remain participant-local. See PUBLIC-BELIEFS.md
+and BEHAVIOR_ACCEPTANCE.md for current evidence, limitations and exact scope.
+The historical checkpoints below are retained, not current completion claims.
 
 ## Latest checkpoint: 2026-10-14 07:04 UTC
 

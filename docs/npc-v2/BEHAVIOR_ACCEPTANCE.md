@@ -122,3 +122,27 @@ member60MWh submit/cancel, live clocks, final short-exercise settlement and a
 valid96-quarter Excel download. See evidence/public-belief-ui-20261014/README.md
 for exact observations and limits. Public beliefs are recorded in actual
 arrival decisions. No merge/release/default switch.
+
+## Current exact-runtime replay: 2026-10-14 23:20 UTC
+
+Runtime849565 independent authoritative replay PASSED in703.83s, peak1843996KiB.
+The344722orders,233995trades, market events, actor states, factory plans and
+two selected monthly statements matched exactly; source archive unchanged.
+Evidence: public-belief-month-replay-20261014.json.
+
+Current trading-seat participation is763/1040; order median11.540MWh,
+P90 96.219, P99 512.294, maximum1500. 11835orders below1MWh remain; do not
+classify every residual as a defect. All eligible October3–31 maturities traded.
+The configured attention mix is synthetic and is not an empirical fitted distribution.
+
+Fresh browser recovery restored the ended three-day room and original698 remaining
+actions. At400CSSpx, all13book columns remain available via scrolling; trading is
+disabled after end. A narrow statement download matches desktop byte-for-byte.
+Two UI defects found during this check were corrected: invisible old notifications
+remained in the accessibility tree, and statement export actions overflowed their
+narrow dialog. The corrected notification appears then leaves the accessibility
+tree; wrapped export buttons fit and the Excel download was actually exercised.
+The CSS-only corrections do not change the engine fingerprint.
+
+A separate opt-in completed-month cache experiment is still running. No release,
+merge, production deployment, default policy switch or empirical calibration claim.
