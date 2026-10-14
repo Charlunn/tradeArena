@@ -23,23 +23,28 @@ ROOM = 'factorymonth'
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('mode', choices=('build', 'cached'))
-    mode = parser.parse_args().mode
-    expected = json.loads((SOURCE / 'replay-result.json').read_text())
+    parser.add_argument('--source',type=Path,default=SOURCE)
+    parser.add_argument('--target',type=Path,default=TARGET)
+    parser.add_argument('--room-id',default=ROOM)
+    parser.add_argument('--expected',default='replay-result.json')
+    args=parser.parse_args(); mode=args.mode
+    source_dir,target_dir,room_id=args.source,args.target,args.room_id
+    expected = json.loads((source_dir / args.expected).read_text())
     assert expected['engine_fingerprint'] == ENGINE_FINGERPRINT
-    source = SOURCE / (ROOM + '.json')
+    source = source_dir / (room_id + '.json')
     before = sha256(source.read_bytes()).hexdigest()
     assert before == expected['archive_sha256']
-    target = TARGET / source.name
+    target = target_dir / source.name
     started = time.monotonic()
     if mode == 'build':
         if target.exists():
             raise RuntimeError('existing cache experiment retained; inspect before retry')
-        room = load_room(ROOM, directory=SOURCE)
+        room = load_room(room_id, directory=source_dir)
         assert room.finished
         for key, value in inventory(room).items():
             assert value == expected[key], key
         replay_seconds = time.monotonic() - started
-        TARGET.mkdir(parents=True, exist_ok=True)
+        target_dir.mkdir(parents=True, exist_ok=True)
         payload = json.loads(source.read_bytes())
         payload['physical_options']['finished_checkpoint'] = True
         target.write_text(json.dumps(payload, ensure_ascii=False))
@@ -50,7 +55,7 @@ def main():
                   'replay_seconds': replay_seconds, 'cache_build_seconds': cache_seconds}
     else:
         assert target.exists()
-        cache = cp.cache_path(TARGET, ROOM, cp.archive_digest(target))
+        cache = cp.cache_path(target_dir, room_id, cp.archive_digest(target))
         assert cache.exists(), 'cache not ready'
         # Record actual cache use; a silent fallback cannot be counted as a hit.
         original = cp.read_finished
@@ -60,7 +65,7 @@ def main():
             calls.append(True)
             return restored
         cp.read_finished = observed
-        room = load_room(ROOM, directory=TARGET)
+        room = load_room(room_id, directory=target_dir)
         load_seconds = time.monotonic() - started
         assert calls == [True], 'did not successfully use cache'
         assert room.finished
@@ -70,12 +75,12 @@ def main():
                   'cache_load_seconds': load_seconds,
                   'load_and_inventory_seconds': time.monotonic() - started}
     assert sha256(source.read_bytes()).hexdigest() == before
-    cache = cp.cache_path(TARGET, ROOM, cp.archive_digest(target))
+    cache = cp.cache_path(target_dir, room_id, cp.archive_digest(target))
     result.update(engine_fingerprint=ENGINE_FINGERPRINT, source_archive_sha256=before,
                   cache_archive_sha256=cp.archive_digest(target), cache_bytes=cache.stat().st_size,
                   peak_rss_kib=resource.getrusage(resource.RUSAGE_SELF).ru_maxrss,
                   scope='synthetic completed room; no browser or concurrent-load acceptance')
-    (TARGET / (mode + '-result.json')).write_text(json.dumps(result, indent=2)+'\n')
+    (target_dir / (mode + '-result.json')).write_text(json.dumps(result, indent=2)+'\n')
     print(json.dumps(result), flush=True)
 
 
