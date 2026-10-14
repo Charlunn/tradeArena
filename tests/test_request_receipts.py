@@ -1,0 +1,57 @@
+from copy import deepcopy
+from unittest.mock import patch
+import arena.server as server
+from arena.request_receipts import identity, lookup
+from tests.unified_fixture import WorldAPITestCase
+
+
+class RequestReceiptTests(WorldAPITestCase):
+    def setUp(self):
+        super().setUp()
+        self.rid, self.room = self.create_room()
+        self.action(self.rid, "start")
+        self.body = {"request_id": "synthetic-request-0001", "side": "buy", "hour": 12,
+                     "quantity_mwh": .1, "price_yuan_per_mwh": 80, "delivery_day": "2026-10-30"}
+
+    def test_duplicate_before_stale_revision_and_after_restart_charges_once(self):
+        status, first = self.action(self.rid, "orders", self.body, self.alice)
+        self.assertEqual(status, 200)
+        receipt = first["request_receipt"]
+        events = deepcopy(list(self.room.market.events))
+        retry = {**self.body, "revision": -999}
+        status, again = self.world(self.rid, "orders", retry, self.alice, method="POST")
+        self.assertEqual(status, 200)
+        self.assertTrue(again["request_replayed"])
+        self.assertEqual(again["request_receipt"], receipt)
+        self.assertEqual(list(self.room.market.events), events)
+        restored = server.load_room(self.rid)
+        server.ROOMS[self.rid] = restored
+        status, after = self.world(self.rid, "orders", retry, self.alice, method="POST")
+        self.assertEqual(status, 200)
+        self.assertEqual(after["request_receipt"], receipt)
+        self.assertEqual(restored.market.actions_used("load_cement_002"), 1)
+
+    def test_conflicting_id_rejected_new_id_is_new_order(self):
+        self.assertEqual(self.action(self.rid, "orders", self.body, self.alice)[0], 200)
+        changed = {**self.body, "quantity_mwh": .2}
+        self.assertEqual(self.action(self.rid, "orders", changed, self.alice)[0], 400)
+        changed["request_id"] = "synthetic-request-0002"
+        changed["quantity_mwh"] = .02
+        self.assertEqual(self.action(self.rid, "orders", changed, self.alice)[0], 200)
+        self.assertEqual(self.room.market.actions_used("load_cement_002"), 2)
+
+    def test_save_failure_publishes_neither_order_nor_receipt(self):
+        events = deepcopy(list(self.room.market.events))
+        with patch.object(server, "save_room", side_effect=OSError("synthetic save failure")):
+            self.assertEqual(self.action(self.rid, "orders", self.body, self.alice)[0], 503)
+        self.assertEqual(list(self.room.market.events), events)
+        self.assertEqual(self.room.market.actions_used("load_cement_002"), 0)
+        self.assertEqual(self.room.request_receipts, {})
+
+    def test_receipt_actor_isolation_and_immutable_lookup(self):
+        status, first = self.action(self.rid, "orders", self.body, self.alice)
+        intent = identity("world", "orders", self.body)
+        self.assertIsNone(lookup(self.room, "gen_hydro_001", intent))
+        copy = lookup(self.room, "load_cement_002", intent)
+        copy["order_ids"].append(999)
+        self.assertEqual(lookup(self.room, "load_cement_002", intent), first["request_receipt"])
