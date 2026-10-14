@@ -228,6 +228,7 @@ class TrainingRoom:
         self.ai_ordered: set[tuple[str, date, int, int]] = set()
         self.current_point = 0
         self.ai_rounds_today = 0
+        self.npc_arrival_cursor = 0
         self.started = False
         self.finished = False
         self.room_id: str | None = None
@@ -248,10 +249,31 @@ class TrainingRoom:
             self.clock.sync("trading", step)
 
     def clock_cursor(self) -> dict:
-        return {"trading_day": self.trading_day.isoformat(),
+        cursor = {"trading_day": self.trading_day.isoformat(),
                 "is_trading_day": not self.rules.trading_weekdays_only or self.trading_day.weekday() < 5,
                 "current_point": self.current_point, "started": self.started,
                 "finished": self.finished}
+        if self.uses_enterprise_arrivals:
+            cursor["arrival_microseconds"] = self.npc_arrival_cursor
+        return cursor
+
+    @property
+    def uses_enterprise_arrivals(self) -> bool:
+        return (self.physical_options.get("npc_policy") == "enterprise-reconstruction-v1" and
+                self.physical_options.get("npc_arrivals") is True)
+
+    def advance_arrivals(self, target: int) -> int:
+        """Journal one externally admitted frontier, not its internal NPC events."""
+        if not self.uses_enterprise_arrivals or not self.started or self.finished:
+            raise ValueError("enterprise arrival scheduling is not active")
+        if type(target) is not int or target < self.npc_arrival_cursor:
+            raise ValueError("arrival frontier cannot move backwards")
+        if target == self.npc_arrival_cursor:
+            return 0
+        from .npc_arrival_adapter import drain
+        placed = drain(self, target)
+        self.commands.append({"type": "arrivals", "target": target})
+        return placed
 
     def clock_can_trade(self) -> bool:
         return (self.clock.phase == "trading" and self.clock.trade_step < 20 and
@@ -384,7 +406,10 @@ class TrainingRoom:
             self._commit_interval(self.trading_day, point)
         self.last_ai_point = None
         self.ai_ordered.clear()
-        if self.physical_options.get("npc_policy") == "enterprise-reconstruction-v1":
+        if self.uses_enterprise_arrivals:
+            from .npc_arrival_adapter import initialize_day
+            initialize_day(self)
+        elif self.physical_options.get("npc_policy") == "enterprise-reconstruction-v1":
             # Opening attention is part of the deterministic day transition;
             # NPC activity must not depend on a human clicking "run AI".
             self.last_ai_point = self.current_point
@@ -832,6 +857,8 @@ class TrainingRoom:
         return placed
 
     def ai_round(self) -> int:
+        if self.uses_enterprise_arrivals:
+            raise ValueError("NPC attendance follows the shared training clock; advance that clock instead")
         if not self.started or self.finished:
             raise ValueError("room is not trading")
         self._require_open()
@@ -881,12 +908,18 @@ class TrainingRoom:
 
     def _tick(self) -> None:
         day = self.trading_day
+        if self.uses_enterprise_arrivals and 40 <= self.current_point < 60:
+            from .npc_arrival_adapter import drain
+            from .npc_arrivals import POINT
+            # Internal child events derive from this tick/advance command.
+            # They must see only information already published in this interval.
+            drain(self, (self.current_point - 39) * POINT - 1)
         self._commit_interval(day, self.current_point)
         prices = self.scenario.prices(day)
         self.current_point += 1
         if self.current_point < 96:
             interval = self.rules.points_per_period * 2
-            if (40 <= self.current_point < 60 and
+            if (not self.uses_enterprise_arrivals and 40 <= self.current_point < 60 and
                     (self.physical_options.get("npc_policy") == "enterprise-reconstruction-v1" or
                      self.current_point == 10 * self.rules.points_per_period + 1 or
                      self.current_point % interval == 0) and self.last_ai_point != self.current_point):
