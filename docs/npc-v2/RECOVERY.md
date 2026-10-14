@@ -2,9 +2,11 @@
 
 Updated 2026-10-14 UTC. Status: incomplete; not release-ready.
 
-## Latest checkpoint: 2026-10-14 06:03 UTC
+## Latest checkpoint: 2026-10-14 06:12 UTC
 
-Own-factory D+2 planning is now an additional opt-in candidate on fingerprintcb6ba213ac1ff4f2d425d78ebe66b6df3212ab57e6493e8c03a371e1fd0ad97d. See FACTORY-PLANNING.md for scope:26 focused checks and an actual1350-subject four-day run/replay passed;41 shift decisions and67 normal decisions were recorded. This is partial production-planning coverage, not final whole-month/UI or market-calibration acceptance. Source is remotely preserved through16892dc6d41d0b8975e58f6e16232895fc32c5d9, reproduction script throughbfd0dcfa9a0bf968787f31630c461e006f8be8ea. No merge/release.
+Own-factory D+2 planning is now an additional opt-in candidate on fingerprint `cb6ba213ac1ff4f2d425d78ebe66b6df3212ab57e6493e8c03a371e1fd0ad97d`. See FACTORY-PLANNING.md for scope: 26 focused checks and an actual 1,350-subject four-day run/replay passed; 41 shift decisions and 67 normal decisions were recorded. This is partial production-planning coverage, not final whole-month/UI or market-calibration acceptance. Source is remotely preserved through `16892dc6d41d0b8975e58f6e16232895fc32c5d9`, reproduction script through `bfd0dcfa9a0bf968787f31630c461e006f8be8ea`, and all three final documents/evidence through `84a1351a1dd79a4fb62ffd0c2842f3ba798898f5`. Fixed-commit readback matched every saved file. No merge or release.
+
+The runtime login background has also been restored from the previously delivered 0.1.0-rc.2 Windows ZIP. The ZIP SHA256 is `6b25d946840263de3d462593fdb0825f187613ba508eebb51fc6c9512444ee32`; its 262,387-byte PNG matches the remote Git blob `d4caceb2ff05e2ba82ea71184d0d9e4cd251c18c` exactly. All runtime source/assets are now locally materialized; only 12 historical evidence screenshots remain remote-only. This clears the missing-image prerequisite, but is not browser acceptance by itself.
 
 ### Prior restored-scale checkpoint: 2026-10-14 05:55 UTC
 
