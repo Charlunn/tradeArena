@@ -128,6 +128,7 @@ def _revise_plan(room, actor_id, eligible, profile, state, remaining):
             proposal = _declaration(room, actor_id, day, hour, profile, remaining,
                                     replacing=bool(own), assessment=assessment)
             adverse_pending = 0.
+            old_score = None
             observation = assessment.get("observation")
             if own and observation is not None:
                 # Revalue the ACTUAL remaining old orders, not a newly rejected
@@ -146,6 +147,23 @@ def _revise_plan(room, actor_id, eligible, profile, state, remaining):
                 if own and adverse_pending > 1e-6:
                     candidates.append((adverse_pending / 1000, day, hour, own, None))
                 continue  # Unknown scores alone never instruct cancellation.
+            improvement = None
+            if own:
+                # Both alternatives use the same hypothetical-fill assumptions.
+                # A changed reference alone is not evidence that paying more or
+                # losing queue priority improves execution. Until an explicit
+                # fill model supplies such evidence, retain the better old hedge.
+                if (observation is None or old_score is None or
+                        old_score.objective_yuan is None):
+                    continue
+                replacement_score = score_hedge(observation, proposal["quantity_mwh"], room.spot_rules)
+                if replacement_score.objective_yuan is None:
+                    continue
+                improvement = old_score.objective_yuan - replacement_score.objective_yuan
+                if improvement <= max(1., abs(old_score.objective_yuan) * .001):
+                    if adverse_pending > 1e-6:
+                        candidates.append((adverse_pending / 1000, day, hour, own, None))
+                    continue
             average = (sum(order.price * order.remaining_mwh for order in own) / previous
                        if previous else proposal["price"])
             size_change = abs(proposal["quantity_mwh"] - previous)
@@ -153,7 +171,8 @@ def _revise_plan(room, actor_id, eligible, profile, state, remaining):
             if own and size_change < max(.001, previous * .05) and price_change < .003:
                 continue
             # Materiality is measured in approximate cash exposure, not order count.
-            priority = size_change * max(proposal["price"], .001) + price_change * previous
+            priority = (improvement / 1000 if improvement is not None else
+                        size_change * max(proposal["price"], .001) + price_change * previous)
             candidates.append((priority, day, hour, own, proposal))
     if not candidates:
         return 0
