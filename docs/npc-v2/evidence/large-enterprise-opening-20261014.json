@@ -1,0 +1,114 @@
+{
+  "engine_fingerprint": "4d3ecde1b67840425119bfd7fc8d37cc29486f74f513523c01d942d7cb4fbcea",
+  "synthetic_zero_initial_user_contract_fixture": true,
+  "scale": 30,
+  "subjects": 1350,
+  "physical_points": 41,
+  "orders": 4356,
+  "trades": 3433,
+  "largest_buy_orders": [
+    {
+      "actor": "retailer_003",
+      "kind": "retailer",
+      "hour": 18,
+      "delivery_day": "2026-10-03",
+      "original_order_mwh": 539.412,
+      "own_net_forecast_mwh": 539.4127,
+      "order_price_yuan_per_mwh": 193.8,
+      "actions_used": 2
+    },
+    {
+      "actor": "retailer_003",
+      "kind": "retailer",
+      "hour": 18,
+      "delivery_day": "2026-10-04",
+      "original_order_mwh": 539.412,
+      "own_net_forecast_mwh": 539.4127,
+      "order_price_yuan_per_mwh": 205.1,
+      "actions_used": 2
+    },
+    {
+      "actor": "retailer_003",
+      "kind": "retailer",
+      "hour": 17,
+      "delivery_day": "2026-10-03",
+      "original_order_mwh": 537.348,
+      "own_net_forecast_mwh": 537.3485,
+      "order_price_yuan_per_mwh": 265.90000000000003,
+      "actions_used": 2
+    },
+    {
+      "actor": "retailer_003",
+      "kind": "retailer",
+      "hour": 17,
+      "delivery_day": "2026-10-04",
+      "original_order_mwh": 537.348,
+      "own_net_forecast_mwh": 537.3485,
+      "order_price_yuan_per_mwh": 268.29999999999995,
+      "actions_used": 2
+    },
+    {
+      "actor": "retailer_003",
+      "kind": "retailer",
+      "hour": 16,
+      "delivery_day": "2026-10-03",
+      "original_order_mwh": 533.36,
+      "own_net_forecast_mwh": 533.3609,
+      "order_price_yuan_per_mwh": 198.7,
+      "actions_used": 2
+    },
+    {
+      "actor": "retailer_003",
+      "kind": "retailer",
+      "hour": 16,
+      "delivery_day": "2026-10-04",
+      "original_order_mwh": 533.36,
+      "own_net_forecast_mwh": 533.3609,
+      "order_price_yuan_per_mwh": 197.7,
+      "actions_used": 2
+    },
+    {
+      "actor": "retailer_003",
+      "kind": "retailer",
+      "hour": 15,
+      "delivery_day": "2026-10-03",
+      "original_order_mwh": 527.128,
+      "own_net_forecast_mwh": 527.1285,
+      "order_price_yuan_per_mwh": 201.0,
+      "actions_used": 2
+    },
+    {
+      "actor": "retailer_003",
+      "kind": "retailer",
+      "hour": 15,
+      "delivery_day": "2026-10-04",
+      "original_order_mwh": 527.128,
+      "own_net_forecast_mwh": 527.1285,
+      "order_price_yuan_per_mwh": 201.2,
+      "actions_used": 2
+    },
+    {
+      "actor": "retailer_003",
+      "kind": "retailer",
+      "hour": 9,
+      "delivery_day": "2026-10-03",
+      "original_order_mwh": 524.209,
+      "own_net_forecast_mwh": 524.2093,
+      "order_price_yuan_per_mwh": 156.5,
+      "actions_used": 2
+    },
+    {
+      "actor": "retailer_003",
+      "kind": "retailer",
+      "hour": 14,
+      "delivery_day": "2026-10-03",
+      "original_order_mwh": 524.209,
+      "own_net_forecast_mwh": 524.2093,
+      "order_price_yuan_per_mwh": 168.7,
+      "actions_used": 2
+    }
+  ],
+  "max_actions": 2,
+  "elapsed_seconds": 10.610060661999796,
+  "not_complete_market_acceptance": true
+}
