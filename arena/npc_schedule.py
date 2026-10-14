@@ -36,6 +36,7 @@ class EnterpriseState:
     status: str = "waiting_open"
     attempted_maturities: set[str] = field(default_factory=set)
     accepted_intents: dict[str, tuple[int, ...]] = field(default_factory=dict)
+    revisions: dict[str, int] = field(default_factory=dict)
 
     def attend(self, profile: EnterpriseProfile, day: date, point: int) -> bool:
         if not 40 <= point < 60:
@@ -45,6 +46,7 @@ class EnterpriseState:
             self.last_point = None
             self.attempted_maturities.clear()
             self.accepted_intents.clear()
+            self.revisions.clear()
             self.status = "planning"
         if self.last_point == point:
             return False
@@ -69,9 +71,12 @@ class EnterpriseState:
             raise ValueError("invalid action budget")
         if type(reserve_actions) is not int or reserve_actions < 0:
             raise ValueError("invalid action reserve")
-        budget = max(0, actions_remaining - min(reserve_actions, actions_remaining // 4))
-        remaining = sorted(set(eligible_days))
-        return tuple(day for day in remaining if day.isoformat() not in self.attempted_maturities)[:budget]
+        # Assessment is free. The adapter limits successful declarations, so an
+        # unattractive near date cannot hide an attractive later date at low quota.
+        if not actions_remaining:
+            return ()
+        return tuple(day for day in sorted(set(eligible_days))
+                     if day.isoformat() not in self.attempted_maturities)
 
     def intent_id(self, day: date, orders: list[dict]) -> str:
         payload = {"actor": self.actor_id, "trading_day": self.trading_day,
