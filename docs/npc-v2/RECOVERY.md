@@ -2,7 +2,15 @@
 
 Updated 2026-10-14 UTC. Status: incomplete; not release-ready.
 
-## Latest checkpoint: 2026-10-14 06:40 UTC
+## Latest checkpoint: 2026-10-14 07:04 UTC
+
+The corrected current fingerprint `8e2016b0bceb20ce1a17dda39d76cc74760951206a622bc0ce2252e09570f2c4` completed a fresh synthetic 1,350-subject October run and a separate-process authoritative replay: 2,976 quarter-hour points, 350,787 orders and 232,606 trades. Market events, actor-local states, production plans and the two selected monthly statement totals matched exactly. Archive SHA256 remained unchanged. Production assessments selected 541 avoid-peak plans and 593 normal plans. See `evidence/amendment-month-replay-20261014.json`.
+
+Run plus daily archive saves took 702.944 seconds; authoritative cold replay took 725.158 seconds. Peak RSS was 1,857,608 KiB and 1,864,108 KiB respectively (about 1.77/1.78 GiB). These are single-process measurements in this cloud environment, not concurrent browser/server performance or a general hardware guarantee. Cold replay still takes approximately twelve minutes and is an explicit unresolved usability/performance limitation.
+
+This passes the stated deterministic whole-month run/replay checkpoint only. The 30x physical scale remains synthetic. Real-market price-regime calibration, market-behavior evaluation, final UI/fairness acceptance and release readiness are not established. No merge or release. The prior failed baseline result export remains preserved below and is not counted as a pass.
+
+### Prior checkpoint: 2026-10-14 06:40 UTC
 
 The current candidate adds a conservative amendment utility guard on fingerprint `8e2016b0bceb20ce1a17dda39d76cc74760951206a622bc0ce2252e09570f2c4`. See AMENDMENT-UTILITY.md: the old path could discard a cheaper existing hedge without comparing utility. Four defect regressions, 37 combined checks, eight receipt checks, and a fresh 1,350-subject four-day authoritative replay passed. Source is saved through `5a8e46a0777d1d10759bb2cd6949c360c426be29`; evidence through `498a1e7f1d5da3693bfbee4b01184a97c0314ca4`. All fixed-commit readbacks matched.
 
