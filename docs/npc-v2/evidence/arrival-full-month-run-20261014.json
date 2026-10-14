@@ -1,0 +1,50 @@
+{
+  "engine_fingerprint": "d524c0d6646ab118ac3e4ed410a243fa1c9582fc677f46dab306ef6dc5e041a2",
+  "participants": 1350,
+  "points": 2976,
+  "orders": 349546,
+  "trades": 229672,
+  "events_sha256": "430283a67c56c0d0ce87cb65d883e37d4d83753c57eb93be9c56c021eebe653c",
+  "states_sha256": "b0ee7b79522407f79615161b74e4f9f685ded46196ee6160fc4744c3f0a0d1a2",
+  "statements": {
+    "load_cement_002": {
+      "closed_day_original_yuan": 317631.07,
+      "closed_day_adjustment_yuan": -365.89,
+      "closed_day_statement_yuan": 317265.18,
+      "scope": "whole_training_range",
+      "months": [
+        {
+          "month": "2026-10",
+          "closed_day_count": 31,
+          "closed_day_original_yuan": 317631.07,
+          "closed_day_adjustment_yuan": -365.89,
+          "closed_day_statement_yuan": 317265.18,
+          "calendar_month_finalized": true
+        }
+      ],
+      "rounding_scope": "immutable_daily_cents_plus_daily_adjustments_and_month_scoped_unbilled_half_up",
+      "bridge_scope": "display_only_not_an_economic_adjustment"
+    },
+    "gen_hydro_001": {
+      "closed_day_original_yuan": -5932667.99,
+      "closed_day_adjustment_yuan": 0.0,
+      "closed_day_statement_yuan": -5932667.99,
+      "scope": "whole_training_range",
+      "months": [
+        {
+          "month": "2026-10",
+          "closed_day_count": 31,
+          "closed_day_original_yuan": -5932667.99,
+          "closed_day_adjustment_yuan": 0.0,
+          "closed_day_statement_yuan": -5932667.99,
+          "calendar_month_finalized": true
+        }
+      ],
+      "rounding_scope": "immutable_daily_cents_plus_daily_adjustments_and_month_scoped_unbilled_half_up",
+      "bridge_scope": "display_only_not_an_economic_adjustment"
+    }
+  },
+  "run_save_seconds": 704.2862354009994,
+  "run_end_rss_kib": 1652384,
+  "status": "run_complete_cache_pending"
+}
