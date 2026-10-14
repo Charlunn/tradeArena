@@ -22,3 +22,9 @@ The older profiled run that overlapped a browser trade failed its end-of-run
 archive-hash assertion; it is not used as preserved-source evidence. The frozen
 copy experiment above avoids that race. Profiling instrumentation overhead is
 not reported as normal transaction time.
+
+Subsequent validation: 24 existing receipt, stream-save and room-clock checks
+passed in 138.897 seconds, including partial-write/replace failure, duplicate
+request receipts, rollback, and preservation of clock deadlines. These are
+regressions for the changed transaction mechanism, not substitutes for the
+visible desktop/narrow member workflows documented in NARROW-UI.md.

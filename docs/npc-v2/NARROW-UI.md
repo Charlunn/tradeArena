@@ -20,3 +20,10 @@ After correction all 13 header widths were nonzero in the live DOM, bids and
 prices were visible in the screenshot, the 60 MWh/80 yuan-MWh quick declaration
 modal fit the 400 px viewport, and the declaration moved quota 698 → 697. Final
 cancellation confirmation and desktop recheck are recorded in the next checkpoint.
+
+Final checks: cancellation completed once, quota 697 → 696, working quantity
+returned to zero and available quantity to 63.596 MWh. At 1180 × 757 CSS pixels,
+all 13 desktop headers retained their prior widths (1210 px total table). The
+same 1350-subject room recovered after a real process restart with date 10:15,
+member identity, both cancelled order histories and quota 696 unchanged. The
+recovery notice became hidden and trading controls were available again.

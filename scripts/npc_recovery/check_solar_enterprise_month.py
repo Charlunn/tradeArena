@@ -18,7 +18,7 @@ from arena.room import TrainingRoom, token_hash
 from arena.server import load_room, save_room
 
 ROOT = Path('output/npc-recovery/solar-enterprise-full-month')
-ROOM = 'solarenterprisemonth'
+ROOM = 'solarent0001'
 ACTORS = ('load_cement_002', 'gen_hydro_001')
 
 

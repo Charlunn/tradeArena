@@ -54,3 +54,39 @@ Still outstanding: market-behavior acceptance (hourly price regimes, meaningful 
 Read-only diagnosis of the preserved current October archive is underway. Its SHA256 is `96f6506ed8f19e88e4574158d3bc633e048cdcab54af2164a3add6ee4b27a79a`. Historical hourly price reports from the d524 runtime must not be presented as current. Comparison against the user's January–August observations also needs a season/coverage caveat. The fixed 06:00–18:00 solar shape is a candidate physical timing defect, not yet a proven complete explanation of price discrepancies.
 
 No merge, release, default-mode change or full acceptance is claimed.
+
+## Latest measured checkpoint: 2026-10-14 22:34 UTC
+
+Runtime `df72d2f19e2a6555603b911047aeb5b38874c1ed0ef22082efc39b3e6c68fd37`
+includes date/location-aware synthetic solar timing and detached-record copy
+optimization. The 31-day run completed: 1350 subjects, 2976 physical intervals,
+344734 orders, 234172 trades, 674.17 seconds, 1.75 GiB peak RSS. Automatic factory
+choices: 544 avoid-peak, 590 normal. Independent replay is running, not yet passed.
+
+763 subjects placed orders. Configured attention profiles are 806 opening,
+427 periodic and 117 active; this is a chosen synthetic distribution, not observed
+Qinghai behavior or a claim that all registered subjects traded. Order-size
+median is 11.522 MWh, P90 96.219, P99 512.277 and maximum 1500. Orders span every
+eligible October 3–31 maturity and leads 2–30 days. Small orders still exist:
+11908 below 1 MWh; size alone cannot distinguish legitimate residuals from dust.
+
+Solar correction moved late-afternoon scarcity closer to evening. October
+12:00–13:00 mean RT is 116.45 yuan/MWh with 79.0% floor quarters; 17:00–18:00
+mean RT is 306.05 versus pre-correction 424.44. This is not January–August matched
+calibration, and the simulation still has simplified supply/forecast assumptions.
+Full hourly statistics are in the behavior evidence file, including increases,
+not just improved hours.
+
+The synthetic archive is committed as a deterministic gzip, alongside its source
+fingerprint and SHA256 in the run result. Restore to `solarent0001.json`; the
+first diagnostic script used an overlong filename and was rejected before replay.
+The corrected 12-character alias is an exact byte copy, not a rerun or changed
+archive. Original local filename is preserved. This tooling error is not an
+engine replay failure.
+
+Fresh actual browser checks on this runtime: user-created room, independent
+member login, human order #1 at opening before NPC arrivals, automatic NPC
+orders after a single clock step, per-account quota/capacity, desktop/narrow
+submit/cancel and process restart. No AI-round button was used. See NARROW-UI.md
+for a discovered and fixed legacy CSS bug; the full current engine still awaits
+replay and final market acceptance. No merge/release/default-policy change.
