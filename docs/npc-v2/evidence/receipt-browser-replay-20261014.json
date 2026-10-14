@@ -1,0 +1,84 @@
+{
+  "status": "browser_archive_replay_verified",
+  "engine_fingerprint": "23d2a4ed098f221c79231560ba4ae2703ea66c88e6411edc4f2b04be06d92a50",
+  "seconds": 12.26451446200008,
+  "archive_sha256": "f6979433081360dfaf12079ca880831ff7dbe02ac36bbfc780e30081cf37dcf3",
+  "cursor": {
+    "trading_day": "2026-10-28",
+    "is_trading_day": true,
+    "current_point": 54,
+    "started": true,
+    "finished": false,
+    "arrival_microseconds": 12722265690
+  },
+  "orders": 4298,
+  "trades": 1970,
+  "command_counts": {
+    "join": 1,
+    "start": 1,
+    "arrivals": 48,
+    "tick": 14,
+    "submit": 1,
+    "request_receipt": 2,
+    "cancel_period": 1
+  },
+  "events_sha256": "f4022ce378345731f0fb3795875f47bcb954c0c3eb086451af5413aa2dee45f9",
+  "queue_sha256": "047857d54bafdf65461b050e19e02462b6637153923114622ca94f816610f14b",
+  "receipts": [
+    {
+      "digest": "32f2a4a24246af54094e91e48a31d0b898164f852d92e9ab5414487cce34b325",
+      "receipt": {
+        "request_id": "c342a796a063be2b3d04cc1b847070cc",
+        "action": "orders",
+        "accepted": true,
+        "order_ids": [
+          4296
+        ],
+        "actions_used": 1,
+        "market_event_index_after": 6264,
+        "trading_day": "2026-10-28",
+        "point": 47,
+        "arrival": {
+          "server_sequence": 1,
+          "trading_day": "2026-10-28",
+          "published_point_at_receipt": 47,
+          "microseconds": 6577050900,
+          "tie": "2f70f1b0beaf43ee684f3c6e42ce514f393bfe5592f62776453d6805ef1f9be4",
+          "phase_at_receipt": "trading"
+        }
+      }
+    },
+    {
+      "digest": "73991e546de12c137f1b2e0a238541fde96039600aa51ee466213936b2ef3fe8",
+      "receipt": {
+        "request_id": "996f0f83bd3232eddc5f621562ce829e",
+        "action": "cancel-period",
+        "accepted": true,
+        "order_ids": [
+          4296
+        ],
+        "actions_used": 2,
+        "market_event_index_after": 6265,
+        "trading_day": "2026-10-28",
+        "point": 50,
+        "arrival": {
+          "server_sequence": 2,
+          "trading_day": "2026-10-28",
+          "published_point_at_receipt": 50,
+          "microseconds": 9522356995,
+          "tie": "ce22fbb47409e5a4dcd25479c2d52deaf16a6c0cf59bf87484dbe5693795dc97",
+          "phase_at_receipt": "trading"
+        }
+      }
+    }
+  ],
+  "member_actions": 2,
+  "member_order": {
+    "id": 4296,
+    "agent_id": "load_cement_002",
+    "quantity_mwh": 1.0,
+    "remaining_mwh": 1.0,
+    "status": "cancelled"
+  },
+  "restored_running": false
+}
