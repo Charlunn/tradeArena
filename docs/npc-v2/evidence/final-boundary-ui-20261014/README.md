@@ -25,9 +25,9 @@ Actual own-cloud Chrome at500CSSpx:
 - Selected October30: hourly wind/solar forecast returned, issuance40 unchanged
 - far-date.jpg is an unmodified native browser JPEG capture
 
-Synthetic room a75a02d7458d is paused/manual, not production. No automatic cross-month
-advance, market orders or full-month browser acceptance are claimed by this check.
-A new exact-fingerprint whole-month run/replay is separately in progress.
+Synthetic room a75a02d7458d is paused/manual, not production. No automatic cross-month advance or full-month browser acceptance is claimed by
+this boundary check. The member order flow below was subsequently verified.
+The exact-fingerprint whole-month run/replay completed separately at 23:53 UTC.
 
 ## Final-runtime member order flow, 23:43–23:47 UTC
 

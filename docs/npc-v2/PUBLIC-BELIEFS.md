@@ -43,3 +43,35 @@ matching all compared market/state/plan digests and selected statements. The raw
 archive remained unchanged. See evidence/public-belief-month-replay-20261014.json
 and evidence/public-belief-ui-20261014/README.md for actual browser coverage.
 This establishes bounded synthetic behavior, not empirical Qinghai calibration.
+
+
+## Final candidate acceptance: 2026-10-14 23:53 UTC
+
+Runtime a44985e41ec3f949ae2535e9698e49e977bf0189d4001ee3b11b65e111de4103
+completed a fresh 1350-entity, 1040-trading-seat, 31-day run (2976 points) and
+independent authoritative replay: 344722 orders, 233995 trades. Events, actor
+states, production plans and both selected monthly statements matched exactly;
+the original archive remained unchanged. Run/save took 702.124 seconds, replay
+693.237 seconds; peak replay RSS 1846988 KiB (about 1.76 GiB).
+Historical monthly action audit: 763 actor-months, maximum 200 of 700 actions,
+zero over-budget actor-months and zero invalid order quantity/price bounds.
+This does not mean the 700-action boundary itself was exercised by this month.
+
+The cross-month forecast-horizon defect was fixed and independently reviewed.
+Actual final-runtime Chrome verified far-date graceful degradation, near-date
+forecasts, and a separate member's 10 MWh sell submission and cancellation at
+400 CSS px: quota 700→699→698 and pending volume 0→10→0. The current manual-clock
+fixture is not presented as an autonomous timed-room acceptance; the earlier
+849565 timed-room/settlement/Excel evidence remains pinned to that version.
+
+The scoped NPC foundation implementation, defect fixes, exact-runtime month
+run/replay and bounded UI checks are complete. This is not a release acceptance:
+real Qinghai calibration, new Windows portable packaging and integration/merge
+remain outstanding. The 30x fixture, attention mix and weather coefficients are
+synthetic assumptions. NPC policy and completed-room cache remain opt-in.
+The measured 849565 cache hit took 72.342 seconds and peaked about 2.35 GiB;
+it is not a measured a44985 cache hit and is not enabled by default.
+See evidence/final-boundary-month-replay-20261014.json,
+evidence/final-boundary-economic-audit-20261014.json and
+evidence/final-boundary-ui-20261014/README.md.
+

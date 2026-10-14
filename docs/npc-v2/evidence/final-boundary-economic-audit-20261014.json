@@ -1,0 +1,11 @@
+{
+  "engine_fingerprint": "a44985e41ec3f949ae2535e9698e49e977bf0189d4001ee3b11b65e111de4103",
+  "scope": "synthetic exact replay; historical monthly action keys",
+  "monthly_action_limit": 700,
+  "maximum_actions_used": 200,
+  "actor_months_with_actions": 763,
+  "actor_months_at_limit": 0,
+  "over_budget_actor_months": 0,
+  "invalid_order_quantity_or_price": 0,
+  "maximum_order_quantity_mwh": 1500.0
+}
