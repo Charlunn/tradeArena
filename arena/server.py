@@ -562,8 +562,8 @@ def save_room(room_id: str, room: TrainingRoom, *, directory: Path | None = None
         # The economic JSON has already committed. An optional cache failure
         # must not turn that successful commit into a false transaction failure.
         try:
-            from .finished_checkpoint import write_finished
-            write_finished(room, target, committed_digest=checkpoint_digest)
+            from .finished_checkpoint import schedule_finished
+            schedule_finished(room, target, committed_digest=checkpoint_digest)
         except Exception as error:
             print(f"Finished room cache deferred: {type(error).__name__}; command archive retained.", flush=True)
 
@@ -610,6 +610,7 @@ def load_room(room_id: str, *, directory: Path | None = None,
         raise ValueError("unsupported room version")
     room = _room_from_archive(payload)
     checkpoint_used = False
+    checkpoint_failed = False
     if (payload.get("clock_cursor", {}).get("finished") is True and
             room.physical_options.get("finished_checkpoint") is True):
         try:
@@ -621,6 +622,7 @@ def load_room(room_id: str, *, directory: Path | None = None,
             # those fields for replay; construct a completely fresh room.
             print(f"Finished room cache unavailable: {type(error).__name__}; replaying command archive.", flush=True)
             room = _room_from_archive(payload)
+            checkpoint_failed = True
     # Unmarked legacy rooms fail closed when account management is configured.
     room.managed = payload.get("managed", bool(management.read()["accounts"]))
     room.additional_host_digests = set(payload.get("additional_host_digests", []))
@@ -700,6 +702,17 @@ def load_room(room_id: str, *, directory: Path | None = None,
     room.parent_room_id = payload.get("parent_room_id")
     room.practice_room_id = payload.get("practice_room_id")
     room.record_decisions = True
+    if checkpoint_failed and room.finished:
+        # Repair only after the authoritative command replay fully verified.
+        # Preserve a rejected derived cache for diagnosis rather than losing it.
+        try:
+            from .finished_checkpoint import cache_path, schedule_finished
+            rejected = cache_path(directory, room_id, payload_digest)
+            if rejected.exists():
+                rejected.replace(rejected.with_name(rejected.name + ".rejected-" + uuid4().hex))
+            schedule_finished(room, path, committed_digest=payload_digest)
+        except Exception as error:
+            print(f"Finished room cache repair deferred: {type(error).__name__}", flush=True)
     return room
 
 
