@@ -972,6 +972,17 @@ class TrainingRoom:
             raise ValueError("delivery day is outside the configured room range")
         payload = self._public()
         payload["viewer"] = {"host": is_host, "seat_id": seat_id}
+        target = target_day or self.earliest_delivery or self.month_end
+        # Query identity is part of the snapshot for observers as well as members.
+        # Otherwise an unchanged public payload suppresses delivery-tab repaint.
+        payload["selected_delivery_day"] = target.isoformat()
+        latest = {}
+        for trade in reversed(self.market.trades):
+            if trade.delivery_day == target and trade.period not in latest:
+                latest[trade.period] = {**asdict(trade), "delivery_day": target.isoformat()}
+                if len(latest) == self.rules.periods_per_day:
+                    break
+        payload["latest_trades_by_period"] = [latest[hour] for hour in sorted(latest)]
         payload["query_data"] = self._query_data(None if is_host else seat_id)
         if is_host:
             volumes: dict[str, float] = defaultdict(float)
