@@ -10,6 +10,7 @@ from .core import MarketError
 from .npc_arrivals import ArrivalQueue, attendance_times, preparation_delay, POINT, CLOSE
 from .npc_controller import _declaration, _revise_plan
 from .npc_schedule import EnterpriseState, profile_for
+from .npc_production import prepare_factory_plan
 
 
 def initialize_day(room):
@@ -107,6 +108,7 @@ def _plan_day(room, event):
     profile = profile_for(room.seed, actor_id, room.participants[actor_id].kind)
     if remaining <= 0 or room.npc_arrival_budgets[payload["budget"]] <= 0:
         return
+    prepare_factory_plan(room, actor_id, day, profile, state)
     orders = [order for hour in range(room.rules.periods_per_day)
               if (order := _declaration(room, actor_id, day, hour, profile, remaining))]
     state.attempted_maturities.add(day.isoformat())
