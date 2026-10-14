@@ -253,6 +253,8 @@ class Market:
                 order.remaining_mwh, order.status = remaining, status
             del self.trades[trade_length:]
             del self.events[event_length:]
+            self._positions.clear()
+            self._indexed_trades = 0
             self._ids, self._trade_ids, self._sequence = counters
             if previous_action is None:
                 self._actions.pop(action_key, None)
