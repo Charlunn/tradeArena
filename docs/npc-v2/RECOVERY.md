@@ -18,6 +18,14 @@ Previous chat reports described a 1,350-participant full month, 2,976 delivery p
 6. Validate normal, surplus and scarcity regimes using visible user workflows and economic outcomes. Separately measure whole-month runtime, restart, memory and download responsiveness.
 7. Commit each verified increment remotely and read back its content. Keep failed/unexecuted checks explicit; do not inherit old acceptance results.
 
-## Current scope
+## Current implementation and fresh evidence (2026-10-14 00:42 UTC)
 
-This checkpoint establishes the recovery branch and remote preservation route. Reconstructed NPC code and fresh acceptance are still pending.
+Reconstructed and remotely preserved: pure settlement-based utility, participant-local attention/profile state, initial plans covering eligible maturities, opt-in room adapter, and undo-journal atomic batches. The policy is opt-in as enterprise-reconstruction-v1. Default released behavior is unchanged. Every source increment was read back from GitHub.
+
+Focused checks passed: invalid second batch row rollback including IDs and position cache; 24-hour batch costs one action, 24 cancellations cost 24 actions; room replay; finite utility bounds, weighted tail risk, hydro exemption and VPP residual direction. This is limited evidence, not complete acceptance.
+
+Fresh own-cloud-browser fixture npcbuild0002: synthetic administrator logged in, started a 1,350-subject Oct28–31 room, ran one AI round, entered the market and clicked delivery dates. Archive reconstruction confirms 2,745 orders and 1,394 trades. The room contains one human-controlled synthetic member. This is not a full-month result.
+
+Visible defects discovered: observer delivery-tab selection was not repainted when public data was unchanged; last-price display used only the global recent 50 trades and wrongly showed empty prices for previously traded periods. Root fixed both, committed remotely (1c21b59d6ded2c9efbfa173720676509da65cb8b includes both files), and created a fresh isolated ui-v3 room for browser regression. Independent actual-fill check confirms 20 traded hourly periods per delivery day while the old 50-trade window contained 0 and 16, respectively.
+
+Still incomplete: browser regression of the two presentation fixes; useful active/periodic amendments; explicit handling of pending reference cases; realistic heterogeneous forecasts and production flexibility; economic regime evaluation; final whole-month performance, restore, replay, and full UI acceptance. No merge or release.
