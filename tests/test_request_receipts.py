@@ -111,3 +111,19 @@ class RequestReceiptTests(WorldAPITestCase):
         self.assertEqual([r[0] for r in results], [200, 200])
         self.assertEqual(sorted(r[1]["request_replayed"] for r in results), [False, True])
         self.assertEqual(self.room.market.actions_used("load_cement_002"), 1)
+
+    def test_finished_cache_restores_authoritative_receipts(self):
+        import json
+        from arena.finished_checkpoint import write_finished, read_finished
+        _, first = self.action(self.rid, "orders", self.body, self.alice)
+        while not self.room.finished:
+            self.room.advance_tick()
+        server.save_room(self.rid, self.room)
+        path = server.ROOM_DATA / (self.rid + '.json')
+        payload = json.loads(path.read_text())
+        self.assertTrue(write_finished(self.room, path))
+        fresh = server._room_from_archive(payload)
+        recovered = read_finished(fresh, path, payload)
+        self.assertEqual(lookup(recovered, 'load_cement_002', identity('world', 'orders', self.body)),
+                         first['request_receipt'])
+        self.assertTrue(recovered.finished)
