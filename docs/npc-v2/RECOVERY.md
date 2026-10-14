@@ -2,7 +2,15 @@
 
 Updated 2026-10-14 UTC. Status: incomplete; not release-ready.
 
-## Latest checkpoint: 2026-10-14 06:12 UTC
+## Latest checkpoint: 2026-10-14 06:40 UTC
+
+The current candidate adds a conservative amendment utility guard on fingerprint `8e2016b0bceb20ce1a17dda39d76cc74760951206a622bc0ce2252e09570f2c4`. See AMENDMENT-UTILITY.md: the old path could discard a cheaper existing hedge without comparing utility. Four defect regressions, 37 combined checks, eight receipt checks, and a fresh 1,350-subject four-day authoritative replay passed. Source is saved through `5a8e46a0777d1d10759bb2cd6949c360c426be29`; evidence through `498a1e7f1d5da3693bfbee4b01184a97c0314ca4`. All fixed-commit readbacks matched.
+
+The previous `cb6ba...` baseline completed its simulation and final archive save (350,809 orders, 711.095 seconds, ending RSS 1,643,480 KiB), but the result writer then failed to serialize production-plan date keys. It is explicitly not a passed full-month acceptance. The failed run and archive are retained. The runner defect was corrected and checked; script remote `1df3544732e14a5cf73625cf65de7e2ea4a45297` readback matched. A fresh full-month run of the NEW fingerprint is now in progress in an isolated worktree. No new-version whole-month replay or final acceptance is claimed.
+
+A bounded actual cloud-Chrome regression of the previous candidate passed; see FACTORY-UI-CHECK.md. Runtime code and assets are fully materialized and remotely preserved. Code continuity is resolved. Current market calibration and final end-to-end acceptance remain unfinished. No merge or release.
+
+### Prior checkpoint: 2026-10-14 06:12 UTC
 
 Own-factory D+2 planning is now an additional opt-in candidate on fingerprint `cb6ba213ac1ff4f2d425d78ebe66b6df3212ab57e6493e8c03a371e1fd0ad97d`. See FACTORY-PLANNING.md for scope: 26 focused checks and an actual 1,350-subject four-day run/replay passed; 41 shift decisions and 67 normal decisions were recorded. This is partial production-planning coverage, not final whole-month/UI or market-calibration acceptance. Source is remotely preserved through `16892dc6d41d0b8975e58f6e16232895fc32c5d9`, reproduction script through `bfd0dcfa9a0bf968787f31630c461e006f8be8ea`, and all three final documents/evidence through `84a1351a1dd79a4fb62ffd0c2842f3ba798898f5`. Fixed-commit readback matched every saved file. No merge or release.
 
