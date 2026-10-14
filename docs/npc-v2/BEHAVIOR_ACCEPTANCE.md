@@ -33,3 +33,10 @@ Full-month benchmark is running on the source fingerprint recorded in RECOVERY.m
 ## Opening priority limitation to resolve
 
 The current candidate evaluates and submits the shuffled NPC opening population synchronously inside the start/day-transition request. Actor state is independent, but this does not yet model independently timed human/NPC arrival: a human who can submit only after the request completes necessarily arrives after the NPC opening batch. Do not claim realistic cross-human opening priority or release this as a fairness-complete mechanism. A future deterministic arrival queue must record simulated order-arrival times, interleave due NPC events with human actions under the room lock, and replay the same price/time ordering. This is a known design gap, not a passed check.
+
+
+## Dated implementation update: 2026-10-14 03:40 UTC
+
+The synchronous-opening limitation above describes the earlier controller. Opt-in npc_arrivals rooms now schedule attention, evaluation and frozen batch arrival independently, with a server ingress gate and actor-scoped durable request receipts. Visible browser and bounded integration evidence is under evidence/ARRIVAL-INGRESS-20261014.md and evidence/REQUEST-RECEIPTS-20261014.md. The legacy/non-arrival mode still exists and must not be described as having this timing behavior.
+
+Current source e0a21ed fixes a reproduced quota-budget requeue identity collision. Its15 focused checks passed. A new31-day arrival-mode benchmark is pending. Production-plan choice, calibrated weather/event beliefs, broad economic regimes and narrow-screen full flows are not yet accepted. This update does not authorize changing the default release mode.
