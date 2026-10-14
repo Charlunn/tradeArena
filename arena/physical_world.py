@@ -43,8 +43,8 @@ def dc_dispatch(generators, demand, injections, lines, shortage_cost=10000.):
         b.append(demand[node] - injections[node])
     for j, line in enumerate(lines):
         a[3+j, f+j] = 1.
-        a[3+j, n+3+NODES.index(line['source'])] = -100 / line['reactance_pu']
-        a[3+j, n+3+NODES.index(line['target'])] = 100 / line['reactance_pu']
+        a[3+j, n+3+NODES.index(line['source'])] = -line.get('base_mva',100.) / line['reactance_pu']
+        a[3+j, n+3+NODES.index(line['target'])] = line.get('base_mva',100.) / line['reactance_pu']
         b.append(0.)
     result = linprog(objective, A_eq=a.tocsr(), b_eq=b, bounds=bounds, method='highs')
     if not result.success or not np.all(np.isfinite(result.x)) or not np.all(np.isfinite(result.eqlin.marginals)):
@@ -64,10 +64,13 @@ def dc_dispatch(generators, demand, injections, lines, shortage_cost=10000.):
 
 
 class PhysicalWorld:
-    def __init__(self, seed, start_day, roster, production, fleet, controls, scale, options=None, price_bounds=(80.,650.)):
+    def __init__(self, seed, start_day, roster, production, fleet, controls, scale, options=None, price_bounds=(80.,650.), quantity_multiplier=1.):
         self.seed, self.start_day = seed, start_day
         self.roster, self.production, self.fleet = roster, production, deepcopy(fleet)
-        self.controls, self.scale, self.options = controls, scale, dict(options or {})
+        if (type(quantity_multiplier) not in (int,float) or not isfinite(quantity_multiplier)
+                or not 1 <= quantity_multiplier <= 100):
+            raise ValueError('invalid physical quantity multiplier')
+        self.controls, self.scale, self.options = controls, scale * quantity_multiplier, dict(options or {})
         self.price_bounds = price_bounds
         scenario = self.options.get('scenario', 'normal')
         if scenario not in {'normal','cloudy','outage','congested','tight','light_load'}:
@@ -109,7 +112,7 @@ class PhysicalWorld:
                                      'capacity_mw':production[p.id].profile['rated_mw'] * production[p.id].load_factor}
             elif p.kind == 'vpp':
                 # Explicit storage assets, not a second copy of the VPP's clients.
-                cap = 4*p.size_weight*max(1.,scale/20.); power = p.size_weight*max(1.,scale/20.)
+                cap = 4*p.size_weight*max(1.,scale/20.)*quantity_multiplier; power = p.size_weight*max(1.,scale/20.)*quantity_multiplier
                 self.batteries[p.id] = {'stored_mwh':cap/2, 'capacity_mwh':cap,
                                         'power_mw':power, 'efficiency':.9}
                 key = 'battery:' + p.id
@@ -118,13 +121,15 @@ class PhysicalWorld:
         self.lines = [
             {'id':'west-central','source':'west','target':'central','capacity_mw':controls['west_central_capacity_mw'],'reactance_pu':.1},
             {'id':'central-east','source':'central','target':'east','capacity_mw':controls['east_central_capacity_mw'],'reactance_pu':.12},
-            {'id':'west-east','source':'west','target':'east','capacity_mw':self.options.get('west_east_capacity_mw', 2.*scale),'reactance_pu':.2}]
+            {'id':'west-east','source':'west','target':'east','capacity_mw':self.options.get('west_east_capacity_mw', 2.*self.scale),'reactance_pu':.2}]
         for line in self.lines:
-            if type(line['capacity_mw']) not in (int,float) or not isfinite(line['capacity_mw']) or not 0<=line['capacity_mw']<=1000:
+            if quantity_multiplier != 1:
+                line['base_mva'] = 100. * quantity_multiplier
+            if type(line['capacity_mw']) not in (int,float) or not isfinite(line['capacity_mw']) or not 0<=line['capacity_mw']<=1000*quantity_multiplier:
                 raise ValueError('invalid three-node line capacity')
         if any(a['node'] not in NODES for a in self.assets.values()):raise ValueError('asset must map to one of the three physical nodes')
         self.assets['physical_import'] = {'id':'physical_import','owner':'physical_import','node':'central',
-                                         'kind':'external','capacity_mw':controls['import_capacity_factor']*scale}
+                                         'kind':'external','capacity_mw':controls['import_capacity_factor']*self.scale}
         for node in NODES:
             self.assets['background:'+node] = {'id':'background:'+node,'owner':'background:'+node,'node':node,'kind':'residents'}
             self.assets['dump:'+node] = {'id':'dump:'+node,'owner':'dump:'+node,'node':node,'kind':'dump'}
