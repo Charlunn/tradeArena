@@ -42,3 +42,17 @@ Latest source checkpoint: 2421b7c0f11f0a699815a973677aca5a5d9c3e9a. Engine finge
 - Fresh 1,350-subject Oct28–31 four-day engine run: 384 points, 6,366 orders, 3,498 trades, 5 room commands. Exact event and participant-state archive replay passed. Run to end: 39.39s; restore: 48.54s; complete run/save/replay: 92.91s; process peak RSS 922,036 KiB. Kernel/replay result, not four days of browser interaction. Raw fixture remains local and contains only synthetic accounts; no account files uploaded.
 
 Not accepted yet: full-month resource/restore benchmark, realistic regime calibration and large-entity volume coverage, flexible production integration, complete member/browser flow and broader information/fairness audit. No merge or release. Previous historical full-month evidence is still unavailable and is not substituted by this four-day run.
+
+## Checkpoint 2026-10-14 01:12 UTC
+
+Latest economic fix ddd53e0b6f67f62e7a098e7f7a1ae3fcb0caa7ae revalues actual outstanding order cash and volume before cancel-only decisions. Direction-lock rejection no longer starves a feasible alternative; adverse old hydro sell orders are cancelled while beneficial old prices remain. Independent exact reproductions and their Market event replay passed, including last-quota cancellation. Current engine fingerprint: 955027da038440bd14fb24c0c9b055e34c276e4273cd8e2ca991ea27d6a79ff8.
+
+Fresh four-day verification of this fingerprint passed: 1,350 subjects, 384 points, 6,366 orders, 3,498 trades, 5 commands. Run/save47.42s, in-process archive restore47.59s, total95.14s, ending live RSS496,228KiB and restored live RSS497,828KiB. Daily save/compaction was used. Same event and participant-state hashes before and after restore. This is not a fresh executable-process cold restore.
+
+The PREVIOUS fingerprint a685dc...a11e9 completed a separate full October run: 2,976 points, 344,362 orders, 239,503 trades, 32 commands, run/save662.49s and end live RSS1,603,836KiB. Its archive replay is still pending as of this checkpoint. This run does not accept the newer pending-order fix across a whole month.
+
+Actual browser ui-v5 member flow: login, open book, submit 1MWh at80yuan/MWh, inspect exact pending order, select and cancel. Displayed quota700 to699 to698 and capacity release passed. Detail pane also had the recent50 truncation bug; fixed in1ecf2e6f05f3324fabe136428286539df94a857d and browser-verified latest199.200yuan/MWh. Curve now honestly labels its recent window and latest-only fallback; complete historical chart loading is not implemented by this change.
+
+Narrow viewport remains unexecuted: native resize attempts left viewport1180x757, and this browser disallows DevTools. That restriction was respected, with no policy changes. Desktop observations are not claimed as narrow-screen acceptance.
+
+Opening-arrival fairness remains a known design limitation, detailed in BEHAVIOR_ACCEPTANCE.md. Overall candidate remains opt-in and incomplete; no merge or release.
