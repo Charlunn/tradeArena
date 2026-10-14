@@ -118,6 +118,26 @@ def main():
         for key, value in actual.items():
             assert value == result[key], f'authoritative replay mismatch: {key}'
         assert sha256(archive.read_bytes()).hexdigest() == before
+        # Read-only economic acceptance evidence from the already replayed room.
+        # Include historical month keys: the terminal day can belong to next month.
+        used = list(room.market._actions.values())
+        over_budget = [key for key, count in room.market._actions.items()
+                       if not 0 <= count <= room.rules.max_monthly_actions]
+        invalid_orders = [o.id for o in room.market.orders.values()
+                          if not 0 < o.quantity_mwh <= room.rules.max_order_quantity_mwh
+                          or not room.rules.fusion_price_min <= o.price <= room.rules.fusion_price_max]
+        assert not over_budget, 'monthly declaration budget exceeded'
+        assert not invalid_orders, 'order economic bounds violated'
+        audit = {'engine_fingerprint': ENGINE_FINGERPRINT,
+                 'scope': 'synthetic exact replay; historical monthly action keys',
+                 'monthly_action_limit': room.rules.max_monthly_actions,
+                 'maximum_actions_used': max(used, default=0),
+                 'actor_months_with_actions': len(used),
+                 'actor_months_at_limit': sum(n == room.rules.max_monthly_actions for n in used),
+                 'over_budget_actor_months': len(over_budget),
+                 'invalid_order_quantity_or_price': len(invalid_orders),
+                 'maximum_order_quantity_mwh': room.rules.max_order_quantity_mwh}
+        (global_root / 'economic-audit.json').write_text(json.dumps(audit, indent=2)+'\n')
         result.update(status='full_month_authoritative_replay_passed',
                       replay_seconds=time.monotonic()-started,
                       replay_end_rss_kib=rss_kib(),
