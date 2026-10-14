@@ -655,7 +655,7 @@ def load_room(room_id: str, *, directory: Path | None = None,
         elif kind == "ai_round":
             room.ai_round()
         elif kind == "arrivals":
-            room.advance_arrivals(command["target"])
+            room.advance_arrivals(command["target"], command.get("before_tie"))
         elif kind == "tick":
             room.advance_tick()
         elif kind == "advance":
