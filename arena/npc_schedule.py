@@ -37,6 +37,7 @@ class EnterpriseState:
     attempted_maturities: set[str] = field(default_factory=set)
     accepted_intents: dict[str, tuple[int, ...]] = field(default_factory=dict)
     revisions: dict[str, int] = field(default_factory=dict)
+    production_assessments: dict[str, dict] = field(default_factory=dict)
 
     def attend(self, profile: EnterpriseProfile, day: date, point: int) -> bool:
         if not 40 <= point < 60:
