@@ -2,6 +2,14 @@
 
 Updated 2026-10-14 UTC. Status: incomplete; not release-ready.
 
+## Latest checkpoint: 2026-10-14 05:55 UTC
+
+Code continuity is resolved. After the cloud executor restarted,376 source/document files were independently fetched from remote5428bbd83be6fb815081e3030b946c9ef87ed973 and each Git blob hash verified. Restored engine fingerprint matchedd524c0...041a2 exactly;9 arrival/receipt checks passed. A new local snapshot history was created; it is not the original Git ancestry. Thirteen PNG files remain on GitHub but were not materialized by the text-only connector, including the login background and historical screenshots. This bounds local UI verification; it does not mean those remote assets were lost. Former local full-month raw archives are unavailable in the restarted executor; their committed summaries and reproduction scripts remain available.
+
+Root subsequently implemented the opt-in common synthetic physical quantity scale. Current source fingerprint4d3ecde1b67840425119bfd7fc8d37cc29486f74f513523c01d942d7cb4fbcea, source checkpointsab65ab1 locally and35f1616fc41fd972dbd0ca71807bb5bdae50eccf remotely; completed evidence throughlocalc7e577c andremoteedb07ed339dd825878d2ae2532b8e30df2abbbf7. All changed files were read back exactly. See PHYSICAL-SCALE-GAP.md for22 passing targeted checks,1350-subject paired one-day physical verification and large feasible NPC opening declarations. Default multiplier remains1; the30x experiment is synthetic, not real provincial calibration.
+
+Overall NPC acceptance is still incomplete. This new fingerprint has not completed its final full-month or browser acceptance. Published-information price regimes, heterogeneous capacity calibration, flexible production decisions and remaining UI/fairness checks remain open. No merge, release, existing-room migration or old-fingerprint compatibility bypass. The older sections below describe historical checkpoints and must not override this latest scope.
+
 ## Verified recovery boundary
 
 The accessible local repository is at 2b1e38c (RC6). Previously reported NPC commits 410dae7 and ce850ad were not found in local Git objects or GitHub commit lookup. No available backup containing the NPC source or raw full-month evidence has been found. This does not establish permanent loss.
