@@ -31,6 +31,13 @@ def identity(route, action, body):
     return key, sha256(encoded.encode()).hexdigest()
 
 
+def status(room, actor, key):
+    if not isinstance(key, str) or not _ID.fullmatch(key):
+        raise ValueError("invalid request_id")
+    prior = room.request_receipts.get((actor, key))
+    return deepcopy(prior["receipt"]) if prior is not None else None
+
+
 def lookup(room, actor, identity):
     if identity is None:
         return None
