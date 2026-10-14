@@ -86,19 +86,19 @@ body.query-view{grid-template-rows:50px 36px 35px 0 auto}.nav-item{height:auto;m
   .table-scroll-hint{font-size:10px;color:#606266;line-height:16px;margin:0 0 6px}
   .fusion-room-scroll{max-height:65vh;min-height:250px}
   .trade-actions button{width:30px;height:32px;line-height:30px;margin:0 1px}
-  #fusion-room-panel:not(.market-depth) .fusion-room-table{width:100%;min-width:0}
-  #fusion-room-panel:not(.market-depth) colgroup{display:none}
-  #fusion-room-panel:not(.market-depth) .fusion-room-table :is(th,td):nth-child(n+3):nth-child(-n+10),
-  #fusion-room-panel:not(.market-depth) .fusion-room-table :is(th,td):nth-child(12){display:none}
-  #fusion-room-panel:not(.market-depth) .market-full{display:none}
-  #fusion-room-panel:not(.market-depth) .market-compact{display:block}
-  #fusion-room-panel:not(.market-depth) .fusion-room-table :is(th,td){font-size:11px;padding:3px 2px;line-height:18px}
-  #fusion-room-panel:not(.market-depth) .fusion-room-table :is(th,td):first-child{width:25%}
-  #fusion-room-panel:not(.market-depth) .fusion-room-table :is(th,td):nth-child(2){width:32%}
-  #fusion-room-panel:not(.market-depth) .fusion-room-table :is(th,td):nth-child(11){width:22%}
-  #fusion-room-panel:not(.market-depth) .fusion-room-table :is(th,td):last-child{width:21%;position:static;box-shadow:none}
-  #fusion-room-panel:not(.market-depth) .fusion-room-table td{height:58px}
-  #fusion-room-panel:not(.market-depth) .period-tag{font-size:10px;padding:0 3px;height:24px;line-height:22px}
+  body:not(.source-fidelity) #fusion-room-panel:not(.market-depth) .fusion-room-table{width:100%;min-width:0}
+  body:not(.source-fidelity) #fusion-room-panel:not(.market-depth) colgroup{display:none}
+  body:not(.source-fidelity) #fusion-room-panel:not(.market-depth) .fusion-room-table :is(th,td):nth-child(n+3):nth-child(-n+10),
+  body:not(.source-fidelity) #fusion-room-panel:not(.market-depth) .fusion-room-table :is(th,td):nth-child(12){display:none}
+  body:not(.source-fidelity) #fusion-room-panel:not(.market-depth) .market-full{display:none}
+  body:not(.source-fidelity) #fusion-room-panel:not(.market-depth) .market-compact{display:block}
+  body:not(.source-fidelity) #fusion-room-panel:not(.market-depth) .fusion-room-table :is(th,td){font-size:11px;padding:3px 2px;line-height:18px}
+  body:not(.source-fidelity) #fusion-room-panel:not(.market-depth) .fusion-room-table :is(th,td):first-child{width:25%}
+  body:not(.source-fidelity) #fusion-room-panel:not(.market-depth) .fusion-room-table :is(th,td):nth-child(2){width:32%}
+  body:not(.source-fidelity) #fusion-room-panel:not(.market-depth) .fusion-room-table :is(th,td):nth-child(11){width:22%}
+  body:not(.source-fidelity) #fusion-room-panel:not(.market-depth) .fusion-room-table :is(th,td):last-child{width:21%;position:static;box-shadow:none}
+  body:not(.source-fidelity) #fusion-room-panel:not(.market-depth) .fusion-room-table td{height:58px}
+  body:not(.source-fidelity) #fusion-room-panel:not(.market-depth) .period-tag{font-size:10px;padding:0 3px;height:24px;line-height:22px}
   .last-price{font-size:10px;color:#606266}
   .compact-book>span,.compact-capacity>span{display:block}
   .compact-book b{font-weight:400}
@@ -259,3 +259,12 @@ body.source-fidelity.sidebar-collapsed{--nav-width:0px}
 .source-fidelity .depth-heading>span{overflow:visible;text-overflow:clip;white-space:normal;text-align:center;font-size:13px;line-height:1.5}
 .source-fidelity .depth-heading>span small{display:block;font-size:13px;color:#606266}
 .source-fidelity .fusion-room-table tr[data-row-hour]{user-select:none}
+
+/* Source-shaped terminals keep all economic columns at narrow widths.
+   The legacy compact layout has no matching compact cells in this renderer. */
+@media(max-width:650px){
+  .source-fidelity .shell{padding:10px}
+  .source-fidelity #fusion-room-panel{padding:12px}
+  .source-fidelity .fusion-room-toolbar label{width:100%;min-width:0}
+  .source-fidelity .fusion-room-toolbar label input{flex:1;min-width:0;width:auto}
+}

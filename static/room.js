@@ -779,13 +779,14 @@ function renderSourceDepth(room){
   $('room-detail-box').innerHTML=`<div class="depth-heading"><button data-depth-step="-1" aria-label="上一时段">‹</button><span title="${String(hour).padStart(2,'0')}:00-${String(hour+1).padStart(2,'0')}:00 ${safe(day)} ${last?fmt(last.price*1000,3):'-'} 元/MWh">${String(hour).padStart(2,'0')}:00-${String(hour+1).padStart(2,'0')}:00　${safe(day)}<small>最新价 ${last?fmt(last.price*1000,3):'—'} 元/MWh</small></span><button data-depth-step="1" aria-label="下一时段">›</button></div><div class="depth-pair">${table('sell','卖')}${table('buy','买')}</div>${chart}`;
 }
 $('room-detail-box').addEventListener('click',event=>{const b=event.target.closest('[data-depth-step]');if(b){selectDepthPeriod((state.selectedPeriod??0)+Number(b.dataset.depthStep));}});
-$('source-sidebar-toggle').addEventListener('click',()=>{const collapsed=document.body.classList.toggle('sidebar-collapsed');$('source-sidebar-toggle').textContent=collapsed?'›':'‹';$('source-sidebar-toggle').setAttribute('aria-expanded',String(!collapsed));});
+$('source-sidebar-toggle').addEventListener('click',()=>{const collapsed=document.body.classList.toggle('sidebar-collapsed');$('source-sidebar-toggle').textContent=collapsed?'›':'‹';$('source-sidebar-toggle').setAttribute('aria-expanded',String(!collapsed));$('source-sidebar-toggle').setAttribute('aria-label',collapsed?'展开菜单':'收起菜单');});
 $('fusion-room-body').addEventListener('keydown',event=>{if(['Enter',' '].includes(event.key)&&event.target.matches('[data-depth-hour]')){event.preventDefault();event.target.click();}});
 // Start narrow displays with the existing menu folded; the same toggle reopens it.
 if(window.matchMedia&&window.matchMedia('(max-width:650px)').matches){
   document.body.classList.add('sidebar-collapsed');
   $('source-sidebar-toggle').textContent='›';
   $('source-sidebar-toggle').setAttribute('aria-expanded','false');
+  $('source-sidebar-toggle').setAttribute('aria-label','展开菜单');
 }
 
 // Public display carries only the selected room id, never a bearer token.
