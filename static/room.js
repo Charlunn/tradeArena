@@ -454,7 +454,7 @@ function operationFeedback(text,error=false){
   if(target){target.textContent=text;target.classList.toggle('error',error);}else notice(text,error);
 }
 function pendingKey(room=state.session?.id,actor=state.room?.own?.seat_id,username=state.username){return room&&actor&&username?'arena-pending-order-v1:'+encodeURIComponent(room)+':'+encodeURIComponent(actor)+':'+encodeURIComponent(username):null;}
-function persistPending(){const p=state.pendingAttempt,key=pendingKey(p?.room,p?.actor,p?.username);if(!p||!key)return false;try{localStorage.setItem(key,JSON.stringify({version:1,room:p.room,actor:p.actor,username:p.username,status:p.status,day:p.day,period:p.period,checked:!!p.checked}));return true;}catch{return false;}}
+function persistPending(){const p=state.pendingAttempt,key=pendingKey(p?.room,p?.actor,p?.username);if(!p||!key)return false;try{localStorage.setItem(key,JSON.stringify({version:1,room:p.room,actor:p.actor,username:p.username,status:p.status,day:p.day,period:p.period,request_id:p.request_id,checked:!!p.checked}));return true;}catch{return false;}}
 function clearPending(){const p=state.pendingAttempt;if(!p)return true;try{localStorage.removeItem(pendingKey(p.room,p.actor,p.username));state.pendingAttempt=null;return true;}catch{p.status='unknown';p.checked=false;return false;}}
 function restorePending(){
   const key=pendingKey();if(!key)return;
@@ -471,11 +471,13 @@ function openPendingAttempt(){
 }
 async function act(action, body={}) {
   if(isLeaving())return false;
-  const submittingOrder=action==='orders'||action==='orders-batch'||action==='auction-submit';
+  const receiptedTrade=['orders','orders-batch','cancel','cancel-period'].includes(action);
+  const submittingOrder=receiptedTrade||action==='auction-submit';
   if(submittingOrder){restorePending();if(state.pendingAttempt){openPendingAttempt();return false;}}
   if (!state.session || state.busy || state.syncUnavailable) return false;
+  if(receiptedTrade)body={...body,request_id:body.request_id||Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('')};
   state.busy = true;
-  if(submittingOrder){state.pendingAttempt={status:'submitting',room:state.session.id,actor:state.room?.own?.seat_id,username:state.username,day:body.delivery_day||body.orders?.[0]?.delivery_day,period:body.period??body.orders?.[0]?.period,checked:false};if(!persistPending()){state.pendingAttempt=null;state.busy=false;operationFeedback('无法保存本次待核查状态，尚未发送申报；请恢复浏览器存储后重试。',true);return false;}}
+  if(submittingOrder){state.pendingAttempt={request_id:body.request_id,status:'submitting',room:state.session.id,actor:state.room?.own?.seat_id,username:state.username,day:body.delivery_day||body.orders?.[0]?.delivery_day,period:body.period??body.orders?.[0]?.period,checked:false};if(!persistPending()){state.pendingAttempt=null;state.busy=false;operationFeedback('无法保存本次待核查状态，尚未发送申报；请恢复浏览器存储后重试。',true);return false;}}
   state.revision = (state.revision || 0) + 1;
   let accepted=false;const controls=[...document.querySelectorAll('#fusion-room-modal-content input,#fusion-room-modal-content select,#fusion-room-modal-content button:not([data-modal-close])')].map(node=>({node,disabled:node.disabled}));controls.forEach(({node})=>{node.disabled=true;});
   operationFeedback(action.startsWith('cancel')?'正在撤销，请等待结果…':'正在提交，请等待结果…');
@@ -727,7 +729,9 @@ $('fusion-room-modal-content').addEventListener('click',async event=>{
   if(id==='pending-read'){
     const attempt=state.pendingAttempt;if(!attempt||state.busy)return;
     event.target.disabled=true;
-    try{const roomId=state.session?.id,room=await fetchRoom();if(state.pendingAttempt!==attempt||roomId!==attempt.room||state.session?.id!==attempt.room||room.own?.seat_id!==attempt.actor||state.username!==attempt.username)throw new Error('房间或主体上下文变化，请返回本人房间重新核查。');render(room);attempt.checked=true;persistPending();state.syncUnavailable=false;openPendingAttempt();$('pending-read-feedback').textContent='已读取本人最新记录；本次请求与记录的关联仍需核对。旧草稿保持锁定。';}
+    try{const roomId=state.session?.id,room=await fetchRoom();if(state.pendingAttempt!==attempt||roomId!==attempt.room||state.session?.id!==attempt.room||room.own?.seat_id!==attempt.actor||state.username!==attempt.username)throw new Error('房间或主体上下文变化，请返回本人房间重新核查。');render(room);state.syncUnavailable=false;
+      if(attempt.request_id){const found=await api(`/api/rooms/${attempt.room}/receipt-status`,{request_id:attempt.request_id});if(state.pendingAttempt!==attempt||state.session?.id!==attempt.room||state.room?.own?.seat_id!==attempt.actor||state.username!==attempt.username)throw new Error('核查上下文变化。');if(found.request_receipt){if(!clearPending())throw new Error('无法清理已确认状态。');closeFusionModal();notice(`已找到本次请求的成功回执，关联委托：${found.request_receipt.order_ids.map(id=>'#'+id).join('、')||'无新增委托'}。未重复发送。`);return;}}
+      attempt.checked=true;persistPending();openPendingAttempt();$('pending-read-feedback').textContent=attempt.request_id?'尚无本次请求的成功回执；不能据此认定未执行，请继续核对本人记录。':'已读取本人最新记录；本次请求与记录的关联仍需核对。旧草稿保持锁定。';}
     catch(error){if(state.pendingAttempt===attempt){attempt.checked=false;persistPending();if($('pending-end'))$('pending-end').disabled=true;}if(!isLeaving()&&state.pendingAttempt===attempt&&$('pending-read-feedback'))$('pending-read-feedback').textContent='读取失败，旧草稿仍锁定；可再次刷新核查。';}
     finally{if(event.target.isConnected&&!isLeaving())event.target.disabled=false;}
   }
