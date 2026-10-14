@@ -63,4 +63,20 @@ class PhysicalQuantityScaleTests(unittest.TestCase):
             TrainingRoom(r.rules,r.start_day,73,r.host_digest,r.invite_digest,
                          roster_settings={'physical_quantity_multiplier':30},generation_snapshot=r.generation_snapshot)
 
+    def test_boolean_lines_and_empty_restored_profiles_rejected(self):
+        r = room(30)
+        for key in ("west_central_capacity_mw", "east_central_capacity_mw", "west_east_capacity_mw"):
+            kwargs = {"physical_options": {key: True}} if key == "west_east_capacity_mw" else {"scenario_controls": {key: True}}
+            with self.subTest(line=key), self.assertRaisesRegex(ValueError, "unscaled line"):
+                TrainingRoom(load_rules_for_date(r.start_day), r.start_day, 73, r.host_digest,
+                             r.invite_digest, roster_settings={"physical_quantity_multiplier": 30}, **kwargs)
+        for empty in ({}, None):
+            snapshots={key:dict(model.profile) for key,model in r.production.items()}
+            snapshots[next(iter(snapshots))] = empty
+            with self.subTest(empty=empty), self.assertRaisesRegex(ValueError, "nonempty factory"):
+                TrainingRoom(r.rules, r.start_day, 73, r.host_digest, r.invite_digest,
+                             scenario_controls=r.scenario_controls, physical_options=r.physical_options,
+                             roster_settings=r.roster_settings, roster_saved=[asdict(p) for p in r.roster],
+                             profile_snapshots=snapshots, generation_snapshot=r.generation_snapshot)
+
 if __name__=='__main__':unittest.main()
