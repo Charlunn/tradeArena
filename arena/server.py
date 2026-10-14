@@ -1140,6 +1140,8 @@ class ArenaHandler(BaseHTTPRequestHandler):
                                      "participants": sum(seat.is_human for seat in room.seats.values()),
                                      "subjects": len(room.seats), "rules_version": room.rules.version,
                                      "scenario": room.physical_options.get("scenario", "normal"), "npc_enabled": room.npc_enabled,
+                                     "npc_mode": "enterprise" if room.uses_enterprise_arrivals else "baseline",
+                                     "physical_quantity_multiplier": room.roster_settings.get("physical_quantity_multiplier", 1),
                                      "clock": room.clock.snapshot(), "clock_cursor": room.clock_cursor()}
                     payload = {"account": MANAGEMENT.public_account(account), "room": room_info,
                                "seat": None, "room_session": None}
@@ -1730,6 +1732,18 @@ class ArenaHandler(BaseHTTPRequestHandler):
                     raise ValueError("未知合成情景")
                 if type(options.get("npc_enabled", True)) is not bool:
                     raise ValueError("NPC开关须为布尔值")
+                npc_mode = body.get("npc_mode", "baseline")
+                if npc_mode not in ("baseline", "enterprise"):
+                    raise ValueError("未知NPC策略模式")
+                quantity_multiplier = body.get("physical_quantity_multiplier", 1)
+                if type(quantity_multiplier) not in (int, float) or quantity_multiplier not in (1, 30):
+                    raise ValueError("仿真电量规模须为1或30")
+                options = dict(options)
+                if npc_mode == "enterprise":
+                    if not options.get("npc_enabled", True):
+                        raise ValueError("企业计划策略不能同时关闭NPC")
+                    options.update(npc_policy="enterprise-reconstruction-v1",
+                                   npc_arrivals=True, npc_production_plans=True)
                 seed = strict_int(body.get("seed", 42))
                 room_id = uuid4().hex[:12]
                 host_token = MANAGEMENT.room_token(data, room_id, account["username"])
@@ -1738,7 +1752,8 @@ class ArenaHandler(BaseHTTPRequestHandler):
                                     clock_options=body.get("clock"),
                                     horizon_days=body.get("horizon_days"),
                                     training_end_day=date.fromisoformat(body["training_end_day"]) if body.get("training_end_day") else None,
-                                    physical_options=body.get("physical_options"))
+                                    physical_options=options,
+                                    roster_settings={"physical_quantity_multiplier": quantity_multiplier})
                 room.managed = True
                 ROOMS[room_id] = room
                 save_room(room_id, room)
