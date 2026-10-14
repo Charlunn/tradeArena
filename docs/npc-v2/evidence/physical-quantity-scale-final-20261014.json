@@ -1,0 +1,14 @@
+{
+  "fingerprint": "4d3ecde1b67840425119bfd7fc8d37cc29486f74f513523c01d942d7cb4fbcea",
+  "subjects": 1350,
+  "points": 96,
+  "multiplier": 30,
+  "synthetic_not_provincial_calibration": true,
+  "max_demand_error_mw": 0.0049725025419320446,
+  "max_price_difference_yuan_per_mwh": 1.1368683772161603e-13,
+  "max_meter_balance_residual_mwh": 1.793530879368177e-10,
+  "elapsed_seconds": 21.109273331000168,
+  "largest_gross_factory_mw": 307.545,
+  "maximum_buy_hourly_forecast_mwh": 539.4127,
+  "single_order_cap_mwh": 1500.0
+}
