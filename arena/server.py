@@ -536,6 +536,15 @@ def save_room(room_id: str, room: TrainingRoom, *, directory: Path | None = None
     # Only a successfully closed temporary file crosses the commit boundary.
     with pending.open("w", encoding="utf-8") as stream:
         json.dump(payload, stream, ensure_ascii=False)
+    checkpoint_digest = None
+    if room.finished and room.physical_options.get("finished_checkpoint") is True:
+        try:
+            from .finished_checkpoint import archive_digest
+            # Hash this exact pending generation, not a later replacement of
+            # the public path by another writer.
+            checkpoint_digest = archive_digest(pending)
+        except Exception as error:
+            print(f"Finished room cache digest deferred: {type(error).__name__}", flush=True)
     pending.replace(target)
     if room.pending_decisions:
         try:
@@ -549,30 +558,18 @@ def save_room(room_id: str, room: TrainingRoom, *, directory: Path | None = None
                   flush=True)
             return
         room.pending_decisions.clear()
+    if checkpoint_digest is not None:
+        # The economic JSON has already committed. An optional cache failure
+        # must not turn that successful commit into a false transaction failure.
+        try:
+            from .finished_checkpoint import write_finished
+            write_finished(room, target, committed_digest=checkpoint_digest)
+        except Exception as error:
+            print(f"Finished room cache deferred: {type(error).__name__}; command archive retained.", flush=True)
 
 
-def load_room(room_id: str, *, directory: Path | None = None,
-              management: Management | None = None, progress=None) -> TrainingRoom:
-    directory = ROOM_DATA if directory is None else directory
-    management = MANAGEMENT if management is None else management
-    if len(room_id) != 12 or not room_id.isalnum():
-        raise ValueError("invalid room id")
-    path = directory / f"{room_id}.json"
-    if not path.exists():
-        raise ValueError("room not found")
-    payload = json.loads(path.read_text(encoding="utf-8"))
-    if payload.get("schema_version") == 1 and not payload.get("commands"):
-        room = TrainingRoom(MarketRules.from_dict(payload["rules"]),
-                            date.fromisoformat(payload["start_day"]), payload["seed"],
-                            payload["host_digest"], payload["invite_digest"],
-                            payload.get("scenario_controls"),
-                            spot_rules_snapshot=payload.get("spot_rules", {}))
-        save_room(room_id, room, directory=directory)
-        return room
-    require_compatible(payload)
-    if payload.get("schema_version") != 2:
-        raise ValueError("unsupported room version")
-    room = TrainingRoom(MarketRules.from_dict(payload["rules"]),
+def _room_from_archive(payload):
+    return TrainingRoom(MarketRules.from_dict(payload["rules"]),
                         date.fromisoformat(payload["start_day"]), payload["seed"],
                         payload["host_digest"], payload["invite_digest"],
                         payload.get("scenario_controls"),
@@ -585,13 +582,52 @@ def load_room(room_id: str, *, directory: Path | None = None,
                         training_end_day=date.fromisoformat(payload["training_end_day"]) if payload.get("training_end_day") else None,
                         horizon_days=payload.get("horizon_days"),
                         physical_options=payload.get("physical_options"))
+
+
+def load_room(room_id: str, *, directory: Path | None = None,
+              management: Management | None = None, progress=None) -> TrainingRoom:
+    directory = ROOM_DATA if directory is None else directory
+    management = MANAGEMENT if management is None else management
+    if len(room_id) != 12 or not room_id.isalnum():
+        raise ValueError("invalid room id")
+    path = directory / f"{room_id}.json"
+    if not path.exists():
+        raise ValueError("room not found")
+    archive_bytes = path.read_bytes()
+    payload_digest = sha256(archive_bytes).hexdigest()
+    payload = json.loads(archive_bytes)
+    del archive_bytes
+    if payload.get("schema_version") == 1 and not payload.get("commands"):
+        room = TrainingRoom(MarketRules.from_dict(payload["rules"]),
+                            date.fromisoformat(payload["start_day"]), payload["seed"],
+                            payload["host_digest"], payload["invite_digest"],
+                            payload.get("scenario_controls"),
+                            spot_rules_snapshot=payload.get("spot_rules", {}))
+        save_room(room_id, room, directory=directory)
+        return room
+    require_compatible(payload)
+    if payload.get("schema_version") != 2:
+        raise ValueError("unsupported room version")
+    room = _room_from_archive(payload)
+    checkpoint_used = False
+    if (payload.get("clock_cursor", {}).get("finished") is True and
+            room.physical_options.get("finished_checkpoint") is True):
+        try:
+            from .finished_checkpoint import read_finished
+            room = read_finished(room, path, payload, payload_digest=payload_digest)
+            checkpoint_used = True
+        except Exception as error:
+            # A failed parser may have partly filled the candidate. Never use
+            # those fields for replay; construct a completely fresh room.
+            print(f"Finished room cache unavailable: {type(error).__name__}; replaying command archive.", flush=True)
+            room = _room_from_archive(payload)
     # Unmarked legacy rooms fail closed when account management is configured.
     room.managed = payload.get("managed", bool(management.read()["accounts"]))
     room.additional_host_digests = set(payload.get("additional_host_digests", []))
     commands = payload["commands"]
     if progress:
         progress(0, len(commands))
-    for index, command in enumerate(commands, 1):
+    for index, command in enumerate(() if checkpoint_used else commands, 1):
         kind = command["type"]
         if kind == "join":
             room.assign_seat(command["seat_id"], command["name"],
@@ -636,6 +672,8 @@ def load_room(room_id: str, *, directory: Path | None = None,
         _prepare_export_records(room)
         if progress:
             progress(index, len(commands))
+    if checkpoint_used and progress:
+        progress(len(commands), len(commands))
     # Keep published vintages immutable. Older candidate archives never had a
     # cleared DA result: retain blanks, rather than backfilling imaginary history.
     saved_ahead = payload.get("day_ahead_results", {})
