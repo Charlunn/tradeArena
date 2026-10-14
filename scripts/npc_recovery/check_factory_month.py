@@ -40,7 +40,8 @@ def inventory(room):
         'orders': len(room.market.orders), 'trades': len(room.market.trades),
         'events_sha256': digest(room.market.events),
         'states_sha256': digest({key: state.export() for key, state in room.npc_states.items()}),
-        'plans_sha256': digest({key: model.plans for key, model in room.production.items()}),
+        'plans_sha256': digest({key: {day.isoformat(): mode for day, mode in model.plans.items()}
+                                for key, model in room.production.items()}),
         'statements': {actor: room.statement_totals(actor) for actor in ACTORS},
         'production_decisions': dict(Counter(x.get('mode') for x in assessments if x.get('applied'))),
         'production_reasons': dict(Counter(x.get('reason') for x in assessments)),
