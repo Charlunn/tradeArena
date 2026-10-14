@@ -2,7 +2,11 @@
 
 Updated 2026-10-14 UTC. Status: incomplete; not release-ready.
 
-## Latest checkpoint: 2026-10-14 05:55 UTC
+## Latest checkpoint: 2026-10-14 06:03 UTC
+
+Own-factory D+2 planning is now an additional opt-in candidate on fingerprintcb6ba213ac1ff4f2d425d78ebe66b6df3212ab57e6493e8c03a371e1fd0ad97d. See FACTORY-PLANNING.md for scope:26 focused checks and an actual1350-subject four-day run/replay passed;41 shift decisions and67 normal decisions were recorded. This is partial production-planning coverage, not final whole-month/UI or market-calibration acceptance. Source is remotely preserved through16892dc6d41d0b8975e58f6e16232895fc32c5d9, reproduction script throughbfd0dcfa9a0bf968787f31630c461e006f8be8ea. No merge/release.
+
+### Prior restored-scale checkpoint: 2026-10-14 05:55 UTC
 
 Code continuity is resolved. After the cloud executor restarted,376 source/document files were independently fetched from remote5428bbd83be6fb815081e3030b946c9ef87ed973 and each Git blob hash verified. Restored engine fingerprint matchedd524c0...041a2 exactly;9 arrival/receipt checks passed. A new local snapshot history was created; it is not the original Git ancestry. Thirteen PNG files remain on GitHub but were not materialized by the text-only connector, including the login background and historical screenshots. This bounds local UI verification; it does not mean those remote assets were lost. Former local full-month raw archives are unavailable in the restarted executor; their committed summaries and reproduction scripts remain available.
 
