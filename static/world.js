@@ -108,7 +108,7 @@
   function restoreOrderPending(){const ctx=orderContext();if(!ctx){pendingOrder=null;return null;}if(pendingOrder&&(pendingOrder.room!==ctx.room||pendingOrder.actor!==ctx.actor||pendingOrder.username!==ctx.username))pendingOrder=null;if(pendingOrder)return pendingOrder;
     try{const p=JSON.parse(localStorage.getItem(ctx.key)||'null');if(p&&p.version===1&&p.room===ctx.room&&p.actor===ctx.actor&&p.username===ctx.username)pendingOrder={...p,status:'unknown',checked:false};}
     catch{pendingOrder={...ctx,status:'unknown',checked:false};}return pendingOrder;}
-  function saveOrderPending(){const ctx=orderContext(),p=pendingOrder;if(!ctx||!p)return false;try{localStorage.setItem(ctx.key,JSON.stringify({version:1,room:p.room,actor:p.actor,username:p.username,status:p.status,day:p.day,period:p.period,checked:!!p.checked}));return true;}catch{return false;}}
+  function saveOrderPending(){const ctx=orderContext(),p=pendingOrder;if(!ctx||!p)return false;try{localStorage.setItem(ctx.key,JSON.stringify({version:1,room:p.room,actor:p.actor,username:p.username,status:p.status,day:p.day,period:p.period,request_id:p.request_id,checked:!!p.checked}));return true;}catch{return false;}}
   function clearOrderPending(){const ctx=orderContext();if(!ctx)return false;try{localStorage.removeItem(ctx.key);pendingOrder=null;return true;}catch{if(pendingOrder){pendingOrder.status='unknown';pendingOrder.checked=false;}return false;}}
   function renderOrderPending(){
     if(isLeaving())return;
@@ -124,7 +124,8 @@
     const p=restoreOrderPending(),ctx=orderContext();if(!p||!ctx)return;
     if(id==='world-pending-read'){
       event.target.disabled=true;p.checked=false;
-      try{const success=await load(true),current=orderContext();if(success===false||!current||current.key!==ctx.key)throw new Error('房间或主体同步未完成。');p.checked=true;saveOrderPending();renderOrderPending();text('world-pending-feedback','已读取本人最新记录；请求与记录的关联仍需核对。旧草稿保持锁定。');}
+      try{const success=await load(true),current=orderContext();if(success===false||!current||current.key!==ctx.key)throw new Error('房间或主体同步未完成。');if(p.request_id){const found=await api(`/api/world/rooms/${encodeURIComponent(ctx.room)}/receipt-status`,{request_id:p.request_id});if(orderContext()?.key!==ctx.key||pendingOrder!==p)throw new Error('核查上下文变化。');if(found.request_receipt){if(!clearOrderPending())throw new Error('无法清理已确认状态。');renderOrderPending();message(`已找到本次请求的成功回执，关联委托：${found.request_receipt.order_ids.map(id=>'#'+id).join('、')||'无新增委托'}。未重复发送。`);return;}}
+      p.checked=true;saveOrderPending();renderOrderPending();text('world-pending-feedback',p.request_id?'尚无本次请求的成功回执；不能据此认定未执行，请继续核对本人记录。':'已读取本人最新记录；请求与记录的关联仍需核对。旧草稿保持锁定。');}
       catch{p.checked=false;saveOrderPending();renderOrderPending();text('world-pending-feedback','读取失败，旧草稿仍锁定；可再次刷新核查。');}
       return;
     }
@@ -134,11 +135,11 @@
   });
   async function act(action,body={},retrying=false){
     if(isLeaving())return false;
-    const submittingOrder=action==='orders';if(submittingOrder&&restoreOrderPending()){renderOrderPending();message('本次申报仍待核查，请先核查；旧草稿不能重发。','error');return false;}
+    const submittingOrder=['orders','cancel'].includes(action);if(submittingOrder&&restoreOrderPending()){renderOrderPending();message('本次申报仍待核查，请先核查；旧草稿不能重发。','error');return false;}
     if(busy||syncUnavailable)return false;
     if(trainingOperation?.read()&&!retrying){trainingOperation.draw();message('已有推进结果待核查，请在时钟控件旁核查原状态。','error');return false;}
     let accepted=false,progressPending=null;
-    if(submittingOrder){const ctx=orderContext();pendingOrder=ctx?{...ctx,status:'submitting',day:data.room.delivery_day,period:body.hour,checked:false}:null;if(!saveOrderPending()){pendingOrder=null;renderOrderPending();message('无法保存待核查状态，尚未发送申报。','error');return false;}}
+    if(submittingOrder){body={...body,request_id:body.request_id||Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('')};const ctx=orderContext();pendingOrder=ctx?{...ctx,request_id:body.request_id,status:'submitting',day:data.room.delivery_day,period:body.hour,checked:false}:null;if(!saveOrderPending()){pendingOrder=null;renderOrderPending();message('无法保存待核查状态，尚未发送申报。','error');return false;}}
     mutationSerial++;
     setBusy(true);message('正在处理，请等待状态更新…','busy');
     try {
