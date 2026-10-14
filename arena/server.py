@@ -2,6 +2,7 @@
 
 import argparse
 from copy import deepcopy
+from contextvars import ContextVar
 from dataclasses import asdict, dataclass, replace
 from datetime import date, timedelta
 from hashlib import sha256
@@ -33,6 +34,9 @@ from .monthly import simulate_month
 from .production import profiles
 from .room import TrainingRoom, token_hash
 from .training_clock import TrainingClock
+from .arrival_ingress import IngressGate, AdmissionExpired
+from .arrival_runtime import capture_frame, is_due
+from .npc_arrivals import POINT, CLOSE
 from .spot_rules import load_spot_rules_for_date
 from .roster import roster_snapshot
 from .presets import month_preset, monthly_presets, scenario_controls as preset_controls
@@ -45,6 +49,9 @@ MATCHES: dict[str, GameSession] = {}
 ROOM_DATA = ROOT / "data" / "rooms"
 ROOMS: dict[str, TrainingRoom] = {}
 ROOM_LOCK = RLock()
+ARRIVAL_GATE = IngressGate()
+ARRIVAL_REQUEST = ContextVar("arrival_request", default=None)
+ARRIVAL_RESERVED = {}
 MANAGEMENT_LOCK = RLock()
 RESTORE_LOCK = RLock()
 RESTORE_QUEUE = Queue(maxsize=32)
@@ -718,27 +725,30 @@ def load_room(room_id: str, *, directory: Path | None = None,
     return room
 
 
+def _freeze_room_clock(room, error):
+    with ARRIVAL_GATE.lock:
+        room.clock.pause()
+        room.clock.error = room.clock.error or type(error).__name__
+
+
 def _clock_candidate(room: TrainingRoom, room_id: str, operation, *,
                      freeze_on_operation_error: bool = True) -> TrainingRoom:
     """Persist a clock operation on a private copy before publishing its state."""
     try:
         candidate = deepcopy(room)
     except Exception as error:
-        room.clock.pause()
-        room.clock.error = type(error).__name__
+        _freeze_room_clock(room, error)
         raise
     try:
         operation(candidate)
     except Exception as error:
         if freeze_on_operation_error:
-            room.clock.pause()
-            room.clock.error = type(error).__name__
+            _freeze_room_clock(room, error)
         raise
     try:
         save_room(room_id, candidate)
     except Exception as error:
-        room.clock.pause()
-        room.clock.error = type(error).__name__
+        _freeze_room_clock(room, error)
         raise RoomCommitError(type(error).__name__) from error
     # Ordinary declarations must keep consuming the current information window.
     # Reanchoring every committed order previously reset elapsed time and let
@@ -752,8 +762,9 @@ def _clock_candidate(room: TrainingRoom, room_id: str, operation, *,
         candidate.clock.published()
     # Preserve object identity for request handlers and other readers while
     # replacing every economic and clock field with the committed candidate.
-    room.__dict__.clear()
-    room.__dict__.update(candidate.__dict__)
+    with ARRIVAL_GATE.lock:
+        room.__dict__.clear()
+        room.__dict__.update(candidate.__dict__)
     return room
 
 
@@ -829,7 +840,82 @@ def _start_room_clock(room: TrainingRoom, room_id: str, observation: dict) -> Tr
     return _clock_candidate(room, room_id, begin, freeze_on_operation_error=False)
 
 
+def arrival_metadata():
+    ticket = ARRIVAL_REQUEST.get()
+    if ticket is None or not ticket.frame:
+        return None
+    day, point, target, tie, phase = ticket.frame
+    return {"server_sequence": ticket.sequence, "trading_day": day,
+            "published_point_at_receipt": point, "microseconds": target,
+            "tie": tie, "phase_at_receipt": phase}
+
+
+def _drain_arrival_clock(room_id, room):
+    """Honor an admitted human's original frontier before costly room work."""
+    own = ARRIVAL_REQUEST.get()
+    if own is not None and own.room_id != room_id:
+        own = None
+    with ARRIVAL_GATE.lock:
+        if own is not None:
+            ARRIVAL_GATE.claim(own)
+        if room.clock.error:
+            return False
+        pending = ARRIVAL_GATE.first(room_id)
+        now = monotonic()
+        if room.clock.phase != "trading" or not room.started or room.finished:
+            advance = is_due(room.clock, now) and (pending is None or pending is own)
+            target = tie = None
+        else:
+            if pending is None and not room.clock.running:
+                return False
+            frame = pending.frame if pending else capture_frame(room, now)
+            if not frame or frame[0] != room.trading_day.isoformat() or frame[4] != "trading":
+                if own is not None:
+                    raise AdmissionExpired("room left the admitted trading window; no operation executed")
+                return False
+            target = frame[2]
+            tie = frame[3] if pending else None
+            boundary = (room.current_point - 39) * POINT
+            # A pending human at the boundary may publish the new physical point
+            # first, but polling/scheduler work cannot pass the human's ticket.
+            advance = target >= boundary and (pending is None or pending is own)
+            if not advance:
+                if target >= boundary:
+                    target, tie = boundary - 1, None
+                if target < room.npc_arrival_cursor:
+                    if own is not None:
+                        raise AdmissionExpired("admitted frontier is no longer available; no operation executed")
+                    return False
+                queue = room.npc_arrival_queue
+                if queue._sealed_through >= target:
+                    return False
+                if tie is not None and queue._last_key == (target, tie):
+                    return False
+                # No economic event is ready: regular scheduler polls need not
+                # copy and save the whole room merely to advance empty time.
+                if pending is None and (queue.next_time() is None or queue.next_time() > target):
+                    return False
+                ARRIVAL_RESERVED[room_id] = (frame[0], target, tie)
+    if advance:
+        _advance_clock_once(room, room_id)
+        # An at-boundary human now observes the newly published interval.
+        if own is not None and room.clock.phase == "trading":
+            return _drain_arrival_clock(room_id, room) or True
+        return True
+    if target is None:
+        return False
+    try:
+        _clock_candidate(room, room_id,
+                         lambda candidate: candidate.advance_arrivals(target, tie))
+        return True
+    finally:
+        with ARRIVAL_GATE.lock:
+            ARRIVAL_RESERVED.pop(room_id, None)
+
+
 def _drain_room_clock(room_id: str, room: TrainingRoom) -> bool:
+    if room.uses_enterprise_arrivals:
+        return _drain_arrival_clock(room_id, room)
     if room.clock.due():
         _advance_clock_once(room, room_id)
         return True
@@ -841,11 +927,9 @@ def _clock_worker(data_dir: Path) -> None:
         with ROOM_LOCK:
             for room_id, room in list(ROOMS.items()):
                 try:
-                    if room.clock.due():
-                        _advance_clock_once(room, room_id)
+                    _drain_room_clock(room_id, room)
                 except Exception as error:
-                    room.clock.pause()
-                    room.clock.error = room.clock.error or type(error).__name__
+                    _freeze_room_clock(room, error)
 
 
 def start_clock_scheduler(data_dir: Path) -> None:
@@ -904,6 +988,7 @@ class ArenaHandler(BaseHTTPRequestHandler):
             return False
 
     def _json(self, status: int, payload: dict, *, retry_after: int | None = None) -> None:
+        self._release_arrival()
         if getattr(self, "_response_started", False):
             return
         data = json.dumps(payload, ensure_ascii=False, allow_nan=False).encode("utf-8")
@@ -1209,13 +1294,37 @@ class ArenaHandler(BaseHTTPRequestHandler):
         except (ValueError, MarketError, KeyError, TypeError) as exc:
             self._json(400, {"error": str(exc)})
 
+    def _admit_arrival(self, parts):
+        room_id = None
+        if len(parts) == 4 and parts[:2] == ["api", "rooms"]:
+            room_id = parts[2]
+        elif len(parts) == 5 and parts[:3] == ["api", "world", "rooms"]:
+            room_id = parts[3]
+        with ARRIVAL_GATE.lock:
+            room = ROOMS.get(room_id)
+            if room is None or not room.uses_enterprise_arrivals or not room.started or room.finished:
+                return
+            ticket = ARRIVAL_GATE.admit(room_id,
+                lambda now: capture_frame(room, now, ARRIVAL_RESERVED.get(room_id)))
+        self._ingress_ticket = ticket
+        ARRIVAL_REQUEST.set(ticket)
+        ARRIVAL_GATE.wait_turn(ticket)
+
+    def _release_arrival(self):
+        ticket = getattr(self, "_ingress_ticket", None)
+        ARRIVAL_GATE.release(ticket)
+        self._ingress_ticket = None
+
     def do_POST(self) -> None:
+        self._ingress_ticket = None
+        context_token = ARRIVAL_REQUEST.set(None)
         try:
             parts = self._parts()
-            if parts[:2] == ["api", "world"]:
-                self._world_request("POST", parts, parse_qs(urlparse(self.path).query), self._body())
-                return
             body = self._body()
+            self._admit_arrival(parts)
+            if parts[:2] == ["api", "world"]:
+                self._world_request("POST", parts, parse_qs(urlparse(self.path).query), body)
+                return
             if len(parts) == 3 and parts[:2] == ["api", "manage"]:
                 self._manage_post(parts[2], body)
             elif parts == ["api", "monthly"]:
@@ -1350,6 +1459,10 @@ class ArenaHandler(BaseHTTPRequestHandler):
             print(f"room request failed: {type(exc).__name__}", flush=True)
             self._json(500, {"code": "clock_step_failed",
                             "error": "仿真推进失败，时钟已暂停，请检查状态。"})
+        finally:
+            self._release_arrival()
+            ARRIVAL_REQUEST.reset(context_token)
+
 
     def _room_post(self, parts, body):
         with ROOM_LOCK:
@@ -1446,6 +1559,8 @@ class ArenaHandler(BaseHTTPRequestHandler):
                                "rules_version": room.rules.version})
             if seat_id:
                 observation = room.client_observation(seat_id, body.get("observation_version"), observation)
+            if arrival_metadata() is not None:
+                observation["server_arrival"] = arrival_metadata()
             intent = {"action": action, **{key: body[key] for key in (
                 "side", "delivery_day", "period", "price", "quantity_mwh", "order_id",
                 "mode", "available_fraction", "duration_points", "fraction", "orders", "order_ids") if key in body}}
