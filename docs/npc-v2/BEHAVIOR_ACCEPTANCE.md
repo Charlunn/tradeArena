@@ -40,3 +40,17 @@ The current candidate evaluates and submits the shuffled NPC opening population 
 The synchronous-opening limitation above describes the earlier controller. Opt-in npc_arrivals rooms now schedule attention, evaluation and frozen batch arrival independently, with a server ingress gate and actor-scoped durable request receipts. Visible browser and bounded integration evidence is under evidence/ARRIVAL-INGRESS-20261014.md and evidence/REQUEST-RECEIPTS-20261014.md. The legacy/non-arrival mode still exists and must not be described as having this timing behavior.
 
 Current source e0a21ed fixes a reproduced quota-budget requeue identity collision. Its15 focused checks passed. A new31-day arrival-mode benchmark is pending. Production-plan choice, calibrated weather/event beliefs, broad economic regimes and narrow-screen full flows are not yet accepted. This update does not authorize changing the default release mode.
+
+## Authoritative status update: 2026-10-14 21:57 UTC
+
+This dated section supersedes the earlier pending-status paragraphs above; they are retained as historical context, not current acceptance claims.
+
+The current tested runtime fingerprint is `8e2016b0bceb20ce1a17dda39d76cc74760951206a622bc0ce2252e09570f2c4`. Own-factory normal/avoid-peak comparison is integrated in the opt-in controller with the limits in FACTORY-PLANNING.md. A 1,350-subject, 2,976-interval October run produced 350,787 orders and 232,606 trades. Independent authoritative replay matched events, actor policy states, production plans and two selected statements. Applied factory plans include 541 avoid-peak and 593 normal choices. See evidence/amendment-month-replay-20261014.json.
+
+The exact candidate also has a completed-room cache measurement (75.51 seconds to load in a separate process, about 2.36 GiB peak RSS). It remains opt-in; this is not instant startup or general service acceptance. See evidence/current-factory-cache-20261014.json.
+
+Still outstanding: market-behavior acceptance (hourly price regimes, meaningful quantities, maturity coverage and actor activity distributions), latest-runtime visible-browser flows and information isolation, service restart/live recovery and concurrent responsiveness. Earlier browser evidence is bounded and version-pinned; it is not a full current-version pass.
+
+Read-only diagnosis of the preserved current October archive is underway. Its SHA256 is `96f6506ed8f19e88e4574158d3bc633e048cdcab54af2164a3add6ee4b27a79a`. Historical hourly price reports from the d524 runtime must not be presented as current. Comparison against the user's January–August observations also needs a season/coverage caveat. The fixed 06:00–18:00 solar shape is a candidate physical timing defect, not yet a proven complete explanation of price discrepancies.
+
+No merge, release, default-mode change or full acceptance is claimed.
