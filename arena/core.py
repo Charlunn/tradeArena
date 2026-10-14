@@ -1,13 +1,40 @@
 """Deterministic order book. Agents never change rules or market state directly."""
 
 from collections import defaultdict
-from copy import copy
+from copy import copy, deepcopy
 from dataclasses import dataclass
 from datetime import date, timedelta
 from itertools import count
 from math import isfinite
 
 from .config import MarketRules
+
+
+_COPY_ATOMIC = frozenset((str, int, float, bool, bytes, type(None), date))
+
+
+def _detached_record(record, memo):
+    """Copy mutable record identity while preserving aliases in market indexes."""
+    clone = copy(record)
+    memo[id(record)] = clone
+    state = record.__dict__
+    if id(state) in memo:
+        detached = memo[id(state)]
+    elif all(type(value) in _COPY_ATOMIC for value in state.values()):
+        detached = state.copy()
+        memo[id(state)] = detached
+    else:
+        detached = deepcopy(state, memo)
+    object.__setattr__(clone, "__dict__", detached)
+    # Subclasses are not used by the engine, but must not silently share slots.
+    for cls in type(record).__mro__:
+        slots = cls.__dict__.get("__slots__", ())
+        for slot in (slots,) if isinstance(slots, str) else slots:
+            if slot.startswith("__") and not slot.endswith("__"):
+                slot = "_" + cls.__name__.lstrip("_") + slot
+            if slot not in {"__dict__", "__weakref__"} and hasattr(record, slot):
+                object.__setattr__(clone, slot, deepcopy(getattr(record, slot), memo))
+    return clone
 
 
 class MarketError(ValueError):
@@ -29,6 +56,9 @@ class Order:
     status: str = "open"
     market_type: str = "continuous"
 
+    def __deepcopy__(self, memo):
+        return _detached_record(self, memo)
+
 
 @dataclass(frozen=True)
 class Trade:
@@ -41,6 +71,12 @@ class Trade:
     price: float
     buy_order_id: int
     sell_order_id: int
+
+    def __deepcopy__(self, memo):
+        if type(self) is Trade and all(type(value) in _COPY_ATOMIC for value in self.__dict__.values()):
+            memo[id(self)] = self
+            return self
+        return _detached_record(self, memo)
 
 
 class Market:

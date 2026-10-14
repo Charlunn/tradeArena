@@ -1,0 +1,10 @@
+{
+  "restore_seconds": 37.238014708000264,
+  "baseline_copy_seconds": 2.7485872780016507,
+  "optimized_copy_seconds": 2.0948192399991967,
+  "orders": 61970,
+  "trades": 47140,
+  "source_sha256": "7e78fcc475644018e29947abb57567f9d7ec38b9bb0a03cd5b6f4781e8255c36",
+  "source_preserved": true,
+  "detached_orders_and_aliases": true
+}
