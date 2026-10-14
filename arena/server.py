@@ -654,6 +654,8 @@ def load_room(room_id: str, *, directory: Path | None = None,
             room.cancel(command["seat_id"], command["order_id"])
         elif kind == "ai_round":
             room.ai_round()
+        elif kind == "arrivals":
+            room.advance_arrivals(command["target"])
         elif kind == "tick":
             room.advance_tick()
         elif kind == "advance":
