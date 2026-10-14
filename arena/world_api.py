@@ -312,8 +312,12 @@ def act(server, rid, room, account, data, action, body):
             server._clock_candidate(room, rid, progress)
         return
     if not seat: raise PermissionError("请选择或分配本人主体")
+    if room.clock.error:
+        raise ValueError("clock stopped after a processing error; inspect the saved room")
     target = date.fromisoformat(body.get("delivery_day", (room.earliest_delivery or room.month_end).isoformat()))
     observation = room.client_observation(seat, body.get("observation_version"), room.decision_observation(seat, target, body.get("hour")))
+    if server.arrival_metadata() is not None:
+        observation["server_arrival"] = server.arrival_metadata()
     def mutate(candidate):
         if action == "orders": candidate.submit(seat, body["side"], target, server.strict_int(body["hour"]), server.strict_number(body["price_yuan_per_mwh"]) / 1000, server.strict_number(body["quantity_mwh"]))
         elif action == "cancel": candidate.cancel(seat, server.strict_int(body["order_id"]))
@@ -371,7 +375,9 @@ def handle_request(method, parts, query, body, account, directory=None, *, serve
         action = parts[4] if len(parts) == 5 else None; status = 200
         if method == "POST":
             if not action or not isinstance(body, dict): raise ValueError("invalid room action")
-            if body.get("revision") != revision(room): return 409, {"error": "stale revision"}
+            live_trade = room.uses_enterprise_arrivals and action in {"orders", "cancel"}
+            if not live_trade and body.get("revision") != revision(room):
+                return 409, {"error": "stale revision"}
             if action == "retry":
                 if set(body) - {"revision"}: raise ValueError("invalid or unknown fields")
                 rid, room = practice(server, rid, room, data, account); status = 201
