@@ -49,7 +49,7 @@ Collapsed the menu; all13quote columns retain table-cell display. Ended-room
 submission is disabled. Opened settlement through its actually visible name text,
 not a center click obscured by sticky operation columns. The former unwrapped
 export footer clipped the Excel action; it now wraps within the dialog.
-Screenshots narrow-ended-book.png and narrow-settlement-fixed.png document this.
+Screenshots narrow-ended-book.jpg and narrow-settlement-fixed.jpg document this.
 Clicked the visible Excel action at this width:61338bytes, ZIP CRC valid, SHA256
 50d467452a8cf2487bb58fbb96e16babf629786501cc55308a40eb82b9316260, identical to
 the earlier desktop settlement-20261003.xlsx. This check did not repeat a live
