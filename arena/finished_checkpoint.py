@@ -35,7 +35,7 @@ SCHEMA = 1
 MAX_LINE = 64 * 1024 * 1024
 MAX_EXPANDED = 16 * 1024**3
 ROOM_FIELDS = ("current_point", "started", "finished", "last_ai_point", "ai_rounds_today",
-               "ai_ordered", "generation_plans", "finalized_months")
+               "ai_ordered", "generation_plans", "finalized_months", "npc_arrival_cursor")
 PHYSICAL_FIELDS = ("step", "cloud", "wind_factor", "generator_state", "production_state",
                    "batteries", "battery_plans", "_daily_tasks", "events")
 _CACHE_SLOT = Lock()
