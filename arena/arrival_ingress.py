@@ -121,7 +121,10 @@ class IngressGate:
                 self.validate(ticket, require_first=False)
                 if self._rooms[ticket.room_id][0] is ticket:
                     return ticket
-                self.changed.wait(max(.001, ticket.expires_at - self.clock()))
+                queue = self._rooms[ticket.room_id]
+                deadline = min(item.expires_at for item in queue
+                               if item.sequence not in self._claimed)
+                self.changed.wait(max(.001, deadline - self.clock()))
 
     def release(self, ticket):
         """Idempotent cleanup; call before writing a response to a slow client."""
