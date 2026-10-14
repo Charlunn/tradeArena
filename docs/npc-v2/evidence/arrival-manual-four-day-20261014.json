@@ -1,0 +1,20 @@
+{
+  "status": "manual_room_four_day_human_plus_arrival_replay_passed",
+  "engine_fingerprint": "fa23be605be185f20379b3822b9e20b7cd37969c48466d3c624afc4aa69fe6cc",
+  "seconds": 97.18644644400047,
+  "orders": 6300,
+  "trades": 3543,
+  "checks": {
+    "events": "6ff1bc9ce9389b7d795a9463859006a76d5a8c01c0690022458f9da4071aa467",
+    "states": "90db8a5c4d230b6e3eee2f4e96c8f78b609b9512b16810bbc2a39190e9e684d5",
+    "queue": "dc49cde645d7d1541af8b2e9d55897b6f47da10db5f4d18bf1fcc802911cf560",
+    "cursor": {
+      "trading_day": "2026-10-31",
+      "is_trading_day": false,
+      "current_point": 96,
+      "started": true,
+      "finished": true,
+      "arrival_microseconds": 17999999999
+    }
+  }
+}
