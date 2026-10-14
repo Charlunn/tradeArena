@@ -32,6 +32,8 @@ class HedgeObservation:
     tail_probability: float = 0.2
     minimum_quantity_mwh: float = 0.001
     fallback_reference_price: float | None = None
+    min_contract_price: float = 0.0
+    max_contract_price: float = 1.0
 
 
 @dataclass(frozen=True)
@@ -69,12 +71,14 @@ def _validate(obs):
     scalars = (obs.quote_price, obs.quantity_limit_mwh,
                obs.working_same_side_mwh, obs.risk_aversion,
                obs.tail_probability, obs.minimum_quantity_mwh,
+               obs.min_contract_price, obs.max_contract_price,
                *obs.contracts_mwh, *obs.contract_values_yuan)
     if any(not isfinite(x) for x in scalars):
         raise ValueError("nonfinite observation")
     if (obs.quantity_limit_mwh < 0 or obs.working_same_side_mwh < 0 or
             obs.risk_aversion < 0 or not 0 < obs.tail_probability <= 1 or
-            obs.minimum_quantity_mwh <= 0 or obs.quote_price < 0):
+            obs.minimum_quantity_mwh <= 0 or obs.min_contract_price < 0 or
+            not obs.min_contract_price <= obs.quote_price <= obs.max_contract_price):
         raise ValueError("invalid planning bounds")
     if obs.fallback_reference_price is not None and (
             not isfinite(obs.fallback_reference_price) or obs.fallback_reference_price < 0):
@@ -111,7 +115,8 @@ def score_hedge(obs: HedgeObservation, quantity_mwh: float, spot_rules) -> Hedge
                 scenario.meters_mwh[i], obs.contracts_mwh[i] + delta,
                 obs.contract_values_yuan[i] + delta * obs.quote_price * 1000,
                 scenario.prices_yuan_per_kwh[i], spot_rules, obs.subject_type,
-                fallback_reference=fallback)
+                fallback_reference=fallback, min_contract_price=obs.min_contract_price,
+                max_contract_price=obs.max_contract_price)
             if row["recovery_pending"]:
                 return HedgeChoice(quantity_mwh, None, None, None, "missing_reference")
             points.append(row["total_yuan"])
@@ -125,7 +130,8 @@ def score_hedge(obs: HedgeObservation, quantity_mwh: float, spot_rules) -> Hedge
 def choose_hedge(obs: HedgeObservation, spot_rules, *, actions_remaining: int) -> HedgeChoice:
     """Choose a meaningful block rather than repeatedly halving a residual.
 
-    This is a bounded one-period optimizer. Execution, attention scheduling,
+    This ranks a bounded candidate set, not a global continuous optimum: CVaR
+    crossings and weighted-price recovery can have interior optima. Execution, attention scheduling,
     multi-day action-budget allocation and retries belong to the room adapter.
     """
     _validate(obs)
