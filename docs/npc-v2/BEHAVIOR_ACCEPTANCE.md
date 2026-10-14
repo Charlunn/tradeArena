@@ -29,3 +29,7 @@ This is a synthetic training policy, not an empirically calibrated description o
 ## Current remaining gaps
 
 Full-month benchmark is running on the source fingerprint recorded in RECOVERY.md. Whole-month economic acceptance, flexible-production decisions, public-event forecasting, final restore/download responsiveness and a complete narrow-screen participant flow remain unaccepted. Default release behavior has not been switched to this opt-in candidate; no release or merge has been made.
+
+## Opening priority limitation to resolve
+
+The current candidate evaluates and submits the shuffled NPC opening population synchronously inside the start/day-transition request. Actor state is independent, but this does not yet model independently timed human/NPC arrival: a human who can submit only after the request completes necessarily arrives after the NPC opening batch. Do not claim realistic cross-human opening priority or release this as a fairness-complete mechanism. A future deterministic arrival queue must record simulated order-arrival times, interleave due NPC events with human actions under the room lock, and replay the same price/time ordering. This is a known design gap, not a passed check.
