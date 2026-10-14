@@ -445,6 +445,13 @@ def read_finished(room, archive_path, payload, *, payload_digest=None):
     for (actor, day), (cutoff, _) in room._final_settlements.items():
         if cutoff != room.finalized_months.get(day.strftime("%Y-%m"), {}).get("as_of_trade_count"):
             raise ValueError("checkpoint final bill cutoff mismatch")
+    # Successful request IDs come only from the authoritative command journal.
+    # Optional cache bytes cannot manufacture a successful human receipt.
+    from .request_receipts import restore as restore_receipt
+    room.request_receipts = {}
+    for command in payload["commands"]:
+        if command["type"] == "request_receipt":
+            restore_receipt(room, command, historical=True)
     room.commands = payload["commands"]
     room.day_ahead_results = payload.get("day_ahead_results", {})
     # Every appended historical record is already immutable and locally packed.
