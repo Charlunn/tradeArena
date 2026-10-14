@@ -282,6 +282,7 @@ def act(server, rid, room, account, data, action, body):
               "advance": {"steps"}, "start": set(), "clock-pause": set(), "clock-resume": set(),
               "clock-step": set(), "clock-end-trading": set(), "ai-round": set()}
     extra = {"revision", "observation_version"}
+    if action in {"orders", "cancel"}: extra.add("request_id")
     if action in {"start", "clock-step", "clock-end-trading", "advance"}:
         extra.add("expected_cursor")
     if action not in fields or set(body) - fields[action] - extra:
@@ -318,6 +319,8 @@ def act(server, rid, room, account, data, action, body):
     observation = room.client_observation(seat, body.get("observation_version"), room.decision_observation(seat, target, body.get("hour")))
     if server.arrival_metadata() is not None:
         observation["server_arrival"] = server.arrival_metadata()
+    request_identity = server.request_receipts.identity("world", action, body)
+    event_start = len(room.market.events)
     def mutate(candidate):
         if action == "orders": candidate.submit(seat, body["side"], target, server.strict_int(body["hour"]), server.strict_number(body["price_yuan_per_mwh"]) / 1000, server.strict_number(body["quantity_mwh"]))
         elif action == "cancel": candidate.cancel(seat, server.strict_int(body["order_id"]))
@@ -327,6 +330,8 @@ def act(server, rid, room, account, data, action, body):
             elif "battery_mw" in body: candidate.set_battery_plan(seat, server.strict_number(body["battery_mw"]))
             else: raise ValueError("invalid plan")
         else: raise ValueError("unknown action")
+        server.request_receipts.record(candidate, seat, request_identity, action,
+                                       event_start, server.arrival_metadata())
         candidate.trace(seat, "human", action, observation, {k: v for k, v in body.items() if k not in {"revision", "observation_version"}}, {"accepted": True, "market_event_index_after": len(candidate.market.events)})
     server._clock_candidate(room, rid, mutate, freeze_on_operation_error=False)
 
@@ -371,8 +376,20 @@ def handle_request(method, parts, query, body, account, directory=None, *, serve
         value = query.get("room_id", [account.get("room_id") if account["role"] == "member" else data.get("room_id")]); default = value[0] if isinstance(value, list) else value
         rid = parts[3] if len(parts) >= 4 and parts[:3] == ["api", "world", "rooms"] else default
         if not rid: return 200, {"account": Management.public_account(account), "room": None}
-        room = resolve(server, rid, account, data); server._drain_room_clock(rid, room)
+        room = resolve(server, rid, account, data)
         action = parts[4] if len(parts) == 5 else None; status = 200
+        request_identity = None
+        seat = None
+        if method == "POST" and isinstance(body, dict):
+            request_identity = server.request_receipts.identity("world", action, body)
+            if request_identity is not None:
+                _, seat = identity(room, rid, account, data)
+                if not seat: raise PermissionError("请选择或分配本人主体")
+                receipt = server.request_receipts.lookup(room, seat, request_identity)
+                if receipt is not None:
+                    return 200, {**snapshot(server, rid, room, account, data, view, query),
+                                 "request_receipt": receipt, "request_replayed": True}
+        server._drain_room_clock(rid, room)
         if method == "POST":
             if not action or not isinstance(body, dict): raise ValueError("invalid room action")
             live_trade = room.uses_enterprise_arrivals and action in {"orders", "cancel"}
@@ -383,4 +400,8 @@ def handle_request(method, parts, query, body, account, directory=None, *, serve
                 rid, room = practice(server, rid, room, data, account); status = 201
             else: act(server, rid, room, account, data, action, body)
         elif method != "GET" or action: raise ValueError("unknown request")
-        return status, snapshot(server, rid, room, account, data, view, query)
+        payload = snapshot(server, rid, room, account, data, view, query)
+        if request_identity is not None:
+            payload["request_receipt"] = server.request_receipts.lookup(room, seat, request_identity)
+            payload["request_replayed"] = False
+        return status, payload
