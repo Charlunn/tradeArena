@@ -1,6 +1,7 @@
 """Focused regression for the new gate's concurrency and expiry contract."""
 from dataclasses import replace
 from threading import Event, Thread
+from time import sleep
 import unittest
 
 from arena.arrival_ingress import IngressGate, AdmissionBusy, AdmissionExpired
@@ -64,6 +65,16 @@ class AdmissionTests(unittest.TestCase):
         self.assertIs(self.gate.validate(a), a)
         self.gate.release(a)
         self.assertIsNone(self.gate.first("a"))
+
+    def test_abandoned_head_expiry_wakes_valid_later_waiter(self):
+        gate = IngressGate(lifetime=.25)
+        a = gate.admit("a", lambda now: ())
+        sleep(.12)
+        b = gate.admit("a", lambda now: ())
+        self.assertIs(gate.wait_turn(b), b)
+        self.assertLess(gate.clock(), b.expires_at)
+        with self.assertRaises(AdmissionExpired): gate.validate(a)
+        gate.release(b)
 
     def test_capture_failure_does_not_reserve_priority(self):
         with self.assertRaises(ValueError):
