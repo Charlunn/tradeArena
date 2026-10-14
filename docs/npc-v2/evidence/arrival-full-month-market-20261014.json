@@ -1,0 +1,107 @@
+{
+  "source": "d524c0d6646ab118ac3e4ed410a243fa1c9582fc677f46dab306ef6dc5e041a2",
+  "synthetic_not_empirically_calibrated": true,
+  "registered_subjects": 1350,
+  "claimable_subjects": 1040,
+  "attention_distribution": {
+    "opening": 625,
+    "periodic": 324,
+    "active": 91
+  },
+  "actors_with_orders": 763,
+  "order_size_mwh_quantiles": {
+    "0": 0.001,
+    "0.1": 0.07,
+    "0.5": 0.394,
+    "0.9": 3.169,
+    "0.99": 17.014,
+    "1": 50.0
+  },
+  "original_orders_below_0_1_mwh": 58475,
+  "original_orders_at_least_10_mwh": 9363,
+  "delivery_lead_days": {
+    "2": 19905,
+    "3": 18803,
+    "4": 18259,
+    "5": 17627,
+    "6": 17094,
+    "7": 17038,
+    "8": 17044,
+    "9": 16596,
+    "10": 15999,
+    "11": 15265,
+    "12": 14533,
+    "13": 13909,
+    "14": 13812,
+    "15": 13824,
+    "16": 13143,
+    "17": 12324,
+    "18": 11637,
+    "19": 10673,
+    "20": 9787,
+    "21": 9814,
+    "22": 9863,
+    "23": 8864,
+    "24": 7930,
+    "25": 6549,
+    "26": 5295,
+    "27": 3933,
+    "28": 3929,
+    "29": 3947,
+    "30": 2150
+  },
+  "trade_price_yuan_per_mwh_quantiles": {
+    "0": 80.44999999999999,
+    "0.1": 124.55,
+    "0.5": 189.1,
+    "0.9": 213.60000000000002,
+    "0.99": 284.0,
+    "1": 284.0
+  },
+  "executed_mwh": 151105.158,
+  "volume_weighted_trade_price_yuan_per_mwh": 180.83371679774163,
+  "maximum_monthly_actions": 191,
+  "monthly_action_limit": 700,
+  "largest_submitted_volume_actors": [
+    [
+      "gen_thermal_003",
+      39986.995000000454
+    ],
+    [
+      "gen_thermal_001",
+      37768.420999999995
+    ],
+    [
+      "gen_thermal_004",
+      22515.651000000176
+    ],
+    [
+      "gen_thermal_009",
+      19927.26300000009
+    ],
+    [
+      "gen_thermal_002",
+      12934.995000000023
+    ],
+    [
+      "gen_hydro_001",
+      10601.808999999996
+    ],
+    [
+      "retailer_009",
+      10016.865000000033
+    ],
+    [
+      "gen_thermal_010",
+      9285.176999999956
+    ],
+    [
+      "gen_solar_007",
+      7269.553000000029
+    ],
+    [
+      "load_polysilicon_001",
+      7177.629000000031
+    ]
+  ]
+}
