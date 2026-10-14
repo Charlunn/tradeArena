@@ -26,3 +26,15 @@ Snapshot capture still has synchronous cost and background Python encoding can c
 - Fixed-commit source audit matched all34 arena Python files and6 worldpilot Python files between local tested code and GitHub blob hashes. It did not audit third-party dependencies, configuration data or all static assets. Later code changes require their own applicable verification; the results above stay pinned to this fingerprint.
 
 Opening-arrival fairness, market regime calibration and production-flexibility integration remain separate open items. No merge or release.
+
+## Current factory-planning and amendment candidate (2026-10-14 08:32 UTC)
+
+Fingerprint `8e2016b0bceb20ce1a17dda39d76cc74760951206a622bc0ce2252e09570f2c4` now has its own completed-month cache check. The source 1,350-subject October archive was retained byte-for-byte; a separate copy enabled the opt-in cache only. A fresh authoritative restore matched market events, actor-local state, production plans and two selected statements before cache construction. The original monthly simulation was not repeated.
+
+- Authoritative restore and comparison: 709.47 seconds
+- Derived cache construction: 442.65 seconds; 808,669,977 bytes
+- Separate-process cache load: 75.51 seconds; load plus exact inventory comparison: 77.04 seconds
+- Peak cached-load RSS: 2,474,156 KiB (about 2.36 GiB); successful cache use was explicitly observed, not inferred from elapsed time
+- Source archive SHA256 remained `96f6506ed8f19e88e4574158d3bc633e048cdcab54af2164a3add6ee4b27a79a`
+
+See `scripts/npc_recovery/check_factory_cache.py` and `evidence/current-factory-cache-20261014.json`. No runtime implementation changed for this measurement. This is completed-room kernel verification only; it does not cover browser/service restart, cache build contention, live-room recovery, or concurrent load. A roughly 76-second cache load is an improvement over full replay, not instant startup or final performance acceptance. The option remains disabled by default.
