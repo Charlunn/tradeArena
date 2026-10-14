@@ -86,7 +86,9 @@ def _attention(room, event):
     remaining = room.rules.max_monthly_actions - room.market.actions_used(actor_id)
     room.npc_arrival_budgets[event.event_id] = remaining - min(profile.reserve_actions, remaining // 4)
     for day in state.select_maturities(eligible, remaining, profile.reserve_actions):
-        event_id = f"{room.trading_day}:{actor_id}:plan:{day}"
+        # A skipped date has not been assessed. A later attendance may retry
+        # it with a new budget; its queue identity must belong to that attendance.
+        event_id = f"{event.event_id}:plan:{day}"
         at = event.at + preparation_delay(room.seed, room.trading_day, actor_id, event_id)
         if at < CLOSE:
             room.npc_arrival_queue.push(at, event_id, actor_id, "plan_day",
