@@ -62,3 +62,16 @@ Opening-arrival fairness remains a known design limitation, detailed in BEHAVIOR
 The prior-engine full-month run and in-process archive replay both completed successfully. Fingerprint a685dc575c024072753d53bf520c8fb40f956004ff22ebb40edb6845eb5a11e9: 1,350 subjects, 2,976 points, 344,362 orders and 239,503 trades. Exact event and participant-state hashes matched. Run/save 662.49s, restore 671.64s, total 1,334.98s. End live RSS 1,603,836KiB; restored live RSS 1,618,976KiB; process peak 1,823,160KiB. Restoring by recomputing the full month takes approximately 11.2 minutes: replay correctness passed, interactive restart latency did not become acceptable. This measurement does not cover the later pending-order economic fix.
 
 The latest engine 955027da038440bd14fb24c0c9b055e34c276e4273cd8e2ca991ea27d6a79ff8 additionally passed a genuinely new executable-process restore of the four-day archive: 46.77s including event/state hash verification, peak RSS 497,272KiB, 6,366 orders and 3,498 trades. This completes the four-day cold-process check, not a whole-month cold-process check. Both benchmark processes exited successfully. Full-month final-version acceptance, efficient restart, economic calibration, opening-arrival fairness and production flexibility remain open. Candidate is not release-ready.
+
+
+
+
+## Checkpoint 2026-10-14 03:40 UTC
+
+Original local commits 410dae7 and ce850ad have not been located; their permanent loss has not been established. The candidate is a reconstruction, now saved incrementally and independently read back from feature/npc-enterprise-recovery. Current runtime local e0a21ed (documentation HEAD c81e355), remote 685e251f72b517bc07395024f9dbd62b8045e7bf; fingerprint d524c0d6646ab118ac3e4ed410a243fa1c9582fc677f46dab306ef6dc5e041a2.
+
+Sub-interval NPC attendance and delayed batches, server-received human ingress ordering, error freeze and durable actor-scoped receipts are implemented in opt-in arrival rooms. Normal browser submit/cancel and one post-commit response-loss recovery passed on the immediately preceding receipt fingerprint23d2a4ed...92a50; full artifact hashes and acceptance boundaries are in evidence/REQUEST-RECEIPTS-20261014.md. This browser evidence is not silently relabeled as testing the latest queue-ID fix.
+
+A review found that dates skipped after exhausting an attendance's reserved declaration budget reused their plan event IDs during a later attendance. This reproduced an identity conflict that could freeze a room. The fix scopes the queue identity to its attendance without falsely marking skipped dates as evaluated. The exact reproduction failed before the fix, and 15 focused arrival/receipt checks passed after it in10.917seconds. Source and regression are committed and read-back verified.
+
+The earlier arrival full-month run was stopped deliberately at its saved daily checkpoint once this bug was confirmed. It is incomplete, not a pass. A fresh1350-subject31-day run, cache/restore and authoritative replay are now running on d524c0...041a2 in a separate output directory. Whole-market economic calibration, flexible factory planning, and broad browser acceptance remain open. No merge or release.
