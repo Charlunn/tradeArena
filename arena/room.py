@@ -518,16 +518,7 @@ class TrainingRoom:
             raise ValueError("batch must contain 1 through 24 periods")
         if len({item["delivery_day"] for item in orders}) != 1 or len({item["period"] for item in orders}) != len(orders):
             raise ValueError("batch requires one delivery day and unique periods")
-        staged = copy(self)
-        staged.market = deepcopy(self.market)
-        staged.market.trades = list(self.market.trades)
-        staged.market.events = list(self.market.events)
-        staged.market._actions = dict(self.market._actions)
-        staged.market._directions = dict(self.market._directions)
-        staged.market._ids = count(max(self.market.orders, default=0) + 1)
-        staged.market._sequence = count(max((o.sequence for o in self.market.orders.values()), default=0) + 1)
-        staged.market._trade_ids = count(max((t.id for t in self.market.trades), default=0) + 1)
-        results = []
+        declarations = []
         for index, item in enumerate(orders):
             day = date.fromisoformat(item["delivery_day"])
             period = item["period"]
@@ -537,10 +528,9 @@ class TrainingRoom:
                    for key in ("price", "quantity_mwh")):
                 raise ValueError("price and quantity must be finite numbers")
             price, quantity = float(item["price"]), float(item["quantity_mwh"])
-            staged._validate_position(seat_id, item["side"], day, period, quantity)
-            order = staged.market.submit(seat_id, item["side"], day, period, price, quantity, _charge=index == 0)
-            results.append(self._order(order))
-        self.market = staged.market
+            self._validate_position(seat_id, item["side"], day, period, quantity)
+            declarations.append({**item, "delivery_day": day, "price": price, "quantity_mwh": quantity})
+        results = [self._order(order) for order in self.market.submit_batch(seat_id, declarations)]
         self.commands.append({"type": "submit_batch", "seat_id": seat_id, "orders": deepcopy(orders)})
         return results
 
