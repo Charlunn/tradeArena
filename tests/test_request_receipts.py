@@ -67,3 +67,47 @@ class RequestReceiptTests(WorldAPITestCase):
         self.assertEqual(code, 200)
         self.assertIsNone(other["request_receipt"])
         self.assertEqual(self.room.commands, before)
+
+    def legacy(self, action, body):
+        handler = server.ArenaHandler.__new__(server.ArenaHandler)
+        token = self.manager.room_token(self.data, self.rid, "alice")
+        handler.headers = {"Authorization": "Bearer " + token}
+        return handler._room_post(["api", "rooms", self.rid, action], body)
+
+    def test_legacy_batch_cancel_duplicate_and_replay(self):
+        batch = {"request_id": "legacy-batch-request-0001", "orders": [
+            {"delivery_day": "2026-10-30", "period": hour, "side": "buy",
+             "quantity_mwh": .01, "price": self.room.rules.fusion_price_min} for hour in (11, 12)]}
+        _, first = self.legacy("orders-batch", batch)
+        self.assertEqual(len(first["request_receipt"]["order_ids"]), 2)
+        _, second = self.legacy("orders-batch", batch)
+        self.assertTrue(second["request_replayed"])
+        self.assertEqual(self.room.market.actions_used("load_cement_002"), 1)
+        cancel = {"request_id": "legacy-cancel-request-0001",
+                  "order_ids": first["request_receipt"]["order_ids"][:1]}
+        _, cancelled = self.legacy("cancel-period", cancel)
+        _, repeated = self.legacy("cancel-period", cancel)
+        self.assertEqual(cancelled["request_receipt"], repeated["request_receipt"])
+        self.assertTrue(repeated["request_replayed"])
+        self.assertEqual(self.room.market.actions_used("load_cement_002"), 2)
+        restored = server.load_room(self.rid)
+        server.ROOMS[self.rid] = restored
+        _, replayed = self.legacy("cancel-period", cancel)
+        self.assertEqual(replayed["request_receipt"], cancelled["request_receipt"])
+        self.assertEqual(restored.market.actions_used("load_cement_002"), 2)
+
+    def test_concurrent_same_key_commits_once(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from threading import Barrier
+        barrier = Barrier(2)
+        # Use the current valid revision for the first arrival; the retry may be stale.
+        _, current = self.world(self.rid, account=self.alice)
+        self.body["revision"] = current["room"]["revision"]
+        def submit_valid():
+            barrier.wait(timeout=5)
+            return self.world(self.rid, "orders", self.body, self.alice, method="POST")
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            results = list(pool.map(lambda _: submit_valid(), range(2)))
+        self.assertEqual([r[0] for r in results], [200, 200])
+        self.assertEqual(sorted(r[1]["request_replayed"] for r in results), [False, True])
+        self.assertEqual(self.room.market.actions_used("load_cement_002"), 1)
