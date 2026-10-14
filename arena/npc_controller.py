@@ -28,8 +28,8 @@ def _trade_cash(room, actor, day, hour):
 def _declaration(room, actor_id, day, hour, profile, remaining):
     actor = room.participants[actor_id]
     planned = room.planned_meter_hourly(actor_id, day, hour)
-    side = actor.side if actor.side in {"buy", "sell"} else "buy" if planned >= 0 else "sell"
     position = room._position(actor_id, day, hour)
+    side = actor.side if actor.side in {"buy", "sell"} else "buy" if planned >= position else "sell"
     gap = max(0., planned - position) if side == "buy" else max(0., position - planned)
     if gap < .001:
         return None
@@ -53,11 +53,13 @@ def _declaration(room, actor_id, day, hour, profile, remaining):
     # Quoted volume is a meaningful fraction of the remaining enterprise gap.
     # The optional minimum never exceeds a genuine residual smaller than 1 MWh.
     limit = min(gap, working + room.rules.max_order_quantity_mwh)
-    observation = HedgeObservation(side, "generator" if actor.kind == "generator" else "user",
+    subject_type = ("exempt_generator" if actor.kind == "generator" and actor.archetype == "hydro"
+                    else "generator" if actor.kind == "generator" else "user")
+    observation = HedgeObservation(side, subject_type,
         (position / 4,) * 4, (cash / 4,) * 4, scenarios, price, limit,
         working_same_side_mwh=working, risk_aversion=profile.risk_aversion,
         minimum_quantity_mwh=min(1., max(.001, (gap - working) * .01)),
-        min_contract_price=room.rules.fusion_price_min,
+        min_contract_price=0.0,
         max_contract_price=room.rules.fusion_price_max)
     choice = choose_hedge(observation, room.spot_rules, actions_remaining=remaining)
     quantity = floor((choice.quantity_mwh + 1e-10) * 1000) / 1000
