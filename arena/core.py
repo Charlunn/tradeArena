@@ -1,6 +1,7 @@
 """Deterministic order book. Agents never change rules or market state directly."""
 
 from collections import defaultdict
+from copy import copy
 from dataclasses import dataclass
 from datetime import date, timedelta
 from itertools import count
@@ -205,6 +206,64 @@ class Market:
         self.events.append({"type": "cancel", "order_id": order_id, "agent_id": agent_id})
         if not _charge:
             self.events[-1]["charge_action"] = False
+
+    def submit_batch(self, agent_id: str, declarations: list[dict]) -> list[Order]:
+        """One day's distinct periods, one action, with an in-place undo journal.
+
+        The enclosing room serializes mutations. Only this batch's books can
+        change; do not deepcopy the entire month for every NPC declaration.
+        Existing Order references retain their identity on success and rollback.
+        """
+        if not isinstance(declarations, list) or not 1 <= len(declarations) <= 24:
+            raise MarketError("batch requires 1 through 24 declarations")
+        days = {item["delivery_day"] for item in declarations}
+        periods = [item["period"] for item in declarations]
+        if len(days) != 1 or len(set(periods)) != len(periods):
+            raise MarketError("batch requires one delivery day and unique periods")
+        if any(type(period) is not int for period in periods):
+            raise MarketError("invalid delivery period")
+        slots = [(item["delivery_day"], item["period"]) for item in declarations]
+        lengths = {slot: len(self._orders_by_slot.get(slot, ())) for slot in slots}
+        prior_orders = [(order, order.remaining_mwh, order.status)
+                        for slot in slots for order in self._orders_by_slot.get(slot, ())
+                        if order.status == "open"]
+        action_key = (agent_id, self.trading_day.year, self.trading_day.month)
+        previous_action = self._actions.get(action_key)
+        directions = {(agent_id, self.trading_day, item["delivery_day"], item["period"])
+                      if self.rules.direction_lock == "delivery_day_period" else
+                      (agent_id, self.trading_day, item["delivery_day"])
+                      for item in declarations}
+        previous_directions = {key: self._directions.get(key) for key in directions}
+        counters = (copy(self._ids), copy(self._trade_ids), copy(self._sequence))
+        trade_length, event_length = len(self.trades), len(self.events)
+        try:
+            return [self.submit(agent_id, item["side"], item["delivery_day"], item["period"],
+                                item["price"], item["quantity_mwh"], _charge=index == 0)
+                    for index, item in enumerate(declarations)]
+        except BaseException:
+            # Also restore an order inserted before a matching exception.
+            for slot, length in lengths.items():
+                orders = self._orders_by_slot.get(slot, [])
+                for order in orders[length:]:
+                    self.orders.pop(order.id, None)
+                del orders[length:]
+                if not orders:
+                    self._orders_by_slot.pop(slot, None)
+            for order, remaining, status in prior_orders:
+                order.remaining_mwh, order.status = remaining, status
+            del self.trades[trade_length:]
+            del self.events[event_length:]
+            self._ids, self._trade_ids, self._sequence = counters
+            if previous_action is None:
+                self._actions.pop(action_key, None)
+            else:
+                self._actions[action_key] = previous_action
+            for key, previous in previous_directions.items():
+                if previous is None:
+                    self._directions.pop(key, None)
+                else:
+                    self._directions[key] = previous
+            raise
 
     def _match(self, incoming: Order) -> None:
         if incoming.market_type != "continuous":
