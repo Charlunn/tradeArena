@@ -80,6 +80,7 @@ class ArrivalQueue:
             raise ValueError("invalid queue identity")
         self.seed, self.day = seed, day.isoformat()
         self.cursor = 0
+        self._sealed_through = -1
         self._heap = []
         self._seen = {}
         self._last_key = None
@@ -103,7 +104,8 @@ class ArrivalQueue:
         if len(self._seen) >= self.MAX_EVENTS:
             raise ValueError("arrival admission limit reached")
         tie = sha256(f"{self.seed}:{self.day}:{event_id}".encode()).hexdigest()
-        if at < self.cursor or (self._last_key is not None and (at, tie) <= self._last_key):
+        if (at <= self._sealed_through or at < self.cursor or
+                (self._last_key is not None and (at, tie) <= self._last_key)):
             raise ValueError("arrival cannot be backdated")
         self._seen[event_id] = signature
         heappush(self._heap, Arrival(at, tie, event_id, actor_id, kind, encoded))
@@ -126,6 +128,7 @@ class ArrivalQueue:
         if self._heap and self._heap[0].at <= target:
             raise ValueError("ready arrivals remain unprocessed")
         self.cursor = target
+        self._sealed_through = target
 
     def _validate_target(self, target):
         if type(target) is not int or not self.cursor <= target <= CLOSE:
@@ -133,7 +136,8 @@ class ArrivalQueue:
 
     def export(self):
         return {"policy": POLICY_VERSION, "seed": self.seed, "day": self.day,
-                "cursor": self.cursor, "last_key": self._last_key,
+                "cursor": self.cursor, "sealed_through": self._sealed_through,
+                "last_key": self._last_key,
                 "seen": dict(sorted(self._seen.items())),
                 "pending": [{"at": item.at, "tie": item.tie,
                              "event_id": item.event_id, "actor_id": item.actor_id,
