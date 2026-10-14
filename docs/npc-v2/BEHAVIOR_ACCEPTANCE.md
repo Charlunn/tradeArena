@@ -1,0 +1,31 @@
+# Enterprise NPC acceptance boundary
+
+This is a synthetic training policy, not an empirically calibrated description of Qinghai firms. Status: candidate, incomplete. The recovered baseline and old acceptance reports are not proof for this implementation.
+
+## Required observable behavior
+
+- The room starts and subsequent trading days produce NPC opening plans without any participant or administrator having to click an AI action. Human-owned seats never receive NPC orders.
+- Daily attention differs by firm: opening-only firms retain their queue position, periodic firms occasionally inspect, and active firms inspect more often. Shared functions never share participant state or reveal another firm's forecasts or opening contracts.
+- A declaration considers each eligible D+2 through month-end maturity. An unattractive near maturity does not consume the opportunity to assess a later maturity. Successful batches cost one action; cancellation costs one per affected period; amendments budget both sides of the operation.
+- Quantities relate to the enterprise's uncovered exposure after confirmed contracts and pending orders. They must not be repeatedly reduced to arbitrary dust. A real residual can be small; being small alone is not a defect. A 300 MW average load sustained over an hour is 300 MWh; each quarter-hour is 75 MWh. User-supplied quarter-hour MWh must be summed, not multiplied by four twice.
+- Risk, predicted spot price, contractual recoveries and pending-reference uncertainty enter the same settlement-based score. An offered quote differs from the walk-away bound. The bounded candidate selector is a heuristic, not a guarantee of the global optimal hedge.
+- Declining production or consumption can make a pending order inappropriate. Meaningful amendments can resize or reprice; confirmed disappearance of exposure permits cancellation without a speculative replacement. Failure preserves the original order and quota. An infeasible highest-ranked amendment cannot starve feasible alternatives.
+- Futures are beliefs, not hidden outcomes. The NPC may use the same published DA/realized curves a human can inspect, own production forecasts and own confirmed/pending orders. Future actual weather, future dispatch, final monthly reference values and private counterpart portfolios are unavailable.
+
+## Economic scenarios still to accept
+
+1. Published low expected spot vs dearer fusion: some buyers rationally remain exposed while generators seek to lock revenue; no forced artificial crossing.
+2. Tight supply and high expected spot: buyers seek coverage within fusion price limits; generators weigh retaining spot upside against forecast/output risk. Lower generation does not grant the right to sell unlimited volume.
+3. Contract-heavy and initially uncontracted firms: residual quantities and recovery-reference uncertainty differ. Estimated reference is identified as a belief, never treated as an actual finalized tariff.
+4. Flexible industry: only eligible processes shift intact work blocks; inflexible base load remains. Compare total expected electricity expense plus lost-output/recovery consequences, not only the cheapest hour. Production flexibility is not yet integrated into the reconstructed NPC controller.
+5. Late month and low quota: remaining dates, last opportunity, cancellation needs and unfilled exposure remain consistent. No silent duplicate intent after a retry/restart.
+
+## Evidence categories
+
+- Visible browser actions: login, opening, switching maturity, placing/cancelling an order, seeing quota and capacity update. Record the actual viewport and account role. Kernel runs do not stand in for these checks.
+- Economic replay: same source/rules/seed/commands reproduce trades and all participant policy states. Scenario variation changes market outcomes through the model, not by hard-coding a desired market price.
+- Resource measurement: use 1,350 registered subjects with bounded attention, a complete 31-day horizon, ordinary save/compact behavior, one cold restore, and final snapshot/download timing. Report wall time, live/peak RSS and incomplete checks. Do not label historical reports as new measurements.
+
+## Current remaining gaps
+
+Full-month benchmark is running on the source fingerprint recorded in RECOVERY.md. Whole-month economic acceptance, flexible-production decisions, public-event forecasting, final restore/download responsiveness and a complete narrow-screen participant flow remain unaccepted. Default release behavior has not been switched to this opt-in candidate; no release or merge has been made.
