@@ -142,48 +142,50 @@ def _revise_plan(room, actor_id, eligible, profile, state, remaining):
             candidates.append((priority, day, hour, own, proposal))
     if not candidates:
         return 0
-    _, day, hour, own, proposal = max(candidates, key=lambda row: (row[0], -row[1].toordinal(), -row[2]))
-    market = room.market
-    event_start = len(market.events)
-    action_key = (actor_id, market.trading_day.year, market.trading_day.month)
-    previous_action = market._actions.get(action_key)
-    statuses = [(order, order.status) for order in own]
-    try:
-        for index, order in enumerate(own):
-            market.cancel(actor_id, order.id, _charge=index == 0)
-        if proposal is not None:
-            room._validate_position(actor_id, proposal["side"], day, hour, proposal["quantity_mwh"])
-            result = market.submit_batch(actor_id, [proposal])
-        else:
-            result = []
-    except BaseException as error:
-        # submit_batch rolls back its own side effects; restore the cancelled
-        # predecessor and its action count so rejection cannot destroy a plan.
-        for order, status in statuses:
-            order.status = status
-        del market.events[event_start:]
-        if previous_action is None:
-            market._actions.pop(action_key, None)
-        else:
-            market._actions[action_key] = previous_action
-        if not isinstance(error, MarketError):
-            raise
-        room.trace(actor_id, "ai", "enterprise_amendment", {},
-                   {"delivery_day": day.isoformat(), "period": hour},
-                   {"accepted": False, "reason_code": str(error)},
+    for _, day, hour, own, proposal in sorted(candidates,
+            key=lambda row: (-row[0], row[1], row[2])):
+        market = room.market
+        event_start = len(market.events)
+        action_key = (actor_id, market.trading_day.year, market.trading_day.month)
+        previous_action = market._actions.get(action_key)
+        statuses = [(order, order.status) for order in own]
+        try:
+            for index, order in enumerate(own):
+                market.cancel(actor_id, order.id, _charge=index == 0)
+            if proposal is not None:
+                room._validate_position(actor_id, proposal["side"], day, hour, proposal["quantity_mwh"])
+                result = market.submit_batch(actor_id, [proposal])
+            else:
+                result = []
+        except BaseException as error:
+            # submit_batch rolls back its own side effects; restore the cancelled
+            # predecessor and its action count so rejection cannot destroy a plan.
+            for order, status in statuses:
+                order.status = status
+            del market.events[event_start:]
+            if previous_action is None:
+                market._actions.pop(action_key, None)
+            else:
+                market._actions[action_key] = previous_action
+            if not isinstance(error, MarketError):
+                raise
+            room.trace(actor_id, "ai", "enterprise_amendment", {},
+                       {"delivery_day": day.isoformat(), "period": hour},
+                       {"accepted": False, "reason_code": str(error)},
+                       {"policy_id": "enterprise-reconstruction-v1"})
+            continue
+        key = day.isoformat()
+        state.revisions[key] = state.revisions.get(key, 0) + 1
+        serializable = ({**proposal, "delivery_day": key} if proposal is not None else
+                        {"delivery_day": key, "period": hour, "action": "cancel_no_exposure"})
+        intent = state.intent_id(day, [{**serializable, "revision": sum(state.revisions.values())}])
+        state.accept(intent, [order.id for order in result])
+        room.trace(actor_id, "ai", "enterprise_amendment", {}, serializable,
+                   {"accepted": True, "cancelled_order_ids": [order.id for order in own],
+                    "order_ids": [order.id for order in result]},
                    {"policy_id": "enterprise-reconstruction-v1"})
-        return 0
-    key = day.isoformat()
-    state.revisions[key] = state.revisions.get(key, 0) + 1
-    serializable = ({**proposal, "delivery_day": key} if proposal is not None else
-                    {"delivery_day": key, "period": hour, "action": "cancel_no_exposure"})
-    intent = state.intent_id(day, [{**serializable, "revision": sum(state.revisions.values())}])
-    state.accept(intent, [order.id for order in result])
-    room.trace(actor_id, "ai", "enterprise_amendment", {}, serializable,
-               {"accepted": True, "cancelled_order_ids": [order.id for order in own],
-                "order_ids": [order.id for order in result]},
-               {"policy_id": "enterprise-reconstruction-v1"})
-    return len(result)
+        return len(result)
+    return 0
 
 
 def run_enterprise_round(room, round_number):
