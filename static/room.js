@@ -479,10 +479,22 @@ async function act(action, body={}) {
   state.busy = true;
   if(submittingOrder){state.pendingAttempt={request_id:body.request_id,status:'submitting',room:state.session.id,actor:state.room?.own?.seat_id,username:state.username,day:body.delivery_day||body.orders?.[0]?.delivery_day,period:body.period??body.orders?.[0]?.period,checked:false};if(!persistPending()){state.pendingAttempt=null;state.busy=false;operationFeedback('无法保存本次待核查状态，尚未发送申报；请恢复浏览器存储后重试。',true);return false;}}
   state.revision = (state.revision || 0) + 1;
+  const requestContext={room:state.session.id,actor:state.room?.own?.seat_id,username:state.username};
+  const sameContext=()=>!isLeaving()&&state.session?.id===requestContext.room&&state.room?.own?.seat_id===requestContext.actor&&state.username===requestContext.username;
   let accepted=false;const controls=[...document.querySelectorAll('#fusion-room-modal-content input,#fusion-room-modal-content select,#fusion-room-modal-content button:not([data-modal-close])')].map(node=>({node,disabled:node.disabled}));controls.forEach(({node})=>{node.disabled=true;});
   operationFeedback(action.startsWith('cancel')?'正在撤销，请等待结果…':'正在提交，请等待结果…');
-  try { await api(`/api/rooms/${state.session.id}/${action}`,{...body,observation_version:state.room?.observation_version});accepted=true;
-    try{state.syncUnavailable=false;render(await fetchRoom());if(submittingOrder&&!clearPending())operationFeedback('委托已提交并同步；待核查状态未能清理，请重新核查。',true);operationFeedback(action.startsWith('cancel')?'委托已撤销。':'委托已提交。');}
+  try { const response=await api(`/api/rooms/${requestContext.room}/${action}`,{...body,observation_version:state.room?.observation_version});accepted=true;
+    if(!sameContext())return true;
+    try{
+      // POST already returns an authoritative snapshot. Reuse it only for the
+      // same member and selected day; far-date actions still fetch that day.
+      let snapshot=response,day;
+      do {
+        day=state.selectedDay;
+        if(!snapshot?.viewer||snapshot.viewer.seat_id!==requestContext.actor||snapshot.selected_delivery_day!==day)snapshot=await fetchRoom(day);
+      } while(sameContext()&&day!==state.selectedDay);
+      if(!sameContext())return true;
+      state.syncUnavailable=false;render(snapshot);if(submittingOrder&&!clearPending())operationFeedback('委托已提交并同步；待核查状态未能清理，请重新核查。',true);operationFeedback(action.startsWith('cancel')?'委托已撤销。':'委托已提交。');}
     catch(error){if(submittingOrder&&state.pendingAttempt){state.pendingAttempt.status='unknown';state.pendingAttempt.checked=false;persistPending();}state.syncUnavailable=true;operationFeedback('操作已提交；房间同步尚未完成，请刷新核对，不要重复提交。',true);}
     return true;
   }

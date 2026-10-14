@@ -9,3 +9,25 @@ Verified through own-cloud Chrome on the current candidate: disposable organizer
 A member entered60MWh at80yuan/MWh for October3 at12:00–13:00. The screen changed quota700→699, pending0→60 and available63.596→3.596. Human-owned seat had no preceding NPC order. Cancellation and far-date UI checks continue; full market behavior, narrow view and restart acceptance remain pending.
 
 Management regression: four existing tests passed39.865s. Python and JavaScript syntax checks passed. This is a bounded integration result, not completion or release approval.
+
+## Additional visible checks (2026-10-14 UTC)
+
+On the 4f9f9e14 engine, in our own cloud Chrome, the independent cement member
+submitted 60 MWh at 80 yuan/MWh and cancelled the exact order. Quota moved
+700 → 699 → 698; pending volume returned to zero and available volume to
+63.596 MWh. The October 31 tab also contained NPC bids and offers, confirming
+activity beyond D+2. These observations are synthetic, not calibrated market proof.
+
+After a real service restart, the existing member, room, date, clock 10:15 and
+quota 698 recovered. An old recovery string remained in the DOM but its notice
+had no `show` class and was absent from the screenshot; it was not a visible
+blocking message. A separately timed archive replay took 36.4 seconds.
+
+The next front-end-only change reuses the authoritative POST snapshot when the
+request's account/room/actor and current selected day still match. Other days
+still fetch their own snapshot, including a date changed during the read.
+Five focused regression checks passed. A real second submit/cancel cycle then
+moved 698 → 697 → 696 and restored capacity; no action was resubmitted after a
+UI locator timeout. Observed completion bounds were 11.2/7.9 seconds, not exact
+server timings. Latency remains under investigation, so this is not final release
+acceptance. Screenshots and local room archives remain under output/solar-candidate.
