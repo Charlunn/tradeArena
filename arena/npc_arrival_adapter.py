@@ -1,4 +1,4 @@
-"""Transaction-local arrival execution, pending room/server integration.
+"""Transaction-local arrival execution for opt-in rooms.
 
 The caller owns a private room candidate and journals the top-level consumed
 frontier. Internal events never append additional room commands. No actor task
@@ -42,7 +42,7 @@ def _may_act(room, actor_id):
             40 <= room.current_point < 60)
 
 
-def drain(room, target):
+def drain(room, target, before_tie=None):
     """Consume within the current published physical interval only.
 
     Tick callers use the last microsecond BEFORE the next physical boundary.
@@ -55,7 +55,7 @@ def drain(room, target):
     if type(target) is not int or not queue.cursor <= target < (room.current_point - 39) * POINT:
         raise ValueError("arrival frontier exceeds published physical interval")
     placed = 0
-    while (event := queue.pop_due(target)) is not None:
+    while (event := queue.pop_due(target, before_tie)) is not None:
         if not _may_act(room, event.actor_id):
             continue
         if event.kind == "attention":
@@ -66,7 +66,7 @@ def drain(room, target):
             placed += _submit(room, event)
         else:
             raise ValueError("unsupported scheduled enterprise event")
-    queue.seal(target)
+    queue.seal(target, before_tie)
     room.npc_arrival_cursor = target
     return placed
 
