@@ -67,6 +67,16 @@ class PublicBeliefTests(unittest.TestCase):
         r.advance_tick();r.physical.forecast(96)
         self.assertTrue(all(k[0]==r.physical.step for k in r.physical._forecast_vintages))
 
+    def test_supported_later_month_date_has_explicit_forecast_gap(self):
+        r=tiny_room(horizon_days=31);r.start()
+        before=r.physical.step
+        result=delivery_forecast(r,r.training_end_day)
+        self.assertEqual(result['kind'],'beyond_forecast_horizon')
+        self.assertEqual(result['points'],[])
+        self.assertEqual(r.physical.step,before)
+        nearby=delivery_forecast(r,r.earliest_delivery)
+        self.assertEqual(len(nearby['points']),96)
+
     def test_room_shared_public_input_and_hidden_future_not_read(self):
         r=tiny_room(horizon_days=1);r.start();day=r.earliest_delivery
         before=deepcopy(r.day_ahead_results)

@@ -14,6 +14,7 @@ from .compact_records import CompactSequence, RecordRange, physical_summary, imm
 NODES = ('west', 'central', 'east')
 VERSION = 'shared-sequential-dc-v1'
 WATER_MWH_PER_M3 = .00024525
+MAX_FORECAST_POINTS = 3072
 
 
 def dc_dispatch(generators, demand, injections, lines, shortage_cost=10000.):
@@ -140,7 +141,7 @@ class PhysicalWorld:
         return Random(int.from_bytes(sha256(key.encode()).digest()[:8], 'big'))
 
     def forecast(self, points=96):
-        if type(points) is not int or not 1 <= points <= 3072: raise ValueError('invalid forecast horizon')
+        if type(points) is not int or not 1 <= points <= MAX_FORECAST_POINTS: raise ValueError('invalid forecast horizon')
         key = (self.step, points)
         # Only current-issuance forecasts are useful to a new request. Published
         # snapshots already own detached copies; retaining old long horizons

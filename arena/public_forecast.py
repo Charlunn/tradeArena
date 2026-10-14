@@ -1,5 +1,6 @@
 """Participant-visible weather projection; never sample a future actual path."""
 from copy import deepcopy
+from .physical_world import MAX_FORECAST_POINTS
 
 
 def delivery_forecast(room, target):
@@ -8,9 +9,14 @@ def delivery_forecast(room, target):
     if target_step < current:
         return {'issued_step': current, 'kind': 'past_day_no_new_forecast',
                 'delivery_day': target.isoformat(), 'points': []}
+    if target_step + 96 - current > MAX_FORECAST_POINTS:
+        return {'issued_step': current, 'kind': 'beyond_forecast_horizon',
+                'delivery_day': target.isoformat(), 'points': [],
+                'maximum_lead_points': MAX_FORECAST_POINTS}
     # One monthly projection per issuance, not 29 overlapping long horizons.
     # Each point depends on its lead only, not on the requested horizon length.
     end = max(target_step + 96, (room.month_end - room.start_day).days * 96 + 96)
+    end = min(end, current + MAX_FORECAST_POINTS)
     cached = getattr(room, '_public_delivery_weather', None)
     if cached is None or cached['issued_step'] != current or cached['end_step'] < end:
         forecast = room.physical.forecast(end - current)
