@@ -1,4 +1,4 @@
-"""Deterministic sub-interval attendance primitives; not wired to room execution.
+"""Deterministic sub-interval attendance primitives for opt-in room execution.
 
 Times are integer simulated microseconds after 10:00. This module owns no
 threads, wall clock, market, credentials or cross-participant decision memory.
@@ -114,21 +114,40 @@ class ArrivalQueue:
     def next_time(self):
         return self._heap[0].at if self._heap else None
 
-    def pop_due(self, target: int):
+    def pop_due(self, target: int, before_tie: str | None = None):
         self._validate_target(target)
-        if not self._heap or self._heap[0].at > target:
+        self._validate_tie(before_tie)
+        if (not self._heap or self._heap[0].at > target or
+                (before_tie is not None and self._heap[0].at == target and
+                 self._heap[0].tie >= before_tie)):
             return None
         item = heappop(self._heap)
         self.cursor, self._last_key = item.at, (item.at, item.tie)
         return item
 
-    def seal(self, target: int):
+    def seal(self, target: int, before_tie: str | None = None):
         """Publish a consumed frontier only after every ready event was handled."""
         self._validate_target(target)
-        if self._heap and self._heap[0].at <= target:
+        self._validate_tie(before_tie)
+        if self._heap and (self._heap[0].at < target or
+                (self._heap[0].at == target and
+                 (before_tie is None or self._heap[0].tie < before_tie))):
             raise ValueError("ready arrivals remain unprocessed")
+        if before_tie is not None:
+            key = (target, before_tie)
+            if self._sealed_through >= target or (self._last_key is not None and key < self._last_key):
+                raise ValueError("arrival tie frontier cannot move backwards")
+            self._last_key = key
+            self._sealed_through = max(self._sealed_through, target - 1)
+        else:
+            self._sealed_through = target
         self.cursor = target
-        self._sealed_through = target
+
+    @staticmethod
+    def _validate_tie(tie):
+        if tie is not None and (type(tie) is not str or len(tie) != 64 or
+                                any(c not in "0123456789abcdef" for c in tie)):
+            raise ValueError("invalid arrival tie frontier")
 
     def _validate_target(self, target):
         if type(target) is not int or not self.cursor <= target <= CLOSE:
