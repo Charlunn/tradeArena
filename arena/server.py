@@ -738,7 +738,15 @@ def _clock_candidate(room: TrainingRoom, room_id: str, operation, *,
         room.clock.pause()
         room.clock.error = type(error).__name__
         raise RoomCommitError(type(error).__name__) from error
-    if candidate.clock.running:
+    # Ordinary declarations must keep consuming the current information window.
+    # Reanchoring every committed order previously reset elapsed time and let
+    # frequent trading postpone the next physical tick indefinitely. Only a
+    # new physical interval or an explicit start/resume gets a fresh anchor
+    # after its calculation/save; retain the existing no-catch-up behavior.
+    new_window = (not room.clock.running or
+                  (candidate.clock.phase, candidate.physical.step) !=
+                  (room.clock.phase, room.physical.step))
+    if candidate.clock.running and new_window:
         candidate.clock.published()
     # Preserve object identity for request handlers and other readers while
     # replacing every economic and clock field with the committed candidate.
@@ -1491,8 +1499,6 @@ class ArenaHandler(BaseHTTPRequestHandler):
                            observation, intent, {"accepted": False, "reason_code": str(error)})
                 save_room(room_id, room)
                 raise
-            if action == "start" and room.clock.running:
-                room.clock.published()
             if action.startswith("auction-"):
                 from .auction import snapshot as auction_snapshot
                 return 200, deepcopy({**room.snapshot(token),
