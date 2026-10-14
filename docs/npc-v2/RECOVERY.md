@@ -56,3 +56,9 @@ Actual browser ui-v5 member flow: login, open book, submit 1MWh at80yuan/MWh, in
 Narrow viewport remains unexecuted: native resize attempts left viewport1180x757, and this browser disallows DevTools. That restriction was respected, with no policy changes. Desktop observations are not claimed as narrow-screen acceptance.
 
 Opening-arrival fairness remains a known design limitation, detailed in BEHAVIOR_ACCEPTANCE.md. Overall candidate remains opt-in and incomplete; no merge or release.
+
+## Completed benchmark checkpoint 2026-10-14 01:20 UTC
+
+The prior-engine full-month run and in-process archive replay both completed successfully. Fingerprint a685dc575c024072753d53bf520c8fb40f956004ff22ebb40edb6845eb5a11e9: 1,350 subjects, 2,976 points, 344,362 orders and 239,503 trades. Exact event and participant-state hashes matched. Run/save 662.49s, restore 671.64s, total 1,334.98s. End live RSS 1,603,836KiB; restored live RSS 1,618,976KiB; process peak 1,823,160KiB. Restoring by recomputing the full month takes approximately 11.2 minutes: replay correctness passed, interactive restart latency did not become acceptable. This measurement does not cover the later pending-order economic fix.
+
+The latest engine 955027da038440bd14fb24c0c9b055e34c276e4273cd8e2ca991ea27d6a79ff8 additionally passed a genuinely new executable-process restore of the four-day archive: 46.77s including event/state hash verification, peak RSS 497,272KiB, 6,366 orders and 3,498 trades. This completes the four-day cold-process check, not a whole-month cold-process check. Both benchmark processes exited successfully. Full-month final-version acceptance, efficient restart, economic calibration, opening-arrival fairness and production flexibility remain open. Candidate is not release-ready.
