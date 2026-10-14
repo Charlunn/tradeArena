@@ -5,6 +5,7 @@ prices and own frozen contracts. It does not optimize arbitrary machine starts,
 control retail customers, or consult future realized production/dispatch.
 """
 from math import fsum, isfinite
+from .npc_beliefs import public_beliefs, METHOD
 from .npc_utility import upper_tail_mean
 from .settlement import volume_difference_point
 
@@ -22,7 +23,7 @@ def prepare_factory_plan(room, actor_id, day, profile, state):
         return  # An explicit plan, including normal or a human plan, owns this day.
     key = day.isoformat()
     observation = {'trading_day':room.trading_day.isoformat(), 'point':room.current_point,
-                   'delivery_day':key, 'method':'published-persistence-own-contracts-v1'}
+                   'delivery_day':key, 'method':METHOD+'-own-contracts'}
     # Far-date orders may already exist when their day becomes D+2. Do not shift
     # physical exposure beneath a working order without coordinated cancellation.
     if any(o.agent_id == actor_id and o.status == 'open'
@@ -35,14 +36,14 @@ def prepare_factory_plan(room, actor_id, day, profile, state):
         state.production_assessments[key] = {**observation,'reason':'no_shiftable_block','mode':'normal','applied':True}
         return
     book = room.contract_book  # Freeze opening terms before changing any plan.
-    references = tuple(room._public_hour_price_reference(h) for h in range(24))
+    beliefs = public_beliefs(room, day)
+    references = tuple(b.reference for b in beliefs)
     if any(not isfinite(v) or v < 0 for v in references):
         raise ValueError('invalid published production-planning reference')
     # Local import avoids a controller import cycle; ledger reader is actor-scoped.
     from .npc_controller import _trade_cash
     contracts = tuple(room._position(actor_id,day,h) for h in range(24))
     cash = tuple(book.terms(actor_id,day,h)[1] + _trade_cash(room,actor_id,day,h) for h in range(24))
-    uncertainty = min(.06,.006+.002*(day-room.trading_day).days)
     cases = ((.2,.90,-1),(.6,1.,0),(.2,1.10,1))
     candidates = {}
     gross_energy = {}
@@ -54,8 +55,8 @@ def prepare_factory_plan(room, actor_id, day, profile, state):
         for probability,load,offset in cases:
             costs = []
             for hour in range(24):
-                price = min(room.rules.spot_price_max,max(room.rules.spot_price_min,references[hour]+offset*uncertainty))
-                fallback = {'price_yuan_per_kwh':min(room.rules.fusion_price_max,max(0.,references[hour]))}
+                price = min(room.rules.spot_price_max,max(room.rules.spot_price_min,references[hour]+offset*beliefs[hour].uncertainty))
+                fallback = {'price_yuan_per_kwh':min(room.rules.fusion_price_max,max(0.,beliefs[hour].persistence))}
                 for _ in range(4):
                     result = volume_difference_point(net[hour]*load/4,contracts[hour]/4,cash[hour]/4,
                         price,room.spot_rules,'user',fallback_reference=fallback,
@@ -82,6 +83,7 @@ def prepare_factory_plan(room, actor_id, day, profile, state):
     state.production_assessments[key]={**observation,'applied':True,'mode':mode,
         'reason':'material_risk_adjusted_saving' if mode=='avoid_peak' else 'retain_normal',
         'candidates':candidates,'published_reference':list(references),
+        'public_beliefs':[b.export() for b in beliefs],
         'risk_adjusted_saving_yuan':saving,'threshold_yuan':threshold,
         'planned_gross_mwh':gross_energy[mode]}
     # Parent arrival/tick command replays this deterministic internal decision.

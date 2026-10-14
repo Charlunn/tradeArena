@@ -51,10 +51,15 @@ def inventory(room):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('mode', choices=('run', 'replay'))
+    parser.add_argument('--output', type=Path, default=ROOT)
+    parser.add_argument('--room-id', default=ROOM)
     args = parser.parse_args()
-    ROOT.mkdir(parents=True, exist_ok=True)
-    archive = ROOT / (ROOM + '.json')
-    result_path = ROOT / 'result.json'
+    global_root, global_room = args.output, args.room_id
+    if len(global_room) != 12 or not global_room.isalnum():
+        raise ValueError('room-id must be 12 alphanumeric characters')
+    global_root.mkdir(parents=True, exist_ok=True)
+    archive = global_root / (global_room + '.json')
+    result_path = global_root / 'result.json'
     started = time.monotonic()
     if args.mode == 'run':
         if archive.exists() or result_path.exists():
@@ -70,7 +75,7 @@ def main():
         print('engine', ENGINE_FINGERPRINT, flush=True)
         while not room.finished:
             room.advance_day()
-            save_room(ROOM, room, directory=ROOT)
+            save_room(global_room, room, directory=global_root)
             print(json.dumps({'day': room.trading_day.isoformat(), 'finished': room.finished,
                               'orders': len(room.market.orders), 'rss_kib': rss_kib(),
                               'elapsed': round(time.monotonic()-started, 3)}), flush=True)
@@ -88,6 +93,8 @@ def main():
         from arena.npc_schedule import profile_for
         behavior={'synthetic_not_empirical':True,
             'attention_profiles':dict(Counter(profile_for(room.seed,k,p.kind).attention for k,p in room.participants.items())),
+            'tradeable_subjects':sum(p.claimable for p in room.participants.values()),
+            'tradeable_attention_profiles':dict(Counter(profile_for(room.seed,k,p.kind).attention for k,p in room.participants.items() if p.claimable)),
             'actors_with_orders':len(actor_counts),
             'order_mwh_quantiles':{str(q):quantities[min(len(quantities)-1,int((len(quantities)-1)*q))] for q in (0,.1,.5,.9,.99,1)},
             'orders_below_1_mwh':sum(q<1 for q in quantities),
@@ -99,14 +106,14 @@ def main():
             da=[p*1000 for values in room.day_ahead_results.values() for p in values['prices'][hour*4:hour*4+4]]
             trades=[t for t in room.market.trades if t.period==hour];q=sum(t.quantity_mwh for t in trades)
             behavior['hourly'].append({'hour':hour,'rt_mean':sum(rt)/len(rt),'rt_floor80_fraction':sum(abs(p-80)<.001 for p in rt)/len(rt),'da_mean':sum(da)/len(da),'fusion_mwh':q,'fusion_vwap':sum(t.price*1000*t.quantity_mwh for t in trades)/q if q else None})
-        (ROOT/'behavior.json').write_text(json.dumps(behavior,indent=2)+'\n')
+        (global_root/'behavior.json').write_text(json.dumps(behavior,indent=2)+'\n')
         result_path.write_text(json.dumps(result, indent=2)+'\n')
     else:
         result = json.loads(result_path.read_text())
         assert result['engine_fingerprint'] == ENGINE_FINGERPRINT, 'different engine; do not reinterpret archive'
         before = sha256(archive.read_bytes()).hexdigest()
         assert before == result['archive_sha256']
-        room = load_room(ROOM, directory=ROOT)
+        room = load_room(global_room, directory=global_root)
         actual = inventory(room)
         for key, value in actual.items():
             assert value == result[key], f'authoritative replay mismatch: {key}'
@@ -115,7 +122,7 @@ def main():
                       replay_seconds=time.monotonic()-started,
                       replay_end_rss_kib=rss_kib(),
                       replay_peak_rss_kib=resource.getrusage(resource.RUSAGE_SELF).ru_maxrss)
-        (ROOT / 'replay-result.json').write_text(json.dumps(result, indent=2)+'\n')
+        (global_root / 'replay-result.json').write_text(json.dumps(result, indent=2)+'\n')
     print(json.dumps(result), flush=True)
 
 

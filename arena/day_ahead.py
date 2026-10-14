@@ -72,6 +72,7 @@ def clear_day(room, day):
     return {'day':day.isoformat(),'prices':prices,'generation_mw':quantities,
             'shortage_mw':shortages,'price_unit':'yuan/kWh','forecast':False,
             'source':METHOD,'published_day':day.isoformat(),'published_step':boundary,
-            'issued_step':vintage['issued_step'],'max_balance_residual_mw':max_residual,
+            'issued_step':vintage['issued_step'],'weather_reference':deepcopy(vintage),
+            'max_balance_residual_mw':max_residual,
             'max_line_excess_mw':max_line_excess,
             'model_note':'教学日前预测供需静态DC出清；水电按日预算平均限额；未含机组启停、跨点爬坡及储能优化。不等于官方日前市场。'}

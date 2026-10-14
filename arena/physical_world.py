@@ -142,6 +142,13 @@ class PhysicalWorld:
     def forecast(self, points=96):
         if type(points) is not int or not 1 <= points <= 3072: raise ValueError('invalid forecast horizon')
         key = (self.step, points)
+        # Only current-issuance forecasts are useful to a new request. Published
+        # snapshots already own detached copies; retaining old long horizons
+        # multiplies transaction copies without adding information.
+        self._forecast_vintages = {k:v for k,v in self._forecast_vintages.items() if k[0] == self.step}
+        for previous_key, previous in self._forecast_vintages.items():
+            if previous_key[1] >= points:
+                return deepcopy({**previous, 'points': previous['points'][:points]})
         if key not in self._forecast_vintages:
             rows = []
             for lead in range(1,points+1):
@@ -151,7 +158,7 @@ class PhysicalWorld:
                 rows.append({'step':self.step+lead-1,
                              'solar_factor':solar_shape(self.start_day+timedelta(days=(self.step+lead-1)//96),hour)*(1-cloud)*self.controls['solar_resource'],
                              'wind_factor':wind*self.controls['wind_resource']})
-            self._forecast_vintages[key] = {'issued_step':self.step,'kind':'uncalibrated_conditional_mean','points':rows}
+            self._forecast_vintages = {key: {'issued_step':self.step,'kind':'uncalibrated_conditional_mean','points':rows}}
             # Vintages referenced by published decision snapshots remain in those
             # immutable snapshots. Bound the working cache for long training.
             if len(self._forecast_vintages)>32: del self._forecast_vintages[next(iter(self._forecast_vintages))]

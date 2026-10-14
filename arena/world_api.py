@@ -98,14 +98,8 @@ def snapshot(server, rid, room, account, data, view, query, *, issue_observation
     world["last_prices"] = dict(room.physical.rows[-1]["prices_yuan_per_mwh"]) if room.physical.rows else None
     # Issue the requested delivery-day weather projection from current knowledge,
     # never from a simulated future trajectory or from another participant's plan.
-    target_step = (target - room.start_day).days * 96
-    if target_step >= room.physical.step:
-        horizon = target_step + 96 - room.physical.step
-        forecast = room.physical.forecast(horizon)
-        world["forecast"] = {**forecast, "delivery_day": target.isoformat(),
-                             "points": [p for p in forecast["points"] if target_step <= p["step"] < target_step + 96]}
-    else:
-        world["forecast"] = {"issued_step": room.physical.step, "kind": "past_day_no_new_forecast", "delivery_day": target.isoformat(), "points": []}
+    from .public_forecast import delivery_forecast
+    world['forecast'] = delivery_forecast(room, target)
     out = {"account": Management.public_account(account), "viewer": {"actor": seat, "name": room.seats[seat].name if seat else None},
            "room": {"id": rid, "delivery_day": target.isoformat(), "start_day": room.start_day.isoformat(),
                     "trading_day": room.trading_day.isoformat(), "training_end_day": room.training_end_day.isoformat(),

@@ -7,6 +7,7 @@ or thread is created. This adapter alone is not a human HTTP admission gate.
 from datetime import date, timedelta
 
 from .core import MarketError
+from .npc_beliefs import public_beliefs
 from .npc_arrivals import ArrivalQueue, attendance_times, preparation_delay, POINT, CLOSE
 from .npc_controller import _declaration, _revise_plan
 from .npc_schedule import EnterpriseState, profile_for
@@ -124,7 +125,8 @@ def _plan_day(room, event):
              "budget": payload["budget"],
              "intent": intent, "orders": rows,
              "observation": {"trading_day": room.trading_day.isoformat(),
-                             "point": room.current_point, "arrival_microseconds": event.at}})
+                             "point": room.current_point, "arrival_microseconds": event.at,
+                             "public_beliefs": [b.export() for b in public_beliefs(room, day)]}})
 
 
 def _submit(room, event):

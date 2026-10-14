@@ -21,12 +21,14 @@ class AmendmentUtilityTests(unittest.TestCase):
         market = Market(rules, today)
         room = SimpleNamespace(
             seed=73, rules=rules, spot_rules=load_spot_rules_for_date(today),
-            market=market, trading_day=today,
+            market=market, trading_day=today, start_day=today, month_end=day,
+            physical=SimpleNamespace(step=40, events=[], forecast=lambda n: {"issued_step":40,"points":[]}),
+            day_ahead_results={},
             participants={actor: SimpleNamespace(side='buy', kind='industrial', archetype='cement')},
             contract_book=SimpleNamespace(terms=lambda *args: (0., 0.)),
             planned_meter_hourly=lambda a, d, h: 10. if h in references else 0.,
             _position=lambda *args: 0.,
-            _public_hour_price_reference=lambda h: references[h],
+            _public_hour_price_reference=lambda h: references.get(h,.08),
             _validate_position=lambda *args: None,
             trace=lambda *args: None,
         )

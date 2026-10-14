@@ -9,6 +9,7 @@ from hashlib import sha256
 from math import floor
 
 from .core import MarketError
+from .npc_beliefs import public_beliefs
 from .npc_schedule import EnterpriseState, profile_for
 from .npc_utility import HedgeObservation, PriceLoadScenario, choose_hedge, score_hedge
 
@@ -40,8 +41,9 @@ def _declaration(room, actor_id, day, hour, profile, remaining, *, replacing=Fal
     if gap - working < .001:
         return None
     published_reference = room._public_hour_price_reference(hour)
-    reference = published_reference
-    uncertainty = min(.06, .006 + .002 * (day - room.trading_day).days)
+    public_belief = public_beliefs(room, day)[hour]
+    reference = public_belief.reference
+    uncertainty = public_belief.uncertainty
     # Stable participant-local belief, never a future realized market value.
     digest = sha256(f"{room.seed}:{actor_id}:{day}:{hour}:belief".encode()).digest()
     belief = (int.from_bytes(digest[:8], "big") / (2**64 - 1) * 2 - 1) * uncertainty * .6
@@ -77,7 +79,7 @@ def _declaration(room, actor_id, day, hour, profile, remaining, *, replacing=Fal
         max_contract_price=room.rules.fusion_price_max)
     choice = choose_hedge(observation, room.spot_rules, actions_remaining=remaining)
     if assessment is not None:
-        assessment.update(observation=observation, choice=choice)
+        assessment.update(observation=observation, choice=choice, public_belief=public_belief.export())
     quantity = floor((choice.quantity_mwh + 1e-10) * 1000) / 1000
     if quantity < observation.minimum_quantity_mwh:
         return None
@@ -214,7 +216,8 @@ def _revise_plan(room, actor_id, eligible, profile, state, remaining):
                         {"delivery_day": key, "period": hour, "action": "cancel_unwanted_exposure"})
         intent = state.intent_id(day, [{**serializable, "revision": sum(state.revisions.values())}])
         state.accept(intent, [order.id for order in result])
-        room.trace(actor_id, "ai", "enterprise_amendment", {}, serializable,
+        room.trace(actor_id, "ai", "enterprise_amendment",
+                   {"public_belief": public_beliefs(room, day)[hour].export()}, serializable,
                    {"accepted": True, "cancelled_order_ids": [order.id for order in own],
                     "order_ids": [order.id for order in result]},
                    {"policy_id": "enterprise-reconstruction-v1"})
@@ -269,7 +272,8 @@ def run_enterprise_actor(room, actor_id, eligible):
         try:
             results = room.market.submit_batch(actor_id, orders)
         except MarketError as error:
-            room.trace(actor_id, "ai", "enterprise_batch", {},
+            room.trace(actor_id, "ai", "enterprise_batch",
+                {"public_beliefs": [b.export() for b in public_beliefs(room, day)]},
                 {"delivery_day": day.isoformat(), "orders": serializable},
                 {"accepted": False, "reason_code": str(error)},
                 {"policy_id": "enterprise-reconstruction-v1"})
@@ -278,7 +282,8 @@ def run_enterprise_actor(room, actor_id, eligible):
         remaining -= int(room.rules.count_submit)
         declaration_budget -= int(room.rules.count_submit)
         placed += len(results)
-        room.trace(actor_id, "ai", "enterprise_batch", {},
+        room.trace(actor_id, "ai", "enterprise_batch",
+                {"public_beliefs": [b.export() for b in public_beliefs(room, day)]},
             {"delivery_day": day.isoformat(), "orders": serializable},
             {"accepted": True, "order_ids": [order.id for order in results]},
             {"policy_id": "enterprise-reconstruction-v1"})
