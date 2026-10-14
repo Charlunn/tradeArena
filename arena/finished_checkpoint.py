@@ -8,6 +8,7 @@ corruption, not malicious state rewriting by someone who can edit the cache.
 Authorization always comes from the original archive, never cached seat fields.
 """
 from collections import Counter
+from copy import copy, deepcopy
 from dataclasses import asdict, replace
 from datetime import date
 from hashlib import sha256
@@ -18,6 +19,7 @@ from math import isfinite
 import os
 import zlib
 from pathlib import Path
+from threading import Lock, Thread
 from uuid import uuid4
 
 from .compact_records import (CompactSequence, PackedValue, RecordRange, immutable_record,
@@ -36,6 +38,54 @@ ROOM_FIELDS = ("current_point", "started", "finished", "last_ai_point", "ai_roun
                "ai_ordered", "generation_plans", "finalized_months")
 PHYSICAL_FIELDS = ("step", "cloud", "wind_factor", "generator_state", "production_state",
                    "batteries", "battery_plans", "_daily_tasks", "events")
+_CACHE_SLOT = Lock()
+_CACHE_WORKER = None
+
+
+def schedule_finished(room, archive_path, *, committed_digest):
+    """Build at most one optional cache in the background, without a long lock.
+
+    Called at the existing committed save boundary, after immutable historical
+    packing. Copy small mutable metadata and container indexes; immutable
+    historical records remain shared. The request must not wait for encoding a
+    month of bills. Busy/failed cache production simply preserves replay.
+    """
+    global _CACHE_WORKER
+    path = Path(archive_path)
+    if not room.finished or cache_path(path.parent, path.stem, committed_digest).exists():
+        return False
+    if not _CACHE_SLOT.acquire(blocking=False):
+        return False
+    try:
+        frozen = copy(room)
+        for key in (*ROOM_FIELDS, "public_spot", "seats", "production", "interval_ledger",
+                    "monthly_adjustment_ledger", "settlements", "settlement_adjustments"):
+            setattr(frozen, key, deepcopy(getattr(room, key)))
+        frozen.npc_states = deepcopy(getattr(room, "npc_states", {}))
+        frozen._final_settlements = dict(room._final_settlements)
+        frozen._contract_book = deepcopy(room.contract_book)
+        frozen.market = copy(room.market)
+        # Market events are append-only dictionaries. Detach the outer index;
+        # no future room action can mutate an already-recorded event.
+        frozen.market.events = list(room.market.events)
+        frozen.physical = copy(room.physical)
+        for key in PHYSICAL_FIELDS:
+            setattr(frozen.physical, key, deepcopy(getattr(room.physical, key)))
+        frozen.physical.rows = deepcopy(room.physical.rows)
+        def work():
+            try:
+                write_finished(frozen, path, committed_digest=committed_digest)
+            except Exception as error:
+                print(f"Finished room cache deferred: {type(error).__name__}; command archive retained.", flush=True)
+            finally:
+                _CACHE_SLOT.release()
+        worker = Thread(target=work, name="finished-room-cache", daemon=True)
+        _CACHE_WORKER = worker
+        worker.start()
+        return True
+    except Exception:
+        _CACHE_SLOT.release()
+        raise
 
 
 def encode(value, depth=0):
