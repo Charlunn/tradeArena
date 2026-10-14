@@ -299,7 +299,7 @@ function renderFusionRoom(room) {
     const bids=orders.filter(order=>order.side==='buy').sort((a,b)=>b.price-a.price);
     const asks=orders.filter(order=>order.side==='sell').sort((a,b)=>a.price-b.price);
     const depth=(list,index,side)=>{const order=list[index];return `<td class="${side}">${order?`${fmt(order.price*1000,3)}<small>${fmt(order.remaining_mwh,3)}</small>`:'—'}</td>`;};
-    const last=room.recent_trades.filter(trade=>trade.delivery_day===day&&trade.period===hour).at(-1);
+    const last=(room.latest_trades_by_period||room.recent_trades).filter(trade=>trade.delivery_day===day&&trade.period===hour).at(-1);
     const open=(own?.orders||[]).filter(order=>order.market_type!=='auction'&&order.delivery_day===day&&order.period===hour&&order.status==='open');
     const canTrade=!!own&&isTradeOpen(room);
     const unavailable=!own?'管理员不占用交易主体':!room.started?'比赛尚未开始':!isScheduledTradingDay(room)?'非交易日，当前休市':'当前不能交易';
