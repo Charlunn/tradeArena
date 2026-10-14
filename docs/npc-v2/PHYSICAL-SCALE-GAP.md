@@ -25,3 +25,9 @@ Define versioned physical quantities before changing NPC quotes or sizes. A conf
 For a heterogeneous enterprise roster, choose explicit documented synthetic capacities by sector, then rebalance physical supply and delivery constraints. Do not label guessed proportions empirical. Do not inflate declarations beyond actor-private forecast exposure merely to create visually large orders.
 
 Acceptance needs pointwise energy conservation, forecast/actual/contract unit agreement, retail customer single-counting, physically feasible large-entity declarations within action budgets, and price-regime checks. Flexible production must remain constrained by each factory's actual process. A scalar applied only to order quantities is unacceptable.
+
+## Final-month hourly outcome check
+
+Read-only restoration of the verified archive confirms that noon and evening cannot be described using only the overall fusion-price average. At12:00, modeled RT mean114.8yuan/MWh, floor share82.3%, DA mean93.0 and fusion VWAP101.4; at16:00 RT269.0, floor share0%, DA195.0 and fusion196.6. At17:00 RT426.5, DA301.9 and fusion258.0. At18:00 RT427.2, DA400.6, yet fusion209.2. Forward fusion contracts precede their realized delivery, so such spreads are not proof of an irrational individual trade, but aggregate performance needs risk- and forecast-aware investigation.
+
+The user's Jan–Aug floor observations therefore cannot be claimed as matched: the synthetic October low-price window ends much earlier. This is a diagnosed regime mismatch, with seasonality and uncertain data coverage explicitly unresolved. The exact24-hour breakdown and archive hash are in evidence/arrival-hourly-prices-20261014.json. The reproducible diagnostic only reads a completed isolated synthetic archive and preserves its checksum.
