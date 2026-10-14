@@ -1,0 +1,14 @@
+{
+  "fingerprint": "cb6ba213ac1ff4f2d425d78ebe66b6df3212ab57e6493e8c03a371e1fd0ad97d",
+  "status": "baseline_simulation_finished_result_export_failed_not_accepted",
+  "participants": 1350,
+  "finished_log": true,
+  "orders_at_finished": 350809,
+  "run_save_seconds_at_finished_log": 711.095,
+  "rss_kib_at_finished_log": 1643480,
+  "archive_sha256": "405126bbf6d4e70078098a4a192acef16f5ec3f37e40499037205805946befd4",
+  "error": "runner inventory passed datetime.date production-plan keys directly to JSON; TypeError after final archive save",
+  "resolution": "runner serializes dates as ISO strings; minimal inventory serialization check passed; current corrected NPC fingerprint being freshly run in separate worktree",
+  "replay_status": "not_run_for_superseded_baseline",
+  "new_fingerprint": "8e2016b0bceb20ce1a17dda39d76cc74760951206a622bc0ce2252e09570f2c4"
+}
