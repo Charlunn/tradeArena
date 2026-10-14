@@ -15,14 +15,9 @@ from .npc_utility import HedgeObservation, PriceLoadScenario, choose_hedge
 def _trade_cash(room, actor, day, hour):
     if not hasattr(room, "_npc_cash"):
         room._npc_cash, room._npc_cash_cursor = {}, 0
-        room._npc_public_contracts = {}
     if room._npc_cash_cursor > len(room.market.trades):
         raise ValueError("NPC trade ledger moved backwards")
     for trade in room.market.trades[room._npc_cash_cursor:]:
-        key = (trade.delivery_day, trade.period)
-        quantity, value = room._npc_public_contracts.get(key, (0., 0.))
-        room._npc_public_contracts[key] = (quantity + trade.quantity_mwh,
-            value + trade.quantity_mwh * trade.price)
         for trader, sign in ((trade.buyer_id, 1), (trade.seller_id, -1)):
             key = (trader, trade.delivery_day, trade.period)
             room._npc_cash[key] = room._npc_cash.get(key, 0.) + sign * trade.quantity_mwh * trade.price * 1000
@@ -58,13 +53,11 @@ def _declaration(room, actor_id, day, hour, profile, remaining, *, replacing=Fal
     price = round(price, 4)
     _base_q, base_cash = room.contract_book.terms(actor_id, day, hour)
     cash = base_cash + _trade_cash(room, actor_id, day, hour)
-    public_quantity, public_value = room._npc_public_contracts.get((day, hour), (0., 0.))
-    # Final monthly recovery reference is not known during trading. Estimate it
-    # from already-public fills, falling back to the published price curve within
-    # contract bounds. This is an explicit belief, never the final reference or
-    # another participant's private opening-contract price.
-    estimated_contract_reference = min(room.rules.fusion_price_max, max(0.,
-        public_value / public_quantity if public_quantity > 0 else published_reference))
+    # Final monthly recovery reference is not known during trading. The published
+    # hourly curve, clipped to contract bounds, is only an explicit estimate.
+    # Do not use the engine's complete fill ledger: humans only receive a recent
+    # fill window, so its aggregate is not yet an equally available observation.
+    estimated_contract_reference = min(room.rules.fusion_price_max, max(0., published_reference))
     scenarios = tuple(PriceLoadScenario(probability, (planned * load / 4,) * 4,
                         (min(room.rules.spot_price_max, max(room.rules.spot_price_min,
                              reference + offset * uncertainty)),) * 4)
