@@ -213,46 +213,54 @@ def run_enterprise_round(room, round_number):
     eligible = tuple(earliest + timedelta(days=i) for i in range((room.month_end - earliest).days + 1))
     actors = sorted(room._active_ai(), key=lambda actor: sha256(
         f"{room.seed}:{room.trading_day}:{room.current_point}:{actor}".encode()).digest())
+    return sum(run_enterprise_actor(room, actor_id, eligible) for actor_id in actors)
+
+
+def run_enterprise_actor(room, actor_id, eligible):
+    """Execute one actor's existing attended plan, without changing round order.
+
+    This extraction is preparatory. The room still uses synchronous rounds until
+    a journaled arrival gate replaces that call path. Actor state remains local.
+    """
     placed = 0
-    for actor_id in actors:
-        actor = room.participants[actor_id]
-        profile = profile_for(room.seed, actor_id, actor.kind)
-        state = room.npc_states.setdefault(actor_id, EnterpriseState(actor_id))
-        if not state.attend(profile, room.trading_day, room.current_point):
+    actor = room.participants[actor_id]
+    profile = profile_for(room.seed, actor_id, actor.kind)
+    state = room.npc_states.setdefault(actor_id, EnterpriseState(actor_id))
+    if not state.attend(profile, room.trading_day, room.current_point):
+        return 0
+    remaining = room.rules.max_monthly_actions - room.market.actions_used(actor_id)
+    if remaining <= 0:
+        state.status = "quota_exhausted"
+        return 0
+    placed += _revise_plan(room, actor_id, eligible, profile, state, remaining)
+    remaining = room.rules.max_monthly_actions - room.market.actions_used(actor_id)
+    declaration_budget = remaining - min(profile.reserve_actions, remaining // 4)
+    for day in state.select_maturities(eligible, remaining, profile.reserve_actions):
+        if declaration_budget <= 0:
+            break
+        orders = [order for hour in range(room.rules.periods_per_day)
+                  if (order := _declaration(room, actor_id, day, hour, profile, remaining))]
+        state.attempted_maturities.add(day.isoformat())
+        if not orders:
             continue
-        remaining = room.rules.max_monthly_actions - room.market.actions_used(actor_id)
-        if remaining <= 0:
-            state.status = "quota_exhausted"
+        serializable = [{**order, "delivery_day": day.isoformat()} for order in orders]
+        intent = state.intent_id(day, serializable)
+        if intent in state.accepted_intents:
             continue
-        placed += _revise_plan(room, actor_id, eligible, profile, state, remaining)
-        remaining = room.rules.max_monthly_actions - room.market.actions_used(actor_id)
-        declaration_budget = remaining - min(profile.reserve_actions, remaining // 4)
-        for day in state.select_maturities(eligible, remaining, profile.reserve_actions):
-            if declaration_budget <= 0:
-                break
-            orders = [order for hour in range(room.rules.periods_per_day)
-                      if (order := _declaration(room, actor_id, day, hour, profile, remaining))]
-            state.attempted_maturities.add(day.isoformat())
-            if not orders:
-                continue
-            serializable = [{**order, "delivery_day": day.isoformat()} for order in orders]
-            intent = state.intent_id(day, serializable)
-            if intent in state.accepted_intents:
-                continue
-            try:
-                results = room.market.submit_batch(actor_id, orders)
-            except MarketError as error:
-                room.trace(actor_id, "ai", "enterprise_batch", {},
-                    {"delivery_day": day.isoformat(), "orders": serializable},
-                    {"accepted": False, "reason_code": str(error)},
-                    {"policy_id": "enterprise-reconstruction-v1"})
-                continue
-            state.accept(intent, [order.id for order in results])
-            remaining -= int(room.rules.count_submit)
-            declaration_budget -= int(room.rules.count_submit)
-            placed += len(results)
+        try:
+            results = room.market.submit_batch(actor_id, orders)
+        except MarketError as error:
             room.trace(actor_id, "ai", "enterprise_batch", {},
                 {"delivery_day": day.isoformat(), "orders": serializable},
-                {"accepted": True, "order_ids": [order.id for order in results]},
+                {"accepted": False, "reason_code": str(error)},
                 {"policy_id": "enterprise-reconstruction-v1"})
+            continue
+        state.accept(intent, [order.id for order in results])
+        remaining -= int(room.rules.count_submit)
+        declaration_budget -= int(room.rules.count_submit)
+        placed += len(results)
+        room.trace(actor_id, "ai", "enterprise_batch", {},
+            {"delivery_day": day.isoformat(), "orders": serializable},
+            {"accepted": True, "order_ids": [order.id for order in results]},
+            {"policy_id": "enterprise-reconstruction-v1"})
     return placed
