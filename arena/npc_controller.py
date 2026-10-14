@@ -3,13 +3,14 @@
 Reconstruction candidate. Forecasts are synthetic beliefs derived from published
 prices and own production plans, never unreleased physical outcomes.
 """
+from dataclasses import replace
 from datetime import timedelta
 from hashlib import sha256
 from math import floor
 
 from .core import MarketError
 from .npc_schedule import EnterpriseState, profile_for
-from .npc_utility import HedgeObservation, PriceLoadScenario, choose_hedge
+from .npc_utility import HedgeObservation, PriceLoadScenario, choose_hedge, score_hedge
 
 
 def _trade_cash(room, actor, day, hour):
@@ -25,7 +26,7 @@ def _trade_cash(room, actor, day, hour):
     return room._npc_cash.get((actor, day, hour), 0.)
 
 
-def _declaration(room, actor_id, day, hour, profile, remaining, *, replacing=False):
+def _declaration(room, actor_id, day, hour, profile, remaining, *, replacing=False, assessment=None):
     actor = room.participants[actor_id]
     planned = room.planned_meter_hourly(actor_id, day, hour)
     position = room._position(actor_id, day, hour)
@@ -75,6 +76,8 @@ def _declaration(room, actor_id, day, hour, profile, remaining, *, replacing=Fal
         min_contract_price=0.0,
         max_contract_price=room.rules.fusion_price_max)
     choice = choose_hedge(observation, room.spot_rules, actions_remaining=remaining)
+    if assessment is not None:
+        assessment.update(observation=observation, choice=choice)
     quantity = floor((choice.quantity_mwh + 1e-10) * 1000) / 1000
     if quantity < observation.minimum_quantity_mwh:
         return None
@@ -111,8 +114,8 @@ def _revise_plan(room, actor_id, eligible, profile, state, remaining):
             no_exposure = ((side == "buy" and planned <= position + .001) or
                            (side == "sell" and planned >= position - .001) or
                            (side == "both" and abs(planned - position) < .001))
-            cost = int(bool(own) and room.rules.count_cancel) + int(not no_exposure and room.rules.count_submit)
-            if remaining < cost:
+            cancel_cost = int(bool(own) and room.rules.count_cancel)
+            if remaining < cancel_cost:
                 continue
             previous = sum(order.remaining_mwh for order in own)
             if own and no_exposure:
@@ -121,9 +124,28 @@ def _revise_plan(room, actor_id, eligible, profile, state, remaining):
                 priority = sum(order.price * order.remaining_mwh for order in own)
                 candidates.append((priority, day, hour, own, None))
                 continue
-            proposal = _declaration(room, actor_id, day, hour, profile, remaining, replacing=bool(own))
-            if proposal is None:
-                continue  # Missing/unscorable evidence is never a cancellation instruction.
+            assessment = {}
+            proposal = _declaration(room, actor_id, day, hour, profile, remaining,
+                                    replacing=bool(own), assessment=assessment)
+            adverse_pending = 0.
+            observation = assessment.get("observation")
+            if own and observation is not None:
+                # Revalue the ACTUAL remaining old orders, not a newly rejected
+                # quote. Include signed cash as well as quantity, even if both
+                # sides are permitted in the same period by a different rule set.
+                signed_q = sum((1 if order.side == "buy" else -1) * order.remaining_mwh for order in own)
+                signed_cash = sum((1 if order.side == "buy" else -1) * order.remaining_mwh * order.price * 1000 for order in own)
+                pending = replace(observation,
+                    contracts_mwh=tuple(q + signed_q / 4 for q in observation.contracts_mwh),
+                    contract_values_yuan=tuple(c + signed_cash / 4 for c in observation.contract_values_yuan))
+                base_score = score_hedge(observation, 0., room.spot_rules)
+                old_score = score_hedge(pending, 0., room.spot_rules)
+                if base_score.objective_yuan is not None and old_score.objective_yuan is not None:
+                    adverse_pending = old_score.objective_yuan - base_score.objective_yuan
+            if proposal is None or remaining < cancel_cost + int(room.rules.count_submit):
+                if own and adverse_pending > 1e-6:
+                    candidates.append((adverse_pending / 1000, day, hour, own, None))
+                continue  # Unknown scores alone never instruct cancellation.
             average = (sum(order.price * order.remaining_mwh for order in own) / previous
                        if previous else proposal["price"])
             size_change = abs(proposal["quantity_mwh"] - previous)
@@ -170,7 +192,7 @@ def _revise_plan(room, actor_id, eligible, profile, state, remaining):
         key = day.isoformat()
         state.revisions[key] = state.revisions.get(key, 0) + 1
         serializable = ({**proposal, "delivery_day": key} if proposal is not None else
-                        {"delivery_day": key, "period": hour, "action": "cancel_no_exposure"})
+                        {"delivery_day": key, "period": hour, "action": "cancel_unwanted_exposure"})
         intent = state.intent_id(day, [{**serializable, "revision": sum(state.revisions.values())}])
         state.accept(intent, [order.id for order in result])
         room.trace(actor_id, "ai", "enterprise_amendment", {}, serializable,
