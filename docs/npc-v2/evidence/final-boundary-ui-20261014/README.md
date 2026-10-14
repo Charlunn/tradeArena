@@ -28,3 +28,20 @@ Actual own-cloud Chrome at500CSSpx:
 Synthetic room a75a02d7458d is paused/manual, not production. No automatic cross-month
 advance, market orders or full-month browser acceptance are claimed by this check.
 A new exact-fingerprint whole-month run/replay is separately in progress.
+
+## Final-runtime member order flow, 23:43–23:47 UTC
+
+The same isolated manual-clock room was restored after the local server restart.
+A separate synthetic member session logged in and used the visible fusion order
+book at 400 CSS px (ordinary resized/zoomed desktop Chrome, not mobile-device
+emulation). For October30 12:00, the member selected SELL, entered10 MWh and
+284 yuan/MWh, and confirmed once. Order#1 appeared with10 MWh pending;
+remaining actions changed700→699 and available sell quantity29.716→19.716 MWh.
+The member opened the visible quick-cancel dialog, checked that exact order,
+and confirmed once. After the asynchronous pending state, the book showed no
+pending sell quantity, available29.716 MWh and698 remaining actions.
+member-cancel.jpg is the unmodified JPEG screenshot after the verified result.
+No duplicate submission or cancellation was used. This is a bounded actual UI
+order/cancel check on the final runtime, not a full-month browser run or evidence
+of autonomous advancement in this manual-clock fixture. The earlier timed-room
+check remains explicitly pinned to its prior849565 runtime.
