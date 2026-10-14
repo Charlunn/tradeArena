@@ -100,6 +100,11 @@ def score_hedge(obs: HedgeObservation, quantity_mwh: float, spot_rules) -> Hedge
     A pending settlement reference yields an explicit unscorable result.
     """
     _validate(obs)
+    if spot_rules:
+        for key in ("user_over", "user_under", "generator_over", "generator_under"):
+            item = spot_rules["recovery"][key]
+            if any(not isfinite(item[name]) or not 0 <= item[name] <= 1 for name in ("k", "lambda")):
+                raise ValueError("invalid recovery parameters")
     limit = max(0.0, obs.quantity_limit_mwh - obs.working_same_side_mwh)
     if not isfinite(quantity_mwh) or not 0 <= quantity_mwh <= limit + 1e-9:
         raise ValueError("quantity exceeds unreserved planning limit")
@@ -111,19 +116,26 @@ def score_hedge(obs: HedgeObservation, quantity_mwh: float, spot_rules) -> Hedge
     for scenario in obs.scenarios:
         points = []
         for i in range(4):
+            value = obs.contract_values_yuan[i] + delta * obs.quote_price * 1000
+            if not isfinite(value):
+                raise ValueError("nonfinite hypothetical contract value")
             row = volume_difference_point(
                 scenario.meters_mwh[i], obs.contracts_mwh[i] + delta,
-                obs.contract_values_yuan[i] + delta * obs.quote_price * 1000,
+                value,
                 scenario.prices_yuan_per_kwh[i], spot_rules, obs.subject_type,
                 fallback_reference=fallback, min_contract_price=obs.min_contract_price,
                 max_contract_price=obs.max_contract_price)
             if row["recovery_pending"]:
                 return HedgeChoice(quantity_mwh, None, None, None, "missing_reference")
+            if not isfinite(row["total_yuan"]):
+                raise ValueError("nonfinite hypothetical settlement")
             points.append(row["total_yuan"])
         costs.append((fsum(points), scenario.probability))
     mean = fsum(cost * probability for cost, probability in costs)
     tail = upper_tail_mean(costs, obs.tail_probability)
     objective = mean + obs.risk_aversion * max(0.0, tail - mean)
+    if not all(isfinite(v) for v in (mean, tail, objective)):
+        raise ValueError("nonfinite utility score")
     return HedgeChoice(quantity_mwh, mean, tail, objective, "hypothetical_fill")
 
 
