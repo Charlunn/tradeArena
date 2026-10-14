@@ -745,6 +745,12 @@ class TrainingRoom:
         return sum(prior)/len(prior) if prior else self.rules.fusion_price_min
 
     def _ai_orders(self, round_number: int) -> int:
+        if self.physical_options.get("npc_policy") == "enterprise-reconstruction-v1":
+            from .npc_controller import run_enterprise_round
+            return run_enterprise_round(self, round_number)
+        return self._legacy_ai_orders(round_number)
+
+    def _legacy_ai_orders(self, round_number: int) -> int:
         day = self.earliest_delivery
         if (day is None or not self.market.is_trading_day or not self.started or
                 self.finished or not 40 <= self.current_point < 60):
