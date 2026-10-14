@@ -229,6 +229,7 @@ class TrainingRoom:
         self.current_point = 0
         self.ai_rounds_today = 0
         self.npc_arrival_cursor = 0
+        self.request_receipts = {}
         self.started = False
         self.finished = False
         self.room_id: str | None = None
