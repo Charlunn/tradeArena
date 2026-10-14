@@ -38,3 +38,17 @@ Fingerprint `8e2016b0bceb20ce1a17dda39d76cc74760951206a622bc0ce2252e09570f2c4` n
 - Source archive SHA256 remained `96f6506ed8f19e88e4574158d3bc633e048cdcab54af2164a3add6ee4b27a79a`
 
 See `scripts/npc_recovery/check_factory_cache.py` and `evidence/current-factory-cache-20261014.json`. No runtime implementation changed for this measurement. This is completed-room kernel verification only; it does not cover browser/service restart, cache build contention, live-room recovery, or concurrent load. A roughly 76-second cache load is an improvement over full replay, not instant startup or final performance acceptance. The option remains disabled by default.
+
+## Public-belief runtime measurement (2026-10-14 23:36 UTC)
+
+Pinned runtime849565, before the later cross-month projection-boundary correction:
+independent authoritative restore and inventory comparison697.77s; derived cache
+build491.56s; cache805401430bytes. Separate-process successful cache hit took72.34s
+and73.71s including exact inventory checks, peak2460936KiB (about2.35GiB). Source
+archive remained unchanged. See evidence/public-belief-cache-20261014.json.
+
+This closes that measured experiment, not general performance acceptance. It is a
+completed-room, trusted local derived cache, disabled by default, not an instant
+startup guarantee or live/concurrent browser measurement. The new a44985 runtime
+will reject this older fingerprint cache as designed; no compatibility bypass is
+made. Its authoritative month run/replay is being independently verified.
