@@ -90,3 +90,22 @@ orders after a single clock step, per-account quota/capacity, desktop/narrow
 submit/cancel and process restart. No AI-round button was used. See NARROW-UI.md
 for a discovered and fixed legacy CSS bug; the full current engine still awaits
 replay and final market acceptance. No merge/release/default-policy change.
+
+## Latest verified checkpoint: 2026-10-14 22:46 UTC
+
+The df72 runtime's independent 31-day authoritative replay has now PASSED:
+681.94 seconds, 1.75 GiB peak RSS. All compared inventory fields matched,
+including 344734 orders, 234172 trades, events, actor states, factory plans and
+two selected final statements. Raw archive bytes remained unchanged. See
+`evidence/solar-enterprise-month-replay-20261014.json`.
+
+Denominator clarification: the 1350 registered physical entities include 310
+retail customers without independent trading seats. Among the 1040 claimable
+trading subjects, the configured attention counts are 625 opening, 324 periodic,
+91 active (60.10%,31.15%,8.75%). The 763 actors with orders are 73.37% of those
+1040, not an observation that all 1350 independently trade. This configuration
+is synthetic, not fitted to the user's market.
+
+Public weather/notice-to-future-price beliefs are being integrated in a separate
+candidate. The df72 replay is evidence for df72 only, not the changed candidate.
+No merge, release or full completion is claimed.
