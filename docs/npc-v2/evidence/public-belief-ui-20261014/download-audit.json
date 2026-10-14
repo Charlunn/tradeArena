@@ -1,0 +1,18 @@
+{
+  "source": "actual browser XLSX download",
+  "rows": 96,
+  "quarter_sequence_complete": true,
+  "original_total_yuan": "340344.12",
+  "recovery_yuan": "37271.90",
+  "matches_visible_bill": true,
+  "premature_final_amounts": false,
+  "sha256": "c50331de1f324acaab7f027196864716367e23a1b774f99793bf1bd77585e728",
+  "unrounded_column_sums": {
+    "表计电量MWh": "1711.445224088887791",
+    "现货电费元": "303072.2253573331312",
+    "合同结算项元": "0",
+    "回收费用元": "37271.8950447562755",
+    "原账元": "340344.1204020894069",
+    "月末调整元": "0"
+  }
+}

@@ -109,3 +109,16 @@ is synthetic, not fitted to the user's market.
 Public weather/notice-to-future-price beliefs are being integrated in a separate
 candidate. The df72 replay is evidence for df72 only, not the changed candidate.
 No merge, release or full completion is claimed.
+
+## Public-belief candidate checkpoint: 2026-10-14 23:10 UTC
+
+Runtime849565 completed the fresh 1350-subject,2976-point month:344722 orders,
+233995 trades,714.71s including daily saves,1.76GiB peak RSS. Factory choices
+are542 avoid-peak and592 normal. Its independent replay is running; not yet
+passed. Source was verified remotely at5bd7ef65871cb5b078b46b65945906763f82b70c.
+
+A fresh timed browser room demonstrated NPC orders without manual AI/tick,
+member60MWh submit/cancel, live clocks, final short-exercise settlement and a
+valid96-quarter Excel download. See evidence/public-belief-ui-20261014/README.md
+for exact observations and limits. Public beliefs are recorded in actual
+arrival decisions. No merge/release/default switch.
