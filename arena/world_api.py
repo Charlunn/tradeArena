@@ -380,6 +380,10 @@ def handle_request(method, parts, query, body, account, directory=None, *, serve
         action = parts[4] if len(parts) == 5 else None; status = 200
         request_identity = None
         seat = None
+        if method == "POST" and action == "receipt-status":
+            _, seat = identity(room, rid, account, data)
+            if not seat: raise PermissionError("请选择或分配本人主体")
+            return 200, {"request_receipt": server.request_receipts.status(room, seat, body.get("request_id"))}
         if method == "POST" and isinstance(body, dict):
             request_identity = server.request_receipts.identity("world", action, body)
             if request_identity is not None:
