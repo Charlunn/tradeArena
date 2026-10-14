@@ -1,0 +1,35 @@
+{
+  "status": "browser_archive_replay_verified",
+  "engine_fingerprint": "a7aca92bee58c340a27d342213617ff278328728acf1321527fcd4fea2e4d831",
+  "seconds": 11.562994719999551,
+  "archive_sha256": "24d5392262bfcd9038f5089587116c4acc5cd242ffd02ff3eb07f3a11cb5bea6",
+  "cursor": {
+    "trading_day": "2026-10-28",
+    "is_trading_day": true,
+    "current_point": 55,
+    "started": true,
+    "finished": false,
+    "arrival_microseconds": 13615743561
+  },
+  "orders": 4298,
+  "trades": 1970,
+  "command_counts": {
+    "join": 1,
+    "start": 1,
+    "arrivals": 48,
+    "tick": 15,
+    "submit": 1,
+    "cancel_period": 1
+  },
+  "events_sha256": "f4022ce378345731f0fb3795875f47bcb954c0c3eb086451af5413aa2dee45f9",
+  "queue_sha256": "5d466837b7970486da5dddfe774654edf60f4543503f1cb2b3e0daed6195c43d",
+  "member_actions": 2,
+  "member_order": {
+    "id": 4296,
+    "agent_id": "load_cement_002",
+    "quantity_mwh": 1.0,
+    "remaining_mwh": 1.0,
+    "status": "cancelled"
+  },
+  "restored_running": false
+}
