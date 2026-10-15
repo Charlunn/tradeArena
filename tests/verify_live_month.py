@@ -59,6 +59,9 @@ for order in room.market.orders.values():
 assert max(room.market.actions_used(actor) for actor in room.seats)<=room.rules.max_monthly_actions
 save_room('livemonth001',room,directory=OUT)
 expected=hashes(room)
+if os.environ.get("PERFORMANCE_EQUIVALENCE")=="1":
+ baseline=json.loads((ROOT/"tests/reference/live_baseline_hashes.json").read_text())
+ assert expected==baseline, "performance changes altered baseline economic hashes"
 result={**metadata,'finished':room.finished,'points':room.physical.step,'entities':len(room.roster),'trading_seats':len(room.seats),'orders':len(room.market.orders),'fusion_trades':len(room.market.trades),'opening_matched_mwh':sum(v['quantity_units'] for v in room.preseason['results'].values())/1e9,'max_actions':max(room.market.actions_used(actor) for actor in room.seats),'seconds':time.monotonic()-began,'process_peak_bytes':peak_bytes(),'hashes':expected}
 save('simulation.json',result);print('SIMULATION COMPLETE',json.dumps(result),flush=True)
 del room;gc.collect();began=time.monotonic()
