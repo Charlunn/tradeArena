@@ -113,7 +113,10 @@ def main():
         assert result['engine_fingerprint'] == ENGINE_FINGERPRINT, 'different engine; do not reinterpret archive'
         before = sha256(archive.read_bytes()).hexdigest()
         assert before == result['archive_sha256']
+        from scripts.npc_recovery.market_behavior_audit import install_submit_observer
+        finish_observation = install_submit_observer()
         room = load_room(global_room, directory=global_root)
+        behavior_audit = finish_observation(room)
         actual = inventory(room)
         for key, value in actual.items():
             assert value == result[key], f'authoritative replay mismatch: {key}'
@@ -138,6 +141,7 @@ def main():
                  'invalid_order_quantity_or_price': len(invalid_orders),
                  'maximum_order_quantity_mwh': room.rules.max_order_quantity_mwh}
         (global_root / 'economic-audit.json').write_text(json.dumps(audit, indent=2)+'\n')
+        (global_root / 'behavior-audit.json').write_text(json.dumps(behavior_audit, indent=2)+'\n')
         result.update(status='full_month_authoritative_replay_passed',
                       replay_seconds=time.monotonic()-started,
                       replay_end_rss_kib=rss_kib(),
