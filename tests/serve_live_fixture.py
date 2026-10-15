@@ -11,6 +11,22 @@ from arena.config import load_rules_for_date
 from tests.unified_fixture import WorldAPITestCase
 import arena.server as server
 p=argparse.ArgumentParser();p.add_argument('--port',type=int,default=18785);p.add_argument('--full',action='store_true');p.add_argument('--empty',action='store_true');p.add_argument('--npc',action='store_true');args=p.parse_args()
+# Fixture-only timing: preserve behavior and distinguish CPU work from lock wait.
+if args.npc:
+ import time,threading,json
+ def measured(name,fn):
+  def call(*a,**kw):
+   started=time.perf_counter()
+   try:return fn(*a,**kw)
+   finally:
+    elapsed=time.perf_counter()-started
+    if elapsed>=.05:print('STAGE '+json.dumps({'name':name,'seconds':round(elapsed,4),'thread':threading.current_thread().name}),flush=True)
+  return call
+ server.deepcopy=measured('deepcopy',server.deepcopy)
+ server.save_room=measured('save_room',server.save_room)
+ TrainingRoom.snapshot=measured('snapshot',TrainingRoom.snapshot)
+ TrainingRoom.advance_arrivals=measured('advance_arrivals',TrainingRoom.advance_arrivals)
+ server._advance_clock_once=measured('advance_clock_once',server._advance_clock_once)
 with TemporaryDirectory(prefix='live-ui-') as td:
  root=Path(td);management=Management(root/'management.json');data=management.read()
  for user in ['organizer','buyer','seller','buyer2']:
