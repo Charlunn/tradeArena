@@ -10,11 +10,16 @@ from arena.room import TrainingRoom,token_hash
 from arena.config import load_rules_for_date
 from tests.unified_fixture import WorldAPITestCase
 import arena.server as server
-p=argparse.ArgumentParser();p.add_argument('--port',type=int,default=18785);p.add_argument('--full',action='store_true');args=p.parse_args()
+p=argparse.ArgumentParser();p.add_argument('--port',type=int,default=18785);p.add_argument('--full',action='store_true');p.add_argument('--empty',action='store_true');args=p.parse_args()
 with TemporaryDirectory(prefix='live-ui-') as td:
  root=Path(td);management=Management(root/'management.json');data=management.read()
  for user in ['organizer','buyer','seller','buyer2']:
   management.create_account(data,user,'fixture-password-123',user,'super_admin' if user=='organizer' else 'member','assigned')
+ if args.empty:
+  management.save(data)
+  sys.argv=['arena.server','--host','127.0.0.1','--port',str(args.port),'--home','room','--data-dir',str(root)]
+  server.main()
+  raise SystemExit
  rid='fixture00001';data['room_id']=rid;day=date(2026,10,1)
  room=TrainingRoom(load_rules_for_date(day),day,73,token_hash(management.room_token(data,rid,'organizer')),token_hash('fixture-invite'),
    roster_saved=None if args.full else WorldAPITestCase.small_roster(),roster_settings={'physical_quantity_multiplier':30 if args.full else 1},training_end_day=date(2026,10,3),clock_options={'mode':'timed','trading_seconds':300,'preparation_seconds':30,'auto_continue':True},physical_options={'npc_enabled':False})

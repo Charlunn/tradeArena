@@ -1,11 +1,11 @@
 /* Actual multi-browser visible-book acceptance; synthetic accounts only. */
 const {chromium}=require('playwright'),{spawn}=require('node:child_process'),fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
 const root=path.resolve(__dirname,'..'),out=path.join(root,'output/live-market-ui');fs.mkdirSync(out,{recursive:true});
-const port=18785,origin='http://127.0.0.1:'+port;let browser;const log=fs.openSync(path.join(out,'service.log'),'w');const server=spawn(process.env.PYTHON||'python',['tests/serve_live_fixture.py','--port',String(port)],{cwd:root,stdio:['ignore',log,log]});
+const port=18785,origin='http://127.0.0.1:'+port;let browser,emptyServer;const log=fs.openSync(path.join(out,'service.log'),'w');const server=spawn(process.env.PYTHON||'python',['tests/serve_live_fixture.py','--port',String(port)],{cwd:root,stdio:['ignore',log,log]});
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 (async()=>{for(let i=0;i<90;i++){try{if((await fetch(origin+'/api/manage/bootstrap')).ok)break;}catch{}if(server.exitCode!==null)throw Error('fixture exited');await sleep(500);}
  browser=await chromium.launch({headless:true,chromiumSandbox:true});const errors=[],timings={};
- async function login(user){const c=await browser.newContext({viewport:{width:1440,height:900}}),p=await c.newPage();p.on('pageerror',e=>errors.push(e.message));await p.goto(origin+'/login');await p.getByRole('textbox',{name:'训练账号'}).fill(user);await p.locator('input[type=password]').first().fill('fixture-password-123');await p.getByRole('button',{name:/^登\s*录$/}).click();await p.waitForURL('**/manage');return {c,p};}
+ async function login(user,where=origin){const c=await browser.newContext({viewport:{width:1440,height:900}}),p=await c.newPage();p.on('pageerror',e=>errors.push(e.message));await p.goto(where+'/login');await p.getByRole('textbox',{name:'训练账号'}).fill(user);await p.locator('input[type=password]').first().fill('fixture-password-123');await p.getByRole('button',{name:/^登\s*录$/}).click();await p.waitForURL('**/manage');return {c,p};}
  const admin=await login('organizer'),buyer=await login('buyer'),seller=await login('seller');
  await admin.p.getByRole('button',{name:'开赛',exact:true}).click();await admin.p.waitForFunction(()=>document.querySelector('#message').textContent.includes('比赛已开始'),null,{timeout:90000});
  for(const x of [buyer,seller]){await x.p.getByRole('button',{name:'进入融合交易房间',exact:true}).click();await x.p.getByRole('link',{name:'滚动撮合交易申报',exact:true}).click();await x.p.locator('[data-room-trade="12"]').waitFor();}
@@ -37,8 +37,11 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
  await seller.p.getByRole('button',{name:'确 定',exact:true}).click();await seller.p.locator('#room-quick-form').waitFor({state:'hidden'});
  await buyer.c.setOffline(false);const reconnectStart=Date.now();await buyer.p.waitForFunction(()=>document.querySelector('[data-row-hour="10"]')?.textContent.includes('282'),null,{timeout:15000});timings.reconnect_to_current_book_ms=Date.now()-reconnectStart;assert.equal(posts,0);
  await buyer.p.screenshot({path:path.join(out,'reconnected-current-book.png')});
- assert.equal(await admin.p.locator('#clock-mode').inputValue(),'timed');await admin.p.locator('#clock-pace').selectOption('custom');await admin.p.locator('#clock-speed').fill('90');assert.match(await admin.p.locator('#setup-summary').innerText(),/90.00/);
- await admin.p.screenshot({path:path.join(out,'custom-automatic-speed.png')});
+ const emptyOrigin='http://127.0.0.1:18786';emptyServer=spawn(process.env.PYTHON||'python',['tests/serve_live_fixture.py','--port','18786','--empty'],{cwd:root,stdio:['ignore',log,log]});
+ for(let i=0;i<60;i++){try{if((await fetch(emptyOrigin+'/api/manage/bootstrap')).ok)break;}catch{}await sleep(500);}
+ const setup=await login('organizer',emptyOrigin);await setup.p.locator('#create-room').waitFor();assert.equal(await setup.p.locator('#clock-mode').inputValue(),'timed');await setup.p.locator('#clock-pace').selectOption('custom');await setup.p.locator('#clock-speed').fill('90');await setup.p.locator('#clock-preparation-seconds').fill('45');assert.match(await setup.p.locator('#setup-summary').innerText(),/90.00/);
+ await setup.p.screenshot({path:path.join(out,'custom-automatic-speed.png')});
+ const creation=setup.p.waitForResponse(r=>new URL(r.url()).pathname==='/api/manage/room'&&r.request().method()==='POST');await setup.p.getByRole('button',{name:'开培训房间',exact:true}).click();const created=await creation;assert.ok(created.ok());const configured=(await created.json()).room.clock;assert.equal(configured.mode,'timed');assert.equal(configured.trading_seconds,200);assert.equal(configured.preparation_seconds,45);assert.equal(configured.auto_continue,true);await setup.c.close();
  assert.deepEqual(errors,[]);fs.writeFileSync(path.join(out,'result.json'),JSON.stringify({passed:true,timings,scope:'small-room real browsers, pre-opening draft retained, auto opening, committed remote bid/fill/cancel visibility, draft preservation and reconnect without resubmission; not full-scale performance certification'},null,2));
  for(const x of [admin,buyer,seller])await x.c.close();
-})().catch(e=>{console.error(e);fs.writeFileSync(path.join(out,'failure.txt'),String(e.stack));process.exitCode=1;}).finally(async()=>{if(browser)await browser.close();server.kill();fs.closeSync(log);});
+})().catch(e=>{console.error(e);fs.writeFileSync(path.join(out,'failure.txt'),String(e.stack));process.exitCode=1;}).finally(async()=>{if(browser)await browser.close();server.kill();emptyServer?.kill();fs.closeSync(log);});
