@@ -36,21 +36,6 @@ if args.npc:
  TrainingRoom.snapshot=measured('snapshot',TrainingRoom.snapshot)
  TrainingRoom.advance_arrivals=measured('advance_arrivals',TrainingRoom.advance_arrivals)
  server._advance_clock_once=measured('advance_clock_once',server._advance_clock_once)
- # Diagnostic-only profiling of the two remaining measured long stages.
- import cProfile,pstats,io
- def profiled(name,fn):
-  def call(*a,**kw):
-   profile=cProfile.Profile();started=time.perf_counter();profile.enable()
-   try:return fn(*a,**kw)
-   finally:
-    profile.disable()
-    if time.perf_counter()-started>1:
-     stream=io.StringIO();pstats.Stats(profile,stream=stream).sort_stats('cumulative').print_stats(22)
-     print('PROFILE '+name+' '+threading.current_thread().name+'\n'+stream.getvalue(),flush=True)
-  return call
- TrainingRoom._commit_interval=profiled('commit_interval',TrainingRoom._commit_interval)
- server.DecisionStore.append=profiled('decision_index_append',server.DecisionStore.append)
-
 with TemporaryDirectory(prefix='live-ui-') as td:
  root=Path(td);management=Management(root/'management.json');data=management.read()
  for user in ['organizer','buyer','seller','buyer2']:
