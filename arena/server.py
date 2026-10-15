@@ -823,11 +823,15 @@ def _advance_clock_once(room: TrainingRoom, room_id: str) -> TrainingRoom:
     """Consume and atomically persist one tick through the existing tick path."""
     if room.clock.error:
         raise ValueError("clock stopped after an error; inspect the saved room")
-    if not room.started or room.finished or room.clock.phase not in {"trading", "delivery"}:
+    if not room.started or room.finished or room.clock.phase not in {"preparation", "trading", "delivery"}:
         raise ValueError("room clock is not in an active phase")
 
     def advance(candidate):
-        candidate.advance_tick()
+        if candidate.clock.phase == "preparation":
+            while candidate.current_point < 40:
+                candidate.advance_tick()
+        else:
+            candidate.advance_tick()
         candidate.clock.reset_interval()
 
     return _clock_candidate(room, room_id, advance)
@@ -973,6 +977,8 @@ class ArenaHandler(BaseHTTPRequestHandler):
     home_page = "index.html"
 
     def handle_one_request(self):
+        self._pending_json = None
+        self._defer_json = True
         self._response_started = False
         self._transport_failed = False
         self._transport_error = None
@@ -985,6 +991,14 @@ class ArenaHandler(BaseHTTPRequestHandler):
                 self._transport_failure(error)
             else:
                 raise
+        finally:
+            # do_GET/do_POST have left every economic/management lock. Slow
+            # sockets must not retain room locks or admitted trading tickets.
+            self._defer_json = False
+            pending = self._pending_json
+            self._pending_json = None
+            if pending is not None and not self._response_started:
+                self._emit_json(*pending)
 
     def send_response(self, code, message=None):
         if getattr(self, "_response_started", False):
@@ -1018,9 +1032,15 @@ class ArenaHandler(BaseHTTPRequestHandler):
 
     def _json(self, status: int, payload: dict, *, retry_after: int | None = None) -> None:
         self._release_arrival()
-        if getattr(self, "_response_started", False):
+        if getattr(self, "_response_started", False) or getattr(self, "_pending_json", None) is not None:
             return
         data = json.dumps(payload, ensure_ascii=False, allow_nan=False).encode("utf-8")
+        if getattr(self, "_defer_json", False):
+            self._pending_json = (status, data, retry_after)
+            return
+        self._emit_json(status, data, retry_after)
+
+    def _emit_json(self, status, data, retry_after):
         self.send_response(status)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Cache-Control", "no-store")
@@ -1141,8 +1161,7 @@ class ArenaHandler(BaseHTTPRequestHandler):
             if not self._write(f'id: {previous}\nevent: resync\ndata: {{}}\n\n'.encode()):
                 return
             self.wfile.flush()
-            expiry = monotonic() + 60
-            while monotonic() < expiry and not CLOCK_STOP.is_set():
+            while not CLOCK_STOP.is_set():
                 current = LIVE_EVENTS.wait(room_id, previous)
                 with ROOM_LOCK:
                     room = ROOMS.get(room_id)
@@ -1429,7 +1448,7 @@ class ArenaHandler(BaseHTTPRequestHandler):
                 room = TrainingRoom(rules, start_day, seed,
                                     token_hash(host_token), token_hash(invite_code),
                                     body.get("scenario_controls"),
-                                    clock_options=body.get("clock"),
+                                    clock_options=body.get("clock", {"mode":"timed", "preparation_seconds":60, "auto_continue":True}),
                                     horizon_days=body.get("horizon_days"),
                                     training_end_day=date.fromisoformat(body["training_end_day"]) if body.get("training_end_day") else None,
                                     physical_options=body.get("physical_options"))
@@ -1835,7 +1854,7 @@ class ArenaHandler(BaseHTTPRequestHandler):
                 host_token = MANAGEMENT.room_token(data, room_id, account["username"])
                 room = TrainingRoom(load_rules_for_date(start_day), start_day, seed,
                                     token_hash(host_token), token_hash(token_urlsafe(24)),
-                                    clock_options=body.get("clock"),
+                                    clock_options=body.get("clock", {"mode":"timed", "preparation_seconds":60, "auto_continue":True}),
                                     horizon_days=body.get("horizon_days"),
                                     training_end_day=date.fromisoformat(body["training_end_day"]) if body.get("training_end_day") else None,
                                     physical_options=options,

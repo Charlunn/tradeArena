@@ -223,7 +223,7 @@ def create(server, data, account, body):
         raise ValueError("单交割日训练的起始交易日不能是休市日，请选择工作日交易日的D+2交割日期")
     room = TrainingRoom(rules, start, server.strict_int(body.get("seed", 42)),
                         token_hash(Management.room_token(data, rid, account["username"])), token_hash(token_urlsafe(24)),
-                        clock_options=body.get("clock"), horizon_days=server.strict_int(horizon) if horizon is not None else None,
+                        clock_options=body.get("clock", {"mode":"timed", "preparation_seconds":60, "auto_continue":True}), horizon_days=server.strict_int(horizon) if horizon is not None else None,
                         training_end_day=end,
                         physical_options={"scenario": scenario, "npc_enabled": bool(body.get("scripted_opponent", True))})
     room.managed, room.room_id, room.record_decisions = True, rid, True

@@ -38,5 +38,5 @@ def capture_frame(room, now, reserved=None):
 
 def is_due(clock, now):
     """Read only: never consume a deadline before the admission gate allows it."""
-    return (clock.running and clock.phase in {"trading", "delivery"} and
+    return (clock.running and clock.phase in {"preparation", "trading", "delivery"} and
             clock._remaining(now) <= 0)

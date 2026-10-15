@@ -284,6 +284,8 @@ class TrainingRoom:
             self.clock.sync("review", 20)
         elif not self.started:
             self.clock.sync("waiting", 0)
+        elif self.current_point < 10 * self.rules.points_per_period:
+            self.clock.sync("preparation", 0)
         elif self.current_point >= 10 * self.rules.points_per_period + 20:
             self.clock.sync("delivery", 20)
         else:
@@ -440,14 +442,14 @@ class TrainingRoom:
         self.started = True
         self.commands.append({"type": "start"})
         self._open_day()
-        self.clock.begin()
+        self.clock.begin("preparation" if self.current_point < 40 else "trading")
         self.sync_clock()
 
     def _open_day(self) -> None:
-        # Room training begins at 10:00; no AI orders are inserted before access.
+        # Publish only realized intervals before the daily preparation barrier.
         from .day_ahead import clear_day
         self.day_ahead_results[self.trading_day.isoformat()] = clear_day(self, self.trading_day)
-        self.current_point = 10 * self.rules.points_per_period
+        self.current_point = (9 if self.clock.preparation_seconds > 0 else 10) * self.rules.points_per_period
         self.public_spot.setdefault(self.trading_day.isoformat(), [])
         for point in range(self.current_point):
             self._commit_interval(self.trading_day, point)
@@ -456,7 +458,7 @@ class TrainingRoom:
         if self.uses_enterprise_arrivals:
             from .npc_arrival_adapter import initialize_day
             initialize_day(self)
-        elif self.physical_options.get("npc_policy") == "enterprise-reconstruction-v1":
+        elif self.current_point >= 40 and self.physical_options.get("npc_policy") == "enterprise-reconstruction-v1":
             # Opening attention is part of the deterministic day transition;
             # NPC activity must not depend on a human clicking "run AI".
             self.last_ai_point = self.current_point
