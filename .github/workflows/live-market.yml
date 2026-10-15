@@ -31,10 +31,14 @@ jobs:
           python tests/check_live_http.py
           python tests/check_preseason_http.py
       - name: Verify real browser workflow
-        run: node tests/browser_live_market.cjs
+        run: |
+          node tests/browser_live_market.cjs
+          node tests/browser_live_scale.cjs
       - name: Preserve acceptance evidence
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: live-market-browser-evidence
-          path: output/live-market-ui
+          path: |
+            output/live-market-ui
+            output/live-scale-ui
