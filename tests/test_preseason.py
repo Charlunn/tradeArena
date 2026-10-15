@@ -22,6 +22,23 @@ def make_room(npc=False):
 
 
 class PreseasonTests(unittest.TestCase):
+    def test_exact_capacity_and_short_side_rule(self):
+        from dataclasses import replace
+        from arena.preseason import _limits
+        r=make_room();r.rules=replace(r.rules,max_user_contract_to_forecast_ratio=1.)
+        with patch.object(r,'_initial_contract_forecast',return_value=10.):
+            limits,basis=_limits(r)
+            self.assertEqual(limits['load_cement_002']['2026-10:00'],30)
+        r.training_end_day=r.start_day
+        with patch.object(r,'_initial_contract_forecast',return_value=1.):
+            self.assertEqual(_limits(r)[0]['load_cement_002']['2026-10:00'],1)
+        with patch.object(r,'_initial_contract_forecast',return_value=.999):
+            self.assertEqual(_limits(r)[0]['load_cement_002']['2026-10:00'],0)
+        bids=[dict(actor=a,side=side,price_ticks=p,quantity_units=q) for a,side,p,q in [('a','buy',100,10),('b','buy',90,10),('c','sell',50,10)]]
+        result=clear_product(bids)
+        self.assertEqual(result['price_ticks_fraction'],[75,1])
+        self.assertEqual(result['allocations']['b'],0)
+
     def test_prorata_permutation_and_price(self):
         bids=[dict(actor=a,side=s,price_ticks=p,quantity_units=q) for a,s,p,q in [('b1','buy',100,10),('b2','buy',100,30),('s','sell',80,20)]]
         result=clear_product(bids)

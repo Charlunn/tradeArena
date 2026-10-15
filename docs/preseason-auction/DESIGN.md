@@ -1,6 +1,6 @@
 # Optional pre-fusion centralized auction
 
-Status: researched design, not yet implemented or accepted. 2026-10-15.
+Status: implementation candidate; full browser and scale acceptance still pending. 2026-10-15.
 
 ## Evidence and authority
 
@@ -25,7 +25,7 @@ Products are grouped by calendar month and hour across the configured training d
 
 - Same visible declaration form, precision, forecast/capacity basis and deadline for humans/NPCs.
 - All rows submitted as one validated replacement revision; invalid input leaves the previous revision intact. Submission receipts and retry identity prevent duplicate replacement or ambiguous feedback.
-- One side per actor/product; sellers cannot self-match and retail customers cannot trade independently of their retailer. VPP direction is explicit per product.
+- One side per actor/product; sellers cannot self-match and retail customers cannot trade independently of their retailer. This first version treats VPP as a buyer in preseason, as explicitly shown in the notice. General two-way VPP preseason bidding is out of this version.
 - Validate own forecast/capability, existing net cover, already reserved declarations, quantity integer MWh, price tick and announced bounds. Forecast is not realized metered energy.
 - Before close, participants can see only their own bid and status; no other actor's quotes, volumes, ranking or demand/supply aggregate leaks via HTML/API/downloads/public display. Organizer sees readiness, not hidden individual strategy in participant mode.
 - Excel import validates schema, room/actor/product ownership, duplicates, non-finite values, dates, bounds and quantity precision; protected metadata is generated anew. No formulas executed, macros/links ignored/rejected, ZIP expansion bounded. Preview and one confirmation before replacement. Zero quantity clears a row; skipping entire stage is allowed.
@@ -38,7 +38,7 @@ Determine maximum feasible traded volume and compatible marginal price interval 
 
 Allocate better-price tiers in full; marginal tiers proportionally. Deterministic rounding residual uses an announced participant-stable rule independent of arrival time. Prefer exact decimal/rational quantities throughout allocation and daily split; all outputs conserve both sides at chosen settlement precision. Clear empty sides/no overlap as a successful zero-volume outcome. Repeated close is idempotent, never creates contracts twice. No self trade; one-side-per-product simplifies matching.
 
-One result price per monthly-hour product, with signed buyer/seller daily contracts at that price; pass through existing position, cash, gross-reference, exposure/recovery and final settlement mechanisms. Do not post final month cash at pre-auction time. All contracts must be inside the same replayable room transaction as the close result. Save failure publishes neither partial fills nor a closed phase.
+One result price per monthly-hour product. Register signed daily allocations ONLY in the compact opening book, replacing synthetic random cover; never also register Market trades. Preserve authoritative paired matches separately. The zero-net clearing intermediary is not an outside buyer/seller. Fusion action/gross limits cover fusion submissions; opening cover consumes portfolio capacity. Reuse existing position/cash/reference/recovery/settlement mechanisms. Do not post final month cash at pre-auction time. All contracts must be inside the same replayable room transaction as the close result. Save failure publishes neither partial fills nor a closed phase.
 
 ## NPCs
 
@@ -56,3 +56,12 @@ NPC sealed bid plans use participant-local production/load forecasts, known scen
 ## Separate immediate corrections
 
 The enterprise NPC standalone `ai-round` button is obsolete: these rooms use shared-clock attendance. Hide and guard it for enterprise mode, retain baseline only, show shared-clock instruction. Existing terminal room restore failure must stop auto-polling; startup should preflight incompatible archives without modifying them. These static/launcher corrections preserve the released economic fingerprint and are separate from the auction engine change.
+
+## Candidate-specific numerical conventions
+
+- Declaration quantity integer MWh; allocation unit1e-9MWh; proportional tails largest remainder with stable actor key, never arrival time. Pairwise dated splits aggregate before float conversion. Quarter settlement divides hourly quantities by4 without re-rounding.
+- Crossing example: buy10@100+20@70; sell10@80+20@90 yields10at85, midpoint of the common vertical interval80–90 (declared discrete simulation convention).
+- Short-side exhaustion example: buy10@100+10@90; sell10@50 yields10at75, mean of accepted lowest-buy100/highest-sell50 under the no-intersection rule. The90bid remains unmatched despite exceeding the resulting price. This is price-priority with finite supply and the explicit accepted-quote-midpoint convention, not a claim of a Walrasian equilibrium or of filling every bid better than final price in the no-intersection case.
+- Limits are conservatively derived from minimum own daily forecast in the product×announced coverage ratio×datecount, floored to integerMWh; exact integers remain eligible. Display the own-forecast basis.
+- Before final release confirm these staircase conventions against a real outcome sample if available; do not present them as a fully calibrated real exchange.
+- Aggregate opening-book entries use a zero-net clearing account; matched volume and two-sided allocated volume are distinct. No nonzero contracts outside the training interval; zero padding is not counted as a contract.
