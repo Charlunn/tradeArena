@@ -20,8 +20,17 @@ if args.npc:
    try:return fn(*a,**kw)
    finally:
     elapsed=time.perf_counter()-started
-    if elapsed>=.05:print('STAGE '+json.dumps({'name':name,'seconds':round(elapsed,4),'thread':threading.current_thread().name}),flush=True)
+    if elapsed>=.05:print('STAGE '+json.dumps({'name':name,'seconds':round(elapsed,4),'thread':threading.current_thread().name,'at':round(time.time(),3)}),flush=True)
   return call
+ import arena.day_ahead as day_ahead
+ import arena.npc_arrival_adapter as arrivals
+ day_ahead.clear_day=measured('clear_day',day_ahead.clear_day)
+ arrivals.initialize_day=measured('initialize_day',arrivals.initialize_day)
+ TrainingRoom._commit_interval=measured('commit_interval',TrainingRoom._commit_interval)
+ TrainingRoom.trace=measured('trace',TrainingRoom.trace)
+ server._prepare_export_records=measured('prepare_exports',server._prepare_export_records)
+ server.DecisionStore.append=measured('decision_index_append',server.DecisionStore.append)
+ server.json.dump=measured('json_dump',server.json.dump)
  server.deepcopy=measured('deepcopy',server.deepcopy)
  server.save_room=measured('save_room',server.save_room)
  TrainingRoom.snapshot=measured('snapshot',TrainingRoom.snapshot)
