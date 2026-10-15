@@ -53,3 +53,10 @@ CI: https://github.com/Charlunn/tradeArena/actions/runs/38678633855
 A fresh current-runtime 1350-entity 31-day run started at 04:00 UTC in
 `output/frontier-final-month`, room `frontmonth01`. Final month and independent
 replay remain pending; stopped earlier-version archives are not substitutes.
+
+## Final 05:11 UTC update
+
+The current-runtime month and independent authoritative replay both passed;
+see CURRENT-ACCEPTANCE.md and evidence/frontier-month-replay-20261015.json.
+354046 orders,220066 trades,2976 points; all compared hashes, selected monthly
+statements and archive bytes match. Earlier pending paragraphs are chronological.

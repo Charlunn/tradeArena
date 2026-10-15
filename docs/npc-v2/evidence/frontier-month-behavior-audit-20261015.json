@@ -1,0 +1,308 @@
+{
+  "scope": "synthetic replay observer; no policy inputs or decisions changed",
+  "opening_time_unit": "simulated seconds after 10:00 on each trading day",
+  "accepted_new_batch_timing": {
+    "1_to_60_seconds": {
+      "accepted_batches": 20696,
+      "original_orders": 236910,
+      "original_mwh": 10567931.719000012,
+      "orders_at_least_10_mwh": 136322
+    },
+    "60_to_900_seconds": {
+      "accepted_batches": 10160,
+      "original_orders": 116784,
+      "original_mwh": 4658988.925999975,
+      "orders_at_least_10_mwh": 65387
+    },
+    "first_second": {
+      "accepted_batches": 5,
+      "original_orders": 92,
+      "original_mwh": 652.5479999999999,
+      "orders_at_least_10_mwh": 26
+    }
+  },
+  "actor_days_with_accepted_new_batches": 2171,
+  "actor_days_first_batch_within_120_seconds": 2147,
+  "opening_large_order_examples": [
+    {
+      "trading_day": "2026-10-02",
+      "actor": "gen_thermal_001",
+      "seconds_after_open": 23.580713,
+      "delivery_day": "2026-10-17",
+      "largest_original_order_mwh": 1500.0,
+      "batch_mwh": 29032.258
+    },
+    {
+      "trading_day": "2026-10-02",
+      "actor": "gen_thermal_001",
+      "seconds_after_open": 23.590061,
+      "delivery_day": "2026-10-19",
+      "largest_original_order_mwh": 1500.0,
+      "batch_mwh": 27532.258
+    },
+    {
+      "trading_day": "2026-10-02",
+      "actor": "gen_thermal_001",
+      "seconds_after_open": 23.643634,
+      "delivery_day": "2026-10-23",
+      "largest_original_order_mwh": 1500.0,
+      "batch_mwh": 29032.258
+    },
+    {
+      "trading_day": "2026-10-02",
+      "actor": "gen_thermal_001",
+      "seconds_after_open": 23.673693,
+      "delivery_day": "2026-10-15",
+      "largest_original_order_mwh": 1500.0,
+      "batch_mwh": 27532.258
+    },
+    {
+      "trading_day": "2026-10-02",
+      "actor": "gen_thermal_001",
+      "seconds_after_open": 23.865168,
+      "delivery_day": "2026-10-16",
+      "largest_original_order_mwh": 1500.0,
+      "batch_mwh": 26032.258
+    },
+    {
+      "trading_day": "2026-10-02",
+      "actor": "gen_thermal_001",
+      "seconds_after_open": 24.374286,
+      "delivery_day": "2026-10-05",
+      "largest_original_order_mwh": 1500.0,
+      "batch_mwh": 27532.258
+    },
+    {
+      "trading_day": "2026-10-02",
+      "actor": "gen_thermal_001",
+      "seconds_after_open": 24.751241,
+      "delivery_day": "2026-10-06",
+      "largest_original_order_mwh": 1500.0,
+      "batch_mwh": 27532.258
+    },
+    {
+      "trading_day": "2026-10-02",
+      "actor": "gen_thermal_001",
+      "seconds_after_open": 25.381329,
+      "delivery_day": "2026-10-18",
+      "largest_original_order_mwh": 1500.0,
+      "batch_mwh": 29032.258
+    },
+    {
+      "trading_day": "2026-10-02",
+      "actor": "gen_thermal_001",
+      "seconds_after_open": 25.400501,
+      "delivery_day": "2026-10-08",
+      "largest_original_order_mwh": 1500.0,
+      "batch_mwh": 27532.258
+    },
+    {
+      "trading_day": "2026-10-02",
+      "actor": "gen_thermal_001",
+      "seconds_after_open": 25.620171,
+      "delivery_day": "2026-10-22",
+      "largest_original_order_mwh": 1500.0,
+      "batch_mwh": 26032.258
+    }
+  ],
+  "contract_coverage_cohorts": {
+    "generator|coverage=0.0000": {
+      "subjects": 150,
+      "subjects_with_orders": 84,
+      "original_order_count": 22474,
+      "original_order_mwh": 2402720.310999856,
+      "executed_buy_mwh": 0.0,
+      "executed_sell_mwh": 1407396.0180000684
+    },
+    "generator|coverage=0.3200": {
+      "subjects": 129,
+      "subjects_with_orders": 85,
+      "original_order_count": 23424,
+      "original_order_mwh": 1954422.3509999176,
+      "executed_buy_mwh": 0.0,
+      "executed_sell_mwh": 1070239.4909999722
+    },
+    "generator|coverage=0.4800": {
+      "subjects": 123,
+      "subjects_with_orders": 79,
+      "original_order_count": 21484,
+      "original_order_mwh": 1187744.2940000263,
+      "executed_buy_mwh": 0.0,
+      "executed_sell_mwh": 579015.018999973
+    },
+    "generator|coverage=0.6400": {
+      "subjects": 121,
+      "subjects_with_orders": 81,
+      "original_order_count": 23334,
+      "original_order_mwh": 1687090.8520000754,
+      "executed_buy_mwh": 0.0,
+      "executed_sell_mwh": 821287.2280000071
+    },
+    "generator|coverage=0.8000": {
+      "subjects": 127,
+      "subjects_with_orders": 80,
+      "original_order_count": 20785,
+      "original_order_mwh": 841332.6940000231,
+      "executed_buy_mwh": 0.0,
+      "executed_sell_mwh": 400361.50700001675
+    },
+    "industrial|coverage=0.0000": {
+      "subjects": 49,
+      "subjects_with_orders": 48,
+      "original_order_count": 37377,
+      "original_order_mwh": 1335998.190000085,
+      "executed_buy_mwh": 808562.8830000497,
+      "executed_sell_mwh": 0.0
+    },
+    "industrial|coverage=0.3200": {
+      "subjects": 47,
+      "subjects_with_orders": 45,
+      "original_order_count": 34325,
+      "original_order_mwh": 1037060.4560001612,
+      "executed_buy_mwh": 570710.2729999567,
+      "executed_sell_mwh": 0.0
+    },
+    "industrial|coverage=0.4800": {
+      "subjects": 49,
+      "subjects_with_orders": 47,
+      "original_order_count": 36653,
+      "original_order_mwh": 831193.8049999799,
+      "executed_buy_mwh": 456975.4489999875,
+      "executed_sell_mwh": 0.0
+    },
+    "industrial|coverage=0.6400": {
+      "subjects": 52,
+      "subjects_with_orders": 49,
+      "original_order_count": 34470,
+      "original_order_mwh": 370883.50499997585,
+      "executed_buy_mwh": 239644.95800001352,
+      "executed_sell_mwh": 0.0
+    },
+    "industrial|coverage=0.8000": {
+      "subjects": 43,
+      "subjects_with_orders": 42,
+      "original_order_count": 30130,
+      "original_order_mwh": 251300.47599998128,
+      "executed_buy_mwh": 145751.13999999643,
+      "executed_sell_mwh": 0.0
+    },
+    "retailer|coverage=0.0000": {
+      "subjects": 29,
+      "subjects_with_orders": 22,
+      "original_order_count": 12785,
+      "original_order_mwh": 1105147.4870000125,
+      "executed_buy_mwh": 742173.6040000162,
+      "executed_sell_mwh": 0.0
+    },
+    "retailer|coverage=0.3200": {
+      "subjects": 28,
+      "subjects_with_orders": 26,
+      "original_order_count": 14278,
+      "original_order_mwh": 661704.1229999823,
+      "executed_buy_mwh": 370029.92999999825,
+      "executed_sell_mwh": 0.0
+    },
+    "retailer|coverage=0.4800": {
+      "subjects": 30,
+      "subjects_with_orders": 23,
+      "original_order_count": 11871,
+      "original_order_mwh": 514620.83699995675,
+      "executed_buy_mwh": 341374.20999999065,
+      "executed_sell_mwh": 0.0
+    },
+    "retailer|coverage=0.6400": {
+      "subjects": 22,
+      "subjects_with_orders": 15,
+      "original_order_count": 8536,
+      "original_order_mwh": 497617.38699999737,
+      "executed_buy_mwh": 264823.3689999919,
+      "executed_sell_mwh": 0.0
+    },
+    "retailer|coverage=0.8000": {
+      "subjects": 21,
+      "subjects_with_orders": 17,
+      "original_order_count": 9964,
+      "original_order_mwh": 182408.46600001428,
+      "executed_buy_mwh": 122646.99900000624,
+      "executed_sell_mwh": 0.0
+    },
+    "vpp|coverage=0.0000": {
+      "subjects": 6,
+      "subjects_with_orders": 6,
+      "original_order_count": 2725,
+      "original_order_mwh": 52234.66200000019,
+      "executed_buy_mwh": 41196.85400000031,
+      "executed_sell_mwh": 0.0
+    },
+    "vpp|coverage=0.3200": {
+      "subjects": 4,
+      "subjects_with_orders": 4,
+      "original_order_count": 2807,
+      "original_order_mwh": 63149.08400000007,
+      "executed_buy_mwh": 35982.15399999985,
+      "executed_sell_mwh": 0.0
+    },
+    "vpp|coverage=0.4800": {
+      "subjects": 4,
+      "subjects_with_orders": 4,
+      "original_order_count": 2358,
+      "original_order_mwh": 144688.10899999805,
+      "executed_buy_mwh": 83116.64199999943,
+      "executed_sell_mwh": 0.0
+    },
+    "vpp|coverage=0.6400": {
+      "subjects": 2,
+      "subjects_with_orders": 2,
+      "original_order_count": 1527,
+      "original_order_mwh": 50855.307999999815,
+      "executed_buy_mwh": 25919.73299999999,
+      "executed_sell_mwh": 0.0
+    },
+    "vpp|coverage=0.8000": {
+      "subjects": 4,
+      "subjects_with_orders": 4,
+      "original_order_count": 2739,
+      "original_order_mwh": 61284.97000000011,
+      "executed_buy_mwh": 29391.065000000017,
+      "executed_sell_mwh": 0.0
+    }
+  },
+  "traded_delivery_dates": {
+    "2026-10-03": 1404,
+    "2026-10-04": 2762,
+    "2026-10-05": 2604,
+    "2026-10-06": 2659,
+    "2026-10-07": 3700,
+    "2026-10-08": 4475,
+    "2026-10-09": 5415,
+    "2026-10-10": 6219,
+    "2026-10-11": 6828,
+    "2026-10-12": 6611,
+    "2026-10-13": 6730,
+    "2026-10-14": 7465,
+    "2026-10-15": 8104,
+    "2026-10-16": 8207,
+    "2026-10-17": 8731,
+    "2026-10-18": 9155,
+    "2026-10-19": 8927,
+    "2026-10-20": 8706,
+    "2026-10-21": 9274,
+    "2026-10-22": 9505,
+    "2026-10-23": 9878,
+    "2026-10-24": 10113,
+    "2026-10-25": 10185,
+    "2026-10-26": 10027,
+    "2026-10-27": 9914,
+    "2026-10-28": 10470,
+    "2026-10-29": 10354,
+    "2026-10-30": 10635,
+    "2026-10-31": 11009
+  },
+  "limits": [
+    "Timing covers accepted new arrival batches, not amendment events.",
+    "Cohort volumes include repeated/replaced orders; they are not unique demand.",
+    "Different firm sizes and types confound coverage-volume correlation.",
+    "Unsubmitted or unfilled exposure does not prove a rational spot-only decision.",
+    "Zero-order assessment reasons were not recorded by this runtime."
+  ]
+}
