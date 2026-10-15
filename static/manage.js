@@ -5,6 +5,7 @@
   const isLeaving=()=>window.TrainingOperation.isLeaving();
   if (!token) { location.replace('/login'); return; }
   let overview;
+  let liveRoom=null,stopLive=null;
   let restoreTimer;
   let loadTask=null;
   let adminStructure=null;
@@ -196,6 +197,12 @@
       const fresh=await api('/api/manage/overview'+(selectedRoom&&selectedRoom!=='missing'?'?room_id='+encodeURIComponent(selectedRoom):''));
       if(isLeaving())return false;
       overview=fresh;
+      if(overview.room?.id!==liveRoom){stopLive?.();liveRoom=overview.room?.id;stopLive=null;
+        if(liveRoom)stopLive=window.connectRoomLive({session:{id:liveRoom,token},url:'/api/manage/events?room_id='+encodeURIComponent(liveRoom),
+          blocked:()=>isLeaving()||trainingBusy||roomCreating||!!loadTask,
+          refresh:async()=>{await load();return !!overview&&!syncTerminal&&!restoreFailed;},
+          onStale:()=>{if(!isLeaving())message('实时连接中断，正在重连；当前显示上次同步。',true);},onReady:()=>{}});
+      }
       $('preseason-entry').hidden=!overview.room?.preseason?.enabled;
       $('preseason-entry').href='/preseason?room='+encodeURIComponent(overview.room?.id||'');
       restoreFailed=false;
@@ -402,7 +409,7 @@
   const now=new Date();$('start-day').value=usableStart(now.toISOString().slice(0,10));syncCreateFields();
   fetch('/api/meta').then(r=>r.json()).then(meta=>{if(!isLeaving()&&!createDateEdited&&document.activeElement!==$('start-day')){$('start-day').value=usableStart(meta.default_start_day);syncCreateFields();}}).catch(()=>{});
   load().then(()=>{if(new URLSearchParams(location.search).get('room')==='missing')message('请先开培训房间；成员还需分配或自选主体后才能进入。');}).catch(()=>{});
-  const memberTimer=setInterval(()=>{if(!isLeaving()&&!syncTerminal&&!restoreFailed&&!trainingBusy&&!roomCreating&&!trainingOperation?.isChecking?.()&&!document.hidden)load().catch(()=>{});},3000);
+  const memberTimer=setInterval(()=>{if(!isLeaving()&&!syncTerminal&&!restoreFailed&&!trainingBusy&&!roomCreating&&!trainingOperation?.isChecking?.()&&!document.hidden)load().catch(()=>{});},30000);
   document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!isLeaving()&&!syncTerminal&&!restoreFailed&&!trainingBusy&&!roomCreating)load().catch(()=>{});});
-  window.addEventListener('pagehide',()=>clearInterval(memberTimer));
+  window.addEventListener('pagehide',()=>{clearInterval(memberTimer);stopLive?.();});
 })();

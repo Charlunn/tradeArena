@@ -595,6 +595,9 @@ def _room_from_archive(payload):
                         payload.get("spot_rules", {}),
                         training_end_day=date.fromisoformat(payload["training_end_day"]) if payload.get("training_end_day") else None,
                         horizon_days=payload.get("horizon_days"),
+                        clock_options={key: payload["clock"][key] for key in
+                            ("mode", "trading_seconds", "delivery_seconds_per_step", "preparation_seconds", "auto_continue")
+                            if key in payload.get("clock", {})},
                         physical_options=payload.get("physical_options"))
 
 
@@ -873,6 +876,18 @@ def _start_room_clock(room: TrainingRoom, room_id: str, observation: dict) -> Tr
     return _clock_candidate(room, room_id, begin, freeze_on_operation_error=False)
 
 
+def validate_trade_admission(room, action):
+    if action not in {"orders", "orders-batch", "cancel", "cancel-period"}:
+        return
+    ticket = ARRIVAL_REQUEST.get()
+    if ticket is not None:
+        ARRIVAL_GATE.claim(ticket)
+        if not ticket.frame or ticket.frame[4] != "trading":
+            raise AdmissionExpired("申报到达时尚未开盘或已切换阶段，本次未执行；开盘后请重新确认申报")
+        if ticket.frame[0] != room.trading_day.isoformat():
+            raise AdmissionExpired("申报所属交易日已结束，本次未执行")
+
+
 def arrival_metadata():
     ticket = ARRIVAL_REQUEST.get()
     if ticket is None or not ticket.frame:
@@ -949,6 +964,13 @@ def _drain_arrival_clock(room_id, room):
 def _drain_room_clock(room_id: str, room: TrainingRoom) -> bool:
     if room.uses_enterprise_arrivals:
         return _drain_arrival_clock(room_id, room)
+    with ARRIVAL_GATE.lock:
+        pending = ARRIVAL_GATE.first(room_id)
+        if pending is not None:
+            own = ARRIVAL_REQUEST.get()
+            if own is pending:
+                ARRIVAL_GATE.claim(own)
+            return False
     if room.clock.due():
         _advance_clock_once(room, room_id)
         return True
@@ -1136,15 +1158,23 @@ class ArenaHandler(BaseHTTPRequestHandler):
                         return
         raise PermissionError("账号无权进入当前培训房间")
 
-    def _room_events(self, parts):
+    def _room_events(self, parts, management=False):
         # Authentication uses headers, never URL tokens. No room/network lock
         # survives a wait or a socket write. Reconnect always requires snapshot.
         room_id = parts[2]
         token = self._access_token()
-        with ROOM_LOCK:
-            room = self._room(parts)
-            room.authenticate(token)
-            self._check_managed_room(room_id, token)
+        def authorize():
+            with ROOM_LOCK, MANAGEMENT_LOCK:
+                if management:
+                    data = MANAGEMENT.read()
+                    account = MANAGEMENT.authenticate(data, token)
+                    from .world_api import resolve
+                    return resolve(sys.modules[__name__], room_id, account, data)
+                room = self._room(parts)
+                room.authenticate(token)
+                self._check_managed_room(room_id, token)
+                return room
+        authorize()
         if not LIVE_EVENTS.acquire(room_id):
             self._json(429, {"error": "实时连接数量已满，请稍后重连"}, retry_after=2)
             return
@@ -1163,12 +1193,7 @@ class ArenaHandler(BaseHTTPRequestHandler):
             self.wfile.flush()
             while not CLOCK_STOP.is_set():
                 current = LIVE_EVENTS.wait(room_id, previous)
-                with ROOM_LOCK:
-                    room = ROOMS.get(room_id)
-                    if room is None:
-                        return
-                    room.authenticate(token)
-                    self._check_managed_room(room_id, token)
+                authorize()
                 packet = (f'id: {current}\nevent: changed\ndata: {{}}\n\n'
                           if current != previous else ': heartbeat\n\n')
                 if not self._write(packet.encode()):
@@ -1185,6 +1210,10 @@ class ArenaHandler(BaseHTTPRequestHandler):
         try:
             parts = self._parts()
             query = parse_qs(urlparse(self.path).query)
+            if parts == ["api", "manage", "events"]:
+                rid = query.get("room_id", [""])[0]
+                self._room_events(["api", "rooms", rid, "events"], management=True)
+                return
             if len(parts) == 4 and parts[:2] == ["api", "rooms"] and parts[3] == "events":
                 self._room_events(parts)
                 return
@@ -1412,7 +1441,7 @@ class ArenaHandler(BaseHTTPRequestHandler):
             room_id = parts[3]
         with ARRIVAL_GATE.lock:
             room = ROOMS.get(room_id)
-            if room is None or not room.uses_enterprise_arrivals or not room.started or room.finished:
+            if room is None:
                 return
             ticket = ARRIVAL_GATE.admit(room_id,
                 lambda now: capture_frame(room, now, ARRIVAL_RESERVED.get(room_id)))
@@ -1617,6 +1646,7 @@ class ArenaHandler(BaseHTTPRequestHandler):
             if prior_receipt is not None:
                 return 200, deepcopy({**room.snapshot(token), "request_receipt": prior_receipt,
                                       "request_replayed": True})
+            validate_trade_admission(room, action)
             _drain_room_clock(room_id, room)
             if action in {"advance", "tick", "clock-step", "clock-end-trading"}:
                 check_progress_cursor(room, body)
@@ -2080,6 +2110,7 @@ class ArenaHandler(BaseHTTPRequestHandler):
             ("static", "simulation-v2.js"): ("simulation-v2.js", "text/javascript; charset=utf-8"),
             ("static", "room.css"): ("room.css", "text/css; charset=utf-8"),
             ("static", "room-business.css"): ("room-business.css", "text/css; charset=utf-8"),
+            ("static", "room-live.js"): ("room-live.js", "text/javascript; charset=utf-8"),
             ("static", "room.js"): ("room.js", "text/javascript; charset=utf-8"),
             ("static", "room-pages.js"): ("room-pages.js", "text/javascript; charset=utf-8"),
             ("static", "manage.css"): ("manage.css", "text/css; charset=utf-8"),

@@ -987,6 +987,7 @@ class TrainingRoom:
         if self.current_point < 96:
             interval = self.rules.points_per_period * 2
             if (not self.uses_enterprise_arrivals and 40 <= self.current_point < 60 and
+                    not (self.clock.preparation_seconds > 0 and self.current_point == 40) and
                     (self.physical_options.get("npc_policy") == "enterprise-reconstruction-v1" or
                      self.current_point == 10 * self.rules.points_per_period + 1 or
                      self.current_point % interval == 0) and self.last_ai_point != self.current_point):

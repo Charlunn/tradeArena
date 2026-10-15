@@ -387,6 +387,8 @@ def handle_request(method, parts, query, body, account, directory=None, *, serve
                 if receipt is not None:
                     return 200, {**snapshot(server, rid, room, account, data, view, query),
                                  "request_receipt": receipt, "request_replayed": True}
+        if method == "POST":
+            server.validate_trade_admission(room, action)
         server._drain_room_clock(rid, room)
         if method == "POST":
             if not action or not isinstance(body, dict): raise ValueError("invalid room action")

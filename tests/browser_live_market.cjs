@@ -8,7 +8,7 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
  async function login(user){const c=await browser.newContext({viewport:{width:1440,height:900}}),p=await c.newPage();p.on('pageerror',e=>errors.push(e.message));await p.goto(origin+'/login');await p.getByRole('textbox',{name:'训练账号'}).fill(user);await p.locator('input[type=password]').first().fill('fixture-password-123');await p.getByRole('button',{name:/^登\s*录$/}).click();await p.waitForURL('**/manage');return {c,p};}
  const admin=await login('organizer'),buyer=await login('buyer'),seller=await login('seller');
  await admin.p.getByRole('button',{name:'开赛',exact:true}).click();await admin.p.waitForFunction(()=>document.querySelector('#message').textContent.includes('比赛已开始'),null,{timeout:90000});
- for(const x of [buyer,seller]){await x.p.getByRole('button',{name:'进入融合交易房间',exact:true}).click();await x.p.locator('[data-room-trade="12"]').waitFor();}
+ for(const x of [buyer,seller]){await x.p.getByRole('button',{name:'进入融合交易房间',exact:true}).click();await x.p.getByRole('link',{name:'滚动撮合交易申报',exact:true}).click();await x.p.locator('[data-room-trade="12"]').waitFor();}
  await buyer.p.locator('[data-room-trade="12"]').click();await buyer.p.getByLabel('买入',{exact:true}).check();await buyer.p.locator('#room-quick-qty').fill('0.1');await buyer.p.locator('#room-quick-price').fill('284');
  assert.match(await buyer.p.locator('#room-quick-window').innerText(),/盘前准备/);assert.equal(await buyer.p.getByRole('button',{name:'确 定',exact:true}).isDisabled(),true);
  await buyer.p.screenshot({path:path.join(out,'prepared-draft.png')});

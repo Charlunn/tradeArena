@@ -26,3 +26,12 @@ while r.trading_day==date(2026,10,1):r.advance_tick()
 assert r.current_point==36 and r.clock.phase=='preparation' and r.clock.running
 saved=r.clock.export();restored=TrainingClock.restore(saved);assert not restored.running and restored.phase=='preparation'
 print('PASS daily preparation, no premature opening, automatic phase transitions, paused restore')
+
+with TemporaryDirectory() as td:
+ server.save_room('livetest0001',r,directory=Path(td))
+ restored=server.load_room('livetest0001',directory=Path(td))
+ assert restored.clock_cursor()==r.clock_cursor()
+ assert restored.public_spot==r.public_spot
+ assert restored.day_ahead_results==r.day_ahead_results
+ assert restored.clock.phase=='preparation' and not restored.clock.running
+ print('PASS preparation archive replay and released clock cursor')
