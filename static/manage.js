@@ -24,7 +24,7 @@
   });
   const secondsText=value=>{const n=Math.max(0,Math.ceil(Number(value)||0));return `${Math.floor(n/60)}分${String(n%60).padStart(2,'0')}秒`;};
   const phaseText=value=>({trading:'交易阶段',delivery:'交割阶段',review:'日结算',preparation:'开赛准备'})[value]||value||'待开赛';
-  const friendlyError=value=>({'training end must be within 366 days of the start':'最后交割日须在训练起始日后366天以内。','pause the clock before manual advance':'请先暂停时钟，再手动推进。','clock is not in an active phase':'当前阶段不能控制时钟。','clock is not in trading preparation':'当前已不在交易准备阶段。','clock already started':'时钟已经启动。','clock is already running':'时钟正在运行。','manual clock uses single steps':'手动模式请使用“推进一步”。','clock stopped after a processing error; inspect the saved room':'时钟因处理错误停止，请检查房间记录。','room clock is not in an active phase':'当前阶段不能推进时钟。','advance the clock before another AI round':'请先推进仿真时钟，再运行下一轮 AI。','room is not trading':'当前交易阶段已结束。','trading is closed':'合约窗口已关闭。','contract window is closed':'合约窗口已关闭。','only the organizer controls the room clock':'只有管理员可控制房间时钟。'})[value]||value;
+  const friendlyError=value=>({'NPC attendance follows the shared training clock; advance that clock instead':'企业 NPC 由共享比赛时钟调度，请使用“推进一步”或恢复时钟。','training end must be within 366 days of the start':'最后交割日须在训练起始日后366天以内。','pause the clock before manual advance':'请先暂停时钟，再手动推进。','clock is not in an active phase':'当前阶段不能控制时钟。','clock is not in trading preparation':'当前已不在交易准备阶段。','clock already started':'时钟已经启动。','clock is already running':'时钟正在运行。','manual clock uses single steps':'手动模式请使用“推进一步”。','clock stopped after a processing error; inspect the saved room':'时钟因处理错误停止，请检查房间记录。','room clock is not in an active phase':'当前阶段不能推进时钟。','advance the clock before another AI round':'请先推进仿真时钟，再运行下一轮 AI。','room is not trading':'当前交易阶段已结束。','trading is closed':'合约窗口已关闭。','contract window is closed':'合约窗口已关闭。','only the organizer controls the room clock':'只有管理员可控制房间时钟。'})[value]||value;
   function renderClock(room){
     if(isLeaving())return;
     const clock=room?.clock;
@@ -47,7 +47,11 @@
     const delivery=clock.phase==='delivery';
     $('manage-tick').hidden=!delivery;
     $('manage-day').hidden=!delivery;
-    $('manage-ai').disabled=running;
+    const enterprise=room.npc_mode==='enterprise';
+    $('manage-ai').hidden=enterprise||delivery;
+    $('manage-ai').disabled=running||enterprise||delivery;
+    $('npc-clock-hint').hidden=!enterprise;
+    $('npc-clock-hint').textContent=enterprise?'企业 NPC 随共享比赛时钟自动决策：手动模式请点“推进一步”，定时模式请恢复时钟。':'';
     $('manage-tick').disabled=running;
     $('manage-day').disabled=running;
     if(trainingBusy||trainingOperation?.read())clockButtons.forEach(id=>$(id).disabled=true);
@@ -243,6 +247,7 @@
   $('start-room').onclick=()=>runTrainingAction(()=>roomAction('start',{}),'正在提交开赛…','比赛已开始，成员可进入交易房间。');
   async function roomAction(action,body,retrying=false){
     if(isLeaving())throw new Error('正在退出登录，本页操作已停止。');
+    if(action==='ai-round'&&overview?.room?.npc_mode==='enterprise')throw new Error('企业 NPC 随共享时钟自动决策，请使用“推进一步”或恢复时钟。');
     const session=overview?.room_session;if(!session)throw new Error('请先创建培训房间');
     const progression=window.TrainingOperation.actions.has(action);
     const pending=progression?(retrying?trainingOperation.repeat():trainingOperation.begin(action,body||{})):null;
