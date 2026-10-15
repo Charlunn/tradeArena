@@ -16,7 +16,7 @@ function describe(r){
   const elapsed=Math.min(1,Math.max(0,1-remaining/interval));
   const seconds=c.phase==='preparation'?9*3600+Math.floor(elapsed*3600):10*3600+Number(c.trade_step||0)*900+Math.floor(elapsed*900);
   time=r.trading_day+' '+[Math.floor(seconds/3600),Math.floor(seconds/60)%60,seconds%60].map(x=>String(x).padStart(2,'0')).join(':');
-  if(c.phase==='preparation')countdown=' · 距开盘'+Math.ceil(remaining)+'秒';
+  if(c.phase==='preparation')countdown=c.mode==='manual'?' · 等待组织者开盘':' · 距开盘'+Math.ceil(remaining)+'秒';
   if(c.running&&remaining===0)countdown=' · 等待服务端推进';
  }
 
