@@ -77,6 +77,8 @@ class Arrival:
         for cls in type(self).__mro__:
             slots = getattr(cls, "__slots__", ())
             for key in (slots,) if isinstance(slots, str) else slots:
+                if key.startswith("__") and not key.endswith("__"):
+                    key = "_" + cls.__name__.lstrip("_") + key
                 if key not in {"__dict__", "__weakref__"} and hasattr(self, key):
                     object.__setattr__(result, key, deepcopy(getattr(self, key), memo))
         return result

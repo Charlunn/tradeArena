@@ -23,4 +23,9 @@ extra=Extra(1,'tie','event','actor','attention','{}');object.__setattr__(extra,'
 copy=deepcopy(extra);copy.mutable.append(1);assert extra.mutable==[]
 changed=Arrival(1,'tie','event','actor','attention','{}');object.__setattr__(changed,'mutable',[])
 copy=deepcopy(changed);copy.mutable.append(1);assert changed.mutable==[]
+class PrivateSlot(Arrival):
+ __slots__=('__cache',)
+extra=PrivateSlot(1,'tie','event','actor','attention','{}')
+object.__setattr__(extra,'_PrivateSlot__cache',[])
+copy=deepcopy(extra);copy._PrivateSlot__cache.append(1);assert extra._PrivateSlot__cache==[]
 print({'passed':True,'events':4000,'copy_seconds':optimized,'baseline_seconds':normal})
