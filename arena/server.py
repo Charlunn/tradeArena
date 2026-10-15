@@ -37,6 +37,7 @@ from .training_clock import TrainingClock
 from .arrival_ingress import IngressGate, AdmissionExpired
 from .arrival_runtime import capture_frame, is_due
 from .npc_arrivals import POINT, CLOSE
+from .live_events import LiveEvents
 from . import request_receipts
 from .spot_rules import load_spot_rules_for_date
 from .roster import roster_snapshot
@@ -50,6 +51,7 @@ MATCHES: dict[str, GameSession] = {}
 ROOM_DATA = ROOT / "data" / "rooms"
 ROOMS: dict[str, TrainingRoom] = {}
 ROOM_LOCK = RLock()
+LIVE_EVENTS = LiveEvents()
 ARRIVAL_GATE = IngressGate()
 ARRIVAL_REQUEST = ContextVar("arrival_request", default=None)
 ARRIVAL_RESERVED = {}
@@ -784,6 +786,7 @@ def _clock_candidate(room: TrainingRoom, room_id: str, operation, *,
     with ARRIVAL_GATE.lock:
         room.__dict__.clear()
         room.__dict__.update(candidate.__dict__)
+    LIVE_EVENTS.publish(room_id)
     return room
 
 
@@ -1113,10 +1116,59 @@ class ArenaHandler(BaseHTTPRequestHandler):
                         return
         raise PermissionError("账号无权进入当前培训房间")
 
+    def _room_events(self, parts):
+        # Authentication uses headers, never URL tokens. No room/network lock
+        # survives a wait or a socket write. Reconnect always requires snapshot.
+        room_id = parts[2]
+        token = self._access_token()
+        with ROOM_LOCK:
+            room = self._room(parts)
+            room.authenticate(token)
+            self._check_managed_room(room_id, token)
+        if not LIVE_EVENTS.acquire(room_id):
+            self._json(429, {"error": "实时连接数量已满，请稍后重连"}, retry_after=2)
+            return
+        try:
+            self.connection.settimeout(15)
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Accel-Buffering", "no")
+            self.send_header("Connection", "close")
+            self.end_headers()
+            self.close_connection = True
+            previous = LIVE_EVENTS.cursor(room_id)
+            if not self._write(f'id: {previous}\nevent: resync\ndata: {{}}\n\n'.encode()):
+                return
+            self.wfile.flush()
+            expiry = monotonic() + 60
+            while monotonic() < expiry and not CLOCK_STOP.is_set():
+                current = LIVE_EVENTS.wait(room_id, previous)
+                with ROOM_LOCK:
+                    room = ROOMS.get(room_id)
+                    if room is None:
+                        return
+                    room.authenticate(token)
+                    self._check_managed_room(room_id, token)
+                packet = (f'id: {current}\nevent: changed\ndata: {{}}\n\n'
+                          if current != previous else ': heartbeat\n\n')
+                if not self._write(packet.encode()):
+                    return
+                self.wfile.flush()
+                previous = current
+        except (OSError, PermissionError, ValueError):
+            # End stream; the next authenticated reconnect returns normal status.
+            self.close_connection = True
+        finally:
+            LIVE_EVENTS.release(room_id)
+
     def do_GET(self) -> None:
         try:
             parts = self._parts()
             query = parse_qs(urlparse(self.path).query)
+            if len(parts) == 4 and parts[:2] == ["api", "rooms"] and parts[3] == "events":
+                self._room_events(parts)
+                return
             if parts == ["api", "display"]:
                 with ROOM_LOCK, MANAGEMENT_LOCK:
                     data = MANAGEMENT.read()

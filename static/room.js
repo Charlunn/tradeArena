@@ -728,11 +728,16 @@ async function restoreRoomSession() {
     saveSession(session);
     try { state.meta=await api('/api/meta'); } catch { state.meta=null; }
     await refresh();
+    state.stopLive?.();
+    state.stopLive=window.connectRoomLive({session:state.session,refresh,blocked:()=>isLeaving()||state.busy,
+      onStale:()=>{if(isLeaving())return;state.syncUnavailable=true;refreshQuickTradeContext();$('room-status').textContent='实时连接中断，正在重连；请等待盘口核查完成。';},
+      onReady:()=>{state.syncUnavailable=false;refreshQuickTradeContext();}});
   } catch(error) {if(isLeaving())return;state.syncUnavailable=true;document.body.dataset.roomSync='unavailable';$('room-status').textContent=`房间连接失败：${error.message}`;notice(`房间连接失败：${error.message}`,true,'sync'); }
 }
 restoreRoomSession();
-const roomTimer=setInterval(()=>{if(!isLeaving()&&!document.hidden)refresh();},3000);
-window.addEventListener('pagehide',()=>clearInterval(roomTimer));
+// Slow safety reconciliation is independent of immediate committed-state push.
+const roomTimer=setInterval(()=>{if(!isLeaving()&&!document.hidden)refresh();},30000);
+window.addEventListener('pagehide',()=>{clearInterval(roomTimer);state.stopLive?.();});
 
 $('fusion-room-modal-content').addEventListener('click',async event=>{
   const id=event.target.closest('button')?.id;
