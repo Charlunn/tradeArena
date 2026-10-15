@@ -785,7 +785,14 @@ def check_progress_cursor(room: TrainingRoom, body: dict) -> None:
     if (not isinstance(expected, dict) or set(expected) != set(actual) or
             any(type(expected[key]) is not type(value) for key, value in actual.items())):
         raise ValueError("training progression requires the original clock cursor")
-    if expected != actual:
+    # NPC/human arrivals may move inside this SAME physical interval after
+    # the organizer read the page, including during request admission itself.
+    # They must not invalidate a clock action. A changed day/point/lifecycle
+    # still rejects stale retries; a cursor from the future is never accepted.
+    if (any(expected[key] != value for key,value in actual.items()
+            if key != 'arrival_microseconds') or
+            ('arrival_microseconds' in actual and
+             not 0 <= expected['arrival_microseconds'] <= actual['arrival_microseconds'])):
         raise ProgressCursorChanged()
 
 
