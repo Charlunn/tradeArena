@@ -25,7 +25,17 @@ if args.npc:
  server.deepcopy=measured('deepcopy',server.deepcopy)
  server.save_room=measured('save_room',server.save_room)
  TrainingRoom.snapshot=measured('snapshot',TrainingRoom.snapshot)
- TrainingRoom.advance_arrivals=measured('advance_arrivals',TrainingRoom.advance_arrivals)
+ original_arrivals=TrainingRoom.advance_arrivals
+ def profiled_arrivals(*a,**kw):
+  import cProfile,pstats,io
+  profile=cProfile.Profile();profile.enable()
+  try:return original_arrivals(*a,**kw)
+  finally:
+   profile.disable()
+   if profile.getstats() and sum(x.inlinetime for x in profile.getstats())>.5:
+    buffer=io.StringIO();pstats.Stats(profile,stream=buffer).sort_stats('cumtime').print_stats(22)
+    print('ARRIVAL_PROFILE '+buffer.getvalue(),flush=True)
+ TrainingRoom.advance_arrivals=measured('advance_arrivals',profiled_arrivals)
  server._advance_clock_once=measured('advance_clock_once',server._advance_clock_once)
 with TemporaryDirectory(prefix='live-ui-') as td:
  root=Path(td);management=Management(root/'management.json');data=management.read()
