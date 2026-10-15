@@ -52,8 +52,21 @@ immutability and96point water/balance constraints. Combined candidate review pen
 
 Same-seed six-case no-NPC comparisons retain baseline a44985 and sequential-only
 3baa8d separately. January12 midday DA205→160.357 while RT133.571 remains unchanged;
-August12 DA109.312→96.152 (rounded) while RT90.787 remains unchanged. No parameter
+August12 DA109.312→96.150 (rounded) while RT90.787 remains unchanged. No parameter
 was fitted to these samples; remaining stochastic/model error is retained.
 Final combined comparison and NPC whole-month/replay must run before acceptance.
 Line notices currently represent persistent generated limitations; finite validity
 windows and an optimal future storage policy are not claimed. No merge/release.
+
+## Paired diagnostic checkpoint, 03:15 UTC
+
+All18 bounded runs completed: six matched fixtures each on a44985 baseline,
+3baa8d sequential-only and0465b7 combined candidate. RT trajectories are unchanged
+in these no-NPC cases; this isolates forecast changes rather than re-fitting prices.
+Independent combined review passed8 targeted checks: four-quarter owned forecasts
+match public data, cache bounded/reused/reset, far-date fallback does not grow cache,
+known charge/discharge limited by energy/headroom, and no future actual/RNG access.
+Root23 focused checks plus5 world-view checks passed. Full NPC month is running;
+first day reached59836orders in300.072seconds, RSS533968KiB. This is partial progress,
+not a terminal performance/acceptance result. Browser short-training check active.
+Evidence summaries: evidence/causal-six-scenarios-20261015.json.
