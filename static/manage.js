@@ -10,6 +10,7 @@
   let adminStructure=null;
   let adminDraftRoom=null;
   let syncTerminal=false;
+  let restoreFailed=false;
   let createPreview = [];
   let assignPreview = [];
   let decisionReport;
@@ -189,6 +190,7 @@
       const fresh=await api('/api/manage/overview'+(selectedRoom&&selectedRoom!=='missing'?'?room_id='+encodeURIComponent(selectedRoom):''));
       if(isLeaving())return false;
       overview=fresh;
+      restoreFailed=false;
       window.TrainingStatus.render(overview.room);
       $('restore-panel').hidden=true;
       $('nav-room').removeAttribute('aria-disabled');
@@ -214,10 +216,11 @@
         $('restore-progress').removeAttribute('value');
         message('');restoreTimer=setTimeout(()=>load().catch(()=>{}),2000);
       } else if(error.code==='room_restore_failed') {
+        restoreFailed=true;
         overview=undefined;$('admin-panel').hidden=true;$('member-panel').hidden=true;$('training-next').hidden=true;
         $('restore-panel').hidden=false;$('nav-room').setAttribute('aria-disabled','true');
         $('restore-title').textContent='房间恢复失败';$('restore-help').hidden=true;$('restore-progress').hidden=true;
-        $('restore-progress-text').textContent='恢复未完成，未执行交易操作。请联系组织者检查服务记录。';message(error.message,true);
+        $('restore-progress-text').textContent='该房间恢复失败，已停止自动重试。组织者请先保留存档并检查版本兼容性；修复后需重启服务，再重新检查。';message(error.message,true);
       } else if(error.message.includes('登录'))location.replace('/login');else message(error.message,true);
       throw error;
     }
@@ -389,7 +392,7 @@
   const now=new Date();$('start-day').value=usableStart(now.toISOString().slice(0,10));syncCreateFields();
   fetch('/api/meta').then(r=>r.json()).then(meta=>{if(!isLeaving()&&!createDateEdited&&document.activeElement!==$('start-day')){$('start-day').value=usableStart(meta.default_start_day);syncCreateFields();}}).catch(()=>{});
   load().then(()=>{if(new URLSearchParams(location.search).get('room')==='missing')message('请先开培训房间；成员还需分配或自选主体后才能进入。');}).catch(()=>{});
-  const memberTimer=setInterval(()=>{if(!isLeaving()&&!syncTerminal&&!trainingBusy&&!roomCreating&&!trainingOperation?.isChecking?.()&&!document.hidden)load().catch(()=>{});},3000);
-  document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!isLeaving()&&!syncTerminal&&!trainingBusy&&!roomCreating)load().catch(()=>{});});
+  const memberTimer=setInterval(()=>{if(!isLeaving()&&!syncTerminal&&!restoreFailed&&!trainingBusy&&!roomCreating&&!trainingOperation?.isChecking?.()&&!document.hidden)load().catch(()=>{});},3000);
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!isLeaving()&&!syncTerminal&&!restoreFailed&&!trainingBusy&&!roomCreating)load().catch(()=>{});});
   window.addEventListener('pagehide',()=>clearInterval(memberTimer));
 })();

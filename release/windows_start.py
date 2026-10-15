@@ -102,6 +102,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--configure', action='store_true')
     parser.add_argument('--backup', action='store_true')
+    parser.add_argument('--diagnose', action='store_true', help='Read-only current-room compatibility diagnosis')
     parser.add_argument('--no-browser', action='store_true', help='Start normally without opening a browser')
     args = parser.parse_args()
     if os.name != 'nt' or sys.version_info[:2] != (3, 13):
@@ -111,6 +112,10 @@ def main():
     manifest = verify_package()
     sys.path.insert(0, str(ROOT))
     base = Path(os.environ['LOCALAPPDATA']) / 'tradeArena'
+    if args.diagnose:
+        from release.diagnose_room import inspect_room
+        print(json.dumps(inspect_room(base / 'data'), ensure_ascii=False, indent=2))
+        return
     base.mkdir(parents=True, exist_ok=True)
     data = base / 'data'
     from arena.state_lock import StateDirectoryLock
@@ -131,6 +136,23 @@ def main():
         version = sys.version.split()[0]
         if prior and prior.get('python') != version and (data / 'management.json').exists():
             raise RuntimeError('已有训练数据的 Python 版本为 ' + prior['python'] + '，请保留该运行时，勿直接跨版本重放。')
+        # Inspect metadata before touching launcher receipts or restoring a room.
+        # This does not import server.py, replay commands, or migrate account data.
+        if (data / 'management.json').exists():
+            from release.diagnose_room import inspect_room
+            diagnostic = inspect_room(data)
+            category = diagnostic['category']
+            if category == 'engine_mismatch':
+                raise RuntimeError(
+                    '已有房间与当前引擎版本不兼容，旧账号和房间保存在 ' + str(data) +
+                    '，不随安装包删除。原数据未修改。请用原版本打开旧房间；如只需重新试用，'
+                    '停止服务后将 data 文件夹改名留存，再重新启动并创建管理员。'
+                    '可运行 Start.cmd --diagnose 查看不含账号凭据的兼容性诊断。')
+            if category not in {'no_current_room', 'metadata_compatible_replay_not_checked',
+                                'legacy_empty_room_requires_review'}:
+                raise RuntimeError('已有房间元数据检查失败（' + category +
+                    '），原数据未修改。请先保留 ' + str(data) +
+                    '，运行 Start.cmd --diagnose 检查；不要删除或改写存档。')
         config_path = base / 'launcher.json'
         config = json.loads(config_path.read_text(encoding='utf-8')) if config_path.exists() else {}
         host = choose_host(config, config_path.exists() and not args.configure, data)
