@@ -235,14 +235,25 @@ class SyntheticContractBook:
         return clone
 
     def _build(self):
+        # These terms depend on actor/hour/seed, never delivery date.
+        fixed_terms={}
+        for actor_id,actor in self._actors.items():
+            if actor.kind!='generator' and actor.kind not in _BUYERS:continue
+            frac=_COVERAGE_STEPS[_id_hash(self.seed,actor_id+':coverage') % len(_COVERAGE_STEPS)]*self.coverage_cap
+            prices=[]
+            for hour in range(24):
+                digest=_id_hash(self.seed,f'{actor_id}:{hour}:price')
+                offset=((digest % 20001)/10000.0-1.0)*0.04
+                prices.append(min(self.max_price,max(self.min_price,self.centre_price+offset)))
+            fixed_terms[actor_id]=(frac,tuple(prices))
         day = self.month_start
         while day <= self.month_end:
             for actor_id, actor in self._actors.items():
                 if actor.kind == "generator":
-                    frac = _COVERAGE_STEPS[_id_hash(self.seed, actor_id + ":coverage") % len(_COVERAGE_STEPS)] * self.coverage_cap
+                    frac = fixed_terms[actor_id][0]
                     role = "seller"
                 elif actor.kind in _BUYERS:
-                    frac = _COVERAGE_STEPS[_id_hash(self.seed, actor_id + ":coverage") % len(_COVERAGE_STEPS)] * self.coverage_cap
+                    frac = fixed_terms[actor_id][0]
                     role = "buyer"
                 else:
                     continue
@@ -252,11 +263,7 @@ class SyntheticContractBook:
                     if not math.isfinite(forecast) or forecast < 0:
                         raise ValueError("opening forecast must be finite, unsigned MWh")
                     quantity = forecast * frac
-                    digest = _id_hash(self.seed, f"{actor_id}:{hour}:price")
-                    # Deterministic price in [min,max], clustered within four cents
-                    # of centre whenever the configured interval permits it.
-                    offset = ((digest % 20001) / 10000.0 - 1.0) * 0.04
-                    price = min(self.max_price, max(self.min_price, self.centre_price + offset))
+                    price = fixed_terms[actor_id][1][hour]
                     quantities.append(quantity)
                     prices.append(price)
                     signed = quantity if role == "buyer" else -quantity

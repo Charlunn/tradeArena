@@ -509,10 +509,19 @@ class TrainingRoom:
         subject = self.participants[seat_id]
         if subject.kind == "generator":
             return self._forecast(seat_id, day, hour)
+        cache=getattr(self,'_opening_baseline_cache',None)
+        def baseline(client):
+            if cache is None:
+                return self.production[client].baseline_hourly(day,hour)
+            if cache.get('day')!=day:
+                cache.clear();cache['day']=day;cache['curves']={}
+            curves=cache['curves']
+            if client not in curves:
+                curves[client]=self.production[client].baseline_curve(day)
+            return curves[client][hour]
         if seat_id in self.production:
-            return self.production[seat_id].baseline_hourly(day, hour)
-        return sum(self.production[client].baseline_hourly(day, hour)
-                   for client in subject.client_ids)
+            return baseline(seat_id)
+        return sum(baseline(client) for client in subject.client_ids)
 
     @property
     def contract_book(self):
@@ -520,11 +529,15 @@ class TrainingRoom:
             first = self.start_day.replace(day=1)
             end = self.training_end_day
             last = date(end.year + (end.month == 12), end.month % 12 + 1, 1) - timedelta(days=1)
-            self._contract_book = SyntheticContractBook(
-                self.roster, self.seed, first, last, self._initial_contract_forecast,
-                self.rules.initial_user_contract_ratio, self.rules.initial_user_contract_price,
-                self.rules.fusion_price_min, self.rules.fusion_price_max,
-                counterparty=self.opening_contract_counterparty)
+            self._opening_baseline_cache={}
+            try:
+                self._contract_book = SyntheticContractBook(
+                    self.roster, self.seed, first, last, self._initial_contract_forecast,
+                    self.rules.initial_user_contract_ratio, self.rules.initial_user_contract_price,
+                    self.rules.fusion_price_min, self.rules.fusion_price_max,
+                    counterparty=self.opening_contract_counterparty)
+            finally:
+                del self._opening_baseline_cache
         return self._contract_book
 
     def _position(self, seat_id: str, day: date, period: int) -> float:
