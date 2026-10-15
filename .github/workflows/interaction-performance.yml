@@ -26,10 +26,21 @@ jobs:
           npx playwright install chromium
       - name: Verify unchanged NPC decisions
         run: python tests/check_utility_equivalence.py
+      - name: Verify transaction and clock regressions
+        run: |
+          python tests/check_live_preparation.py
+          python tests/check_live_edges.py
+          python tests/check_arrival_copy.py
+          python tests/check_live_http.py
+          python tests/check_preseason_http.py
+      - name: Verify live browser semantics
+        run: node tests/browser_live_market.cjs
       - name: Measure visible interactions
         run: node tests/browser_interaction_performance.cjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: interaction-performance
-          path: output/interaction-performance
+          path: |
+            output/interaction-performance
+            output/live-market-ui
