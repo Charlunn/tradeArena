@@ -19,7 +19,7 @@ const pause=ms=>new Promise(r=>setTimeout(r,ms));
  let abortedIntent,seenRetry;
  await buyer.p.route('**/api/manage/preseason-submit',async route=>{const body=route.request().postDataJSON();if(!abortedIntent){abortedIntent=body;return route.abort('failed');}seenRetry=body;return route.continue();});
  await rowFor(buyer.p).locator('[data-field="quantity_mwh"]').fill('2');await submitVisible(buyer.p);
- await buyer.p.getByRole('button',{name:'重试原申报',exact:true}).waitFor();await buyer.p.screenshot({path:path.join(out,'uncertain-submission.png'),fullPage:true});
+ await buyer.p.getByRole('button',{name:'重试原申报',exact:true}).waitFor();await buyer.p.evaluate(()=>window.scrollTo(0,0));await buyer.p.screenshot({path:path.join(out,'uncertain-submission.png')});
  await buyer.p.reload();await buyer.p.locator('#open-notice').waitFor();await buyer.p.getByRole('button',{name:'集中竞价申报',exact:true}).click();
  await buyer.p.getByRole('button',{name:'重试原申报',exact:true}).click();await buyer.p.waitForFunction(()=>document.querySelector('#auction-message').textContent.includes('申报已确认'));
  assert.deepEqual(seenRetry,abortedIntent);await buyer.p.unroute('**/api/manage/preseason-submit');
