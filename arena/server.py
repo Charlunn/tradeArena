@@ -789,10 +789,16 @@ def _clock_candidate(room: TrainingRoom, room_id: str, operation, *,
         candidate.clock.published()
     # Preserve object identity for request handlers and other readers while
     # replacing every economic and clock field with the committed candidate.
+    old_auction = getattr(room, "preseason", {})
+    new_auction = getattr(candidate, "preseason", {})
+    sealed_private = (old_auction.get("enabled") and
+                      old_auction.get("phase") == new_auction.get("phase") == "bidding")
     with ARRIVAL_GATE.lock:
         room.__dict__.clear()
         room.__dict__.update(candidate.__dict__)
-    LIVE_EVENTS.publish(room_id)
+    # Even bid-change counts/timing stay private during sealed submission.
+    if not sealed_private:
+        LIVE_EVENTS.publish(room_id)
     return room
 
 

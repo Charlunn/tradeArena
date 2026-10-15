@@ -29,6 +29,7 @@ jobs:
           python tests/check_live_preparation.py
           python tests/check_live_edges.py
           python tests/check_live_http.py
+          python tests/check_preseason_http.py
       - name: Verify real browser workflow
         run: node tests/browser_live_market.cjs
       - name: Preserve acceptance evidence
