@@ -1,11 +1,12 @@
 """Bounded same-seed physical diagnostics, not empirical calibration or UI acceptance."""
-import json,time
+import json,time,argparse
 from datetime import date
 from pathlib import Path
 from arena.room import TrainingRoom,token_hash
 from arena.config import load_rules_for_date
 from arena.engine_version import ENGINE_FINGERPRINT
-out=Path('output/calibration-20261015');out.mkdir(parents=True,exist_ok=True)
+parser=argparse.ArgumentParser();parser.add_argument('--output',type=Path,default=Path('output/calibration-20261015'));args=parser.parse_args()
+out=args.output;out.mkdir(parents=True,exist_ok=True)
 for month,scenario in [(1,'normal'),(8,'normal'),(10,'normal'),(10,'light_load'),(10,'tight'),(10,'cloudy')]:
  day=date(2026,month,12);start=time.monotonic()
  r=TrainingRoom(load_rules_for_date(day),day,42,token_hash('causal-diagnostic-host'),token_hash('causal-diagnostic-invite'),roster_settings={'physical_quantity_multiplier':30},physical_options={'npc_enabled':False,'scenario':scenario},training_end_day=day)

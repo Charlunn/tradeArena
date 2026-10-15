@@ -1,14 +1,13 @@
-"""Frozen teaching day-ahead DC clearing, using only boundary-known forecasts.
+"""Frozen sequential teaching day-ahead clearing from boundary-known forecasts.
 
-This is a cost-based static DC dispatch, not a full unit-commitment auction.
+This is a cost-based sequential dispatch, not an optimal unit-commitment auction.
 It does not call actual trajectories, draw future faults, or mutate the world.
 """
-from collections import defaultdict
 from copy import deepcopy
 from math import pi, sin
 from .physical_world import NODES, WATER_MWH_PER_M3, dc_dispatch
 
-METHOD = 'forecast-static-dc-v1'
+METHOD = 'forecast-sequential-dc-v2'
 
 
 def clear_day(room, day):
@@ -22,20 +21,10 @@ def clear_day(room, day):
     for model in room.production.values():
         for hour in range(24):
             load[hour][model.profile['zone']] += model.forecast_hourly(day, hour)
-    capacities = defaultdict(float)
-    hydro_budget = defaultdict(float)
-    repairs = []
-    for key, asset in world.assets.items():
-        kind = asset['kind']
-        if kind not in {'solar','wind','hydro','thermal'}:
-            continue
-        cap = asset['capacity_mw'] * room.generation_plans.get((key, day), 1.)
-        capacities[(kind, asset['node'])] += cap
-        state = world.generator_state[key]
-        if kind == 'hydro':
-            hydro_budget[asset['node']] += state['reservoir_m3'] * WATER_MWH_PER_M3 + world.fleet[kind]['daily_water_mwh'] * asset['share'] * world.controls['hydro_inflow']
-        if kind == 'thermal' and state.get('repair_step',0) > boundary:
-            repairs.append((asset['node'], cap, state['repair_step']))
+    # Detached boundary states: never step the actual world or draw future faults.
+    states = deepcopy(world.generator_state)
+    assets = {k:a for k,a in world.assets.items()
+              if a['kind'] in {'solar','wind','hydro','thermal'}}
     lines = deepcopy(world.lines)
     # Only a line limitation already announced at this boundary is known.
     if any(e['kind']=='line_capacity_reduction' and e['published_step']<=boundary for e in world.events):
@@ -48,17 +37,56 @@ def clear_day(room, day):
         background={'west':1.6,'central':2.+max(0.,sin(pi*(hour-16)/8))*1.2,'east':1.5}
         for node in NODES:
             demand[node] += background[node]*world.scale*world.controls['load_factor']
-        specs=[]
-        for (kind,node), cap in sorted(capacities.items()):
+        specs=[]; water_available={}
+        renewable=sum(a['capacity_mw']*(weather['solar_factor'] if a['kind']=='solar'
+                       else weather['wind_factor']) for a in assets.values()
+                       if a['kind'] in {'solar','wind'})
+        thermal_total=sum(a['capacity_mw'] for a in assets.values() if a['kind']=='thermal')
+        residual=max(0.,sum(demand.values()))
+        for key,a in assets.items():
+            kind=a['kind']; state=states[key]; conf=world.fleet[kind]; share=a['share']
+            cap=a['capacity_mw']*room.generation_plans.get((key,day),1.)
+            minimum=0.
             if kind=='solar': maximum=cap*min(1.,weather['solar_factor']); cost=0.
             elif kind=='wind': maximum=cap*min(1.,weather['wind_factor']); cost=10.
-            elif kind=='hydro': maximum=min(cap,hydro_budget[node]/24); cost=80.
+            elif kind=='hydro':
+                inflow=conf['daily_water_mwh']*share*world.controls['hydro_inflow']/96/WATER_MWH_PER_M3
+                available=min(a['reservoir_capacity_m3'],state['reservoir_m3']+inflow)
+                water_available[key]=available
+                maximum=min(cap,available*WATER_MWH_PER_M3/world.dt,
+                            state['previous_mw']+conf['ramp_mw_per_point']*share)
+                minimum=min(maximum,max(0.,state['previous_mw']-conf['ramp_mw_per_point']*share))
+                cost=80.
             else:
-                maximum=max(0.,cap-sum(q for n,q,end in repairs if n==node and boundary+point<end))
+                # Only repairs already present in the boundary snapshot are known.
+                available=boundary+point>=state['repair_step']
+                target=max(0.,residual-renewable)*a['capacity_mw']/thermal_total if thermal_total else 0.
+                if available and not state['on'] and target>conf['min_mw']*share and state['down_points']>=conf['min_down_points']:
+                    state.update(on=True,shutting_down=False,run_points=0,starts=state['starts']+1)
+                if state['on'] and target<conf['min_mw']*share*.5 and state['run_points']>=conf['min_up_points']:
+                    state['shutting_down']=True
+                ramp=conf['ramp_mw_per_point']*share
+                if not available:
+                    maximum=minimum=0.;state.update(on=False,shutting_down=False,run_points=0)
+                elif not state['on']: maximum=0.
+                elif state['shutting_down']:
+                    maximum=minimum=max(0.,state['previous_mw']-ramp)
+                else:
+                    maximum=min(cap,state['previous_mw']+ramp)
+                    minimum=min(maximum,max(conf['min_mw']*share,state['previous_mw']-ramp))
                 cost=world.controls['coal_cost_yuan_per_mwh']
-            specs.append({'id':kind+':'+node,'node':node,'minimum':0.,'maximum':maximum,'cost':cost})
+            specs.append({'id':key,'node':a['node'],'minimum':minimum,'maximum':max(minimum,maximum),'cost':cost})
         specs.append({'id':'external','node':'central','minimum':0.,'maximum':world.assets['physical_import']['capacity_mw'],'cost':450.})
         result=dc_dispatch(specs,demand,dict.fromkeys(NODES,0.),lines)
+        for key,state in states.items():
+            mw=result['asset_generation_mw'][key];state['previous_mw']=mw
+            if key in water_available:
+                state['reservoir_m3']=max(0.,water_available[key]-mw*world.dt/WATER_MWH_PER_M3)
+            elif assets[key]['kind']=='thermal':
+                if state['shutting_down'] and mw<=1e-9:
+                    state.update(on=False,shutting_down=False,run_points=0,down_points=0)
+                if state['on']: state['run_points']+=1;state['down_points']=0
+                else: state['down_points']+=1
         low,high=world.price_bounds
         nodal={n:min(high,max(low,result['prices_yuan_per_mwh'][n])) for n in NODES}
         served={n:max(0.,demand[n]-result['unserved_mw'][n]) for n in NODES}
@@ -75,4 +103,4 @@ def clear_day(room, day):
             'issued_step':vintage['issued_step'],'weather_reference':deepcopy(vintage),
             'max_balance_residual_mw':max_residual,
             'max_line_excess_mw':max_line_excess,
-            'model_note':'教学日前预测供需静态DC出清；水电按日预算平均限额；未含机组启停、跨点爬坡及储能优化。不等于官方日前市场。'}
+            'model_note':'教学日前预测供需逐点DC出清；沿用发行时机组状态、水量、启停和爬坡约束；不预知未来故障，不含最优机组组合与储能优化。不等于官方日前市场。'}
