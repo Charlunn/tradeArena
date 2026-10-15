@@ -9,9 +9,9 @@
   const changed=()=>{pending=true;pump();};
   async function loop(){while(!stopped){
    controller=new AbortController();let watchdog;
-   const arm=()=>{clearTimeout(watchdog);watchdog=setTimeout(()=>controller.abort(),20000);};
+   const arm=(ms=20000)=>{clearTimeout(watchdog);watchdog=setTimeout(()=>controller.abort(),ms);};
    try{
-    arm();const r=await fetch(url||`/api/rooms/${encodeURIComponent(session.id)}/events`,{headers:{Authorization:'Bearer '+session.token},cache:'no-store',signal:controller.signal});
+    arm(90000);const r=await fetch(url||`/api/rooms/${encodeURIComponent(session.id)}/events`,{headers:{Authorization:'Bearer '+session.token},cache:'no-store',signal:controller.signal});
     if([401,403].includes(r.status)){onStale();stopped=true;break;}
     if(!r.ok||!r.body||!r.headers.get('content-type')?.includes('text/event-stream'))throw new Error('stream unavailable');
     const reader=r.body.getReader(),decoder=new TextDecoder();let buffer='';retry=500;

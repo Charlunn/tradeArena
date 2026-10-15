@@ -27,7 +27,7 @@ function render(r){
  current=r;
  let el=document.getElementById('source-header-date')||document.getElementById('training-header-status');
  if(!el){const parent=document.querySelector('.header-right')||document.querySelector('header .tools');if(!parent)return;el=document.createElement('span');el.id='training-header-status';parent.prepend(el);}
- const info=describe(r);el.classList.add('training-header-status');el.replaceChildren();const a=document.createElement('span'),b=document.createElement('small');a.textContent=info.time;b.textContent=info.detail;el.append(a,b);el.title=`仿真北京时间 · 已实现 ${info.step||0}/${info.total||0} 个15分钟区间`;el.setAttribute('aria-label',el.title+' '+info.time+' '+info.detail);
+ const info=describe(r);const key=JSON.stringify(info);if(el.dataset.renderedStatus===key)return;el.dataset.renderedStatus=key;el.classList.add('training-header-status');el.replaceChildren();const a=document.createElement('span'),b=document.createElement('small');a.textContent=info.time;b.textContent=info.detail;el.append(a,b);el.title=`仿真北京时间 · 已实现 ${info.step||0}/${info.total||0} 个15分钟区间`;el.setAttribute('aria-label',el.title+' '+info.time+' '+info.detail);
 }
 const timer=setInterval(()=>{if(current&&!document.hidden)render(current);},200);
 window.addEventListener('pagehide',()=>clearInterval(timer));

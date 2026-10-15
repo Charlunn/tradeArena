@@ -24,7 +24,7 @@
     retry:pending=>runTrainingAction(()=>roomAction(pending.action,pending.body,true),'正在核查后重试本次原状态…','推进状态已核实',true)
   });
   const secondsText=value=>{const n=Math.max(0,Math.ceil(Number(value)||0));return `${Math.floor(n/60)}分${String(n%60).padStart(2,'0')}秒`;};
-  const phaseText=value=>({trading:'交易阶段',delivery:'交割阶段',review:'日结算',preparation:'开赛准备'})[value]||value||'待开赛';
+  const phaseText=value=>({trading:'交易阶段',delivery:'交割阶段',review:'日结算',preparation:'开盘准备'})[value]||value||'待开赛';
   const friendlyError=value=>({'NPC attendance follows the shared training clock; advance that clock instead':'企业 NPC 由共享比赛时钟调度，请使用“推进一步”或恢复时钟。','training end must be within 366 days of the start':'最后交割日须在训练起始日后366天以内。','pause the clock before manual advance':'请先暂停时钟，再手动推进。','clock is not in an active phase':'当前阶段不能控制时钟。','clock is not in trading preparation':'当前已不在交易准备阶段。','clock already started':'时钟已经启动。','clock is already running':'时钟正在运行。','manual clock uses single steps':'手动模式请使用“推进一步”。','clock stopped after a processing error; inspect the saved room':'时钟因处理错误停止，请检查房间记录。','room clock is not in an active phase':'当前阶段不能推进时钟。','advance the clock before another AI round':'请先推进仿真时钟，再运行下一轮 AI。','room is not trading':'当前交易阶段已结束。','trading is closed':'合约窗口已关闭。','contract window is closed':'合约窗口已关闭。','only the organizer controls the room clock':'只有管理员可控制房间时钟。'})[value]||value;
   function renderClock(room){
     if(isLeaving())return;
@@ -36,13 +36,13 @@
     const running=!!clock.running, timed=clock.mode==='timed', phase=phaseText(clock.phase);
     const remaining=(clock.phase==='trading'?clock.phase_remaining_seconds:clock.remaining_seconds)==null?'—':secondsText(clock.phase==='trading'?clock.phase_remaining_seconds:clock.remaining_seconds);
     const timing=timed?`${running?'运行中':'已暂停'} · 阶段剩余 ${remaining}`:'手动单步，无自动计时';
-    $('manage-clock-status').textContent=`${phase} · ${timing} · ${clock.phase==='trading'?`交易步 ${clock.trade_step??0}/20 · 交易阶段仿真时间 ${clock.simulated_trading_time||'—'}`:`交割进度 ${room.trading_day} 第${room.current_point}/96点；交易阶段时间已停止，物理时间见世界管理`}${clock.error?` · 错误：${clock.error}`:''}`;
+    $('manage-clock-status').textContent=`${phase} · ${timing} · ${clock.phase==='preparation'?'盘前可查看信息、填写草稿；十点正式开盘后才能提交':clock.phase==='trading'?`交易步 ${clock.trade_step??0}/20 · 交易阶段仿真时间 ${clock.simulated_trading_time||'—'}`:`交割进度 ${room.trading_day} 第${room.current_point}/96点；交易阶段时间已停止，物理时间见世界管理`}${clock.error?` · 错误：${clock.error}`:''}`;
     const finalDay=room.trading_day>=(room.training_end_day||room.month_end);
     $('manage-day').textContent=finalDay?'完成最后交割并结束本局':'完成交割并进入下一训练日';
     $('clock-pause').hidden=!timed||!running;
     $('clock-resume').hidden=!timed||running||room.finished;
     const canStep=['preparation','trading','delivery'].includes(clock.phase)&&!(timed&&running)&&!room.finished;
-    $('clock-step').hidden=!canStep;
+    $('clock-step').hidden=!canStep;$('clock-step').textContent=clock.phase==='preparation'?'结束准备并开盘':'推进一步';
     $('clock-end-trading').disabled=running;
     $('clock-end-trading').hidden=clock.phase!=='trading'||room.finished;
     const delivery=clock.phase==='delivery';

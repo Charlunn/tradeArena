@@ -392,7 +392,7 @@ def handle_request(method, parts, query, body, account, directory=None, *, serve
         server._drain_room_clock(rid, room)
         if method == "POST":
             if not action or not isinstance(body, dict): raise ValueError("invalid room action")
-            live_trade = room.uses_enterprise_arrivals and action in {"orders", "cancel"}
+            live_trade = action in {"orders", "cancel"}
             if not live_trade and body.get("revision") != revision(room):
                 return 409, {"error": "stale revision"}
             if action == "retry":

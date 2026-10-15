@@ -85,6 +85,13 @@ class IngressGate:
             self.changed.notify_all()
             return ticket
 
+    def blocks_clock(self, room_id, day, point):
+        """Only authenticated pre-deadline frames may delay that boundary."""
+        with self.changed:
+            self._expire(self.clock())
+            return any(t.frame and t.frame[0] == day and t.frame[1] == point
+                       and t.frame[4] == "trading" for t in self._rooms.get(room_id, ()))
+
     def first(self, room_id):
         with self.changed:
             self._expire(self.clock())

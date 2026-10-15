@@ -31,7 +31,7 @@ class LiveEvents:
 
     def acquire(self, room_id):
         with self.condition:
-            if self.connections.get(room_id, 0) >= 32 or sum(self.connections.values()) >= 256:
+            if self.connections.get(room_id, 0) >= 128 or sum(self.connections.values()) >= 512:
                 return False
             self.connections[room_id] = self.connections.get(room_id, 0) + 1
             return True

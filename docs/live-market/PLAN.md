@@ -25,4 +25,4 @@ User observation: manual and timed advancement feel discontinuous; daily opening
 - Same-price ordering across concurrent clients, idempotent retries, disconnect/reconnect/expired credentials, slow subscriber isolation.
 - Preserve existing auction proportional allocation and commit/replay correctness.
 
-Status: investigation complete, implementation not yet accepted. Prior feature's full-month authoritative replay remains active in its unchanged worktree.
+Implementation in progress, not yet accepted. New rooms default to timed automatic progression; users set real1second to virtualseconds directly. Daily preparation has an independent real-time duration. Existing model-level manual defaults remain for explicit legacy/test construction. Prior feature's full-month authoritative replay remains active in its unchanged worktree.

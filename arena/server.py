@@ -752,6 +752,9 @@ def _freeze_room_clock(room, error):
     with ARRIVAL_GATE.lock:
         room.clock.pause()
         room.clock.error = room.clock.error or type(error).__name__
+    # Operational stop only: invalidate the view without publishing failed economics.
+    if getattr(room, "room_id", None):
+        LIVE_EVENTS.publish(room.room_id)
 
 
 def _clock_candidate(room: TrainingRoom, room_id: str, operation, *,
@@ -966,10 +969,10 @@ def _drain_room_clock(room_id: str, room: TrainingRoom) -> bool:
         return _drain_arrival_clock(room_id, room)
     with ARRIVAL_GATE.lock:
         pending = ARRIVAL_GATE.first(room_id)
-        if pending is not None:
-            own = ARRIVAL_REQUEST.get()
-            if own is pending:
-                ARRIVAL_GATE.claim(own)
+        own = ARRIVAL_REQUEST.get()
+        if own is pending and own is not None:
+            ARRIVAL_GATE.claim(own)
+        if ARRIVAL_GATE.blocks_clock(room_id, room.trading_day.isoformat(), room.current_point):
             return False
     if room.clock.due():
         _advance_clock_once(room, room_id)
@@ -1163,8 +1166,14 @@ class ArenaHandler(BaseHTTPRequestHandler):
         # survives a wait or a socket write. Reconnect always requires snapshot.
         room_id = parts[2]
         token = self._access_token()
-        def authorize():
-            with ROOM_LOCK, MANAGEMENT_LOCK:
+        def authorize(nonblocking=False):
+            if not ROOM_LOCK.acquire(blocking=not nonblocking):
+                return False
+            acquired_management = False
+            try:
+                acquired_management = MANAGEMENT_LOCK.acquire(blocking=not nonblocking)
+                if not acquired_management:
+                    return False
                 if management:
                     data = MANAGEMENT.read()
                     account = MANAGEMENT.authenticate(data, token)
@@ -1174,6 +1183,9 @@ class ArenaHandler(BaseHTTPRequestHandler):
                 room.authenticate(token)
                 self._check_managed_room(room_id, token)
                 return room
+            finally:
+                if acquired_management:MANAGEMENT_LOCK.release()
+                ROOM_LOCK.release()
         authorize()
         if not LIVE_EVENTS.acquire(room_id):
             self._json(429, {"error": "实时连接数量已满，请稍后重连"}, retry_after=2)
@@ -1193,7 +1205,12 @@ class ArenaHandler(BaseHTTPRequestHandler):
             self.wfile.flush()
             while not CLOCK_STOP.is_set():
                 current = LIVE_EVENTS.wait(room_id, previous)
-                authorize()
+                if current != previous and not authorize(nonblocking=True):
+                    if not self._write(b': waiting-for-committed-view\n\n'):
+                        return
+                    self.wfile.flush()
+                    CLOCK_STOP.wait(.25)
+                    continue
                 packet = (f'id: {current}\nevent: changed\ndata: {{}}\n\n'
                           if current != previous else ': heartbeat\n\n')
                 if not self._write(packet.encode()):
@@ -1443,6 +1460,29 @@ class ArenaHandler(BaseHTTPRequestHandler):
             room = ROOMS.get(room_id)
             if room is None:
                 return
+            action = parts[-1]
+            if parts[:2] == ["api", "rooms"]:
+                allowed = {"start", "advance", "tick", "ai-round", "auction-clear", "clock-pause", "clock-resume", "clock-step", "clock-end-trading", "orders", "orders-batch", "cancel", "cancel-period", "production-plan", "generation-plan", "curtail", "auction-submit", "auction-cancel"}
+                if action not in allowed:
+                    return
+                token = self._access_token()
+                is_host, seat_id = room.authenticate(token)
+                self._check_managed_room(room_id, token)
+                host_only = {"start", "advance", "tick", "ai-round", "auction-clear", "clock-pause", "clock-resume", "clock-step", "clock-end-trading"}
+                if action in host_only and not is_host or action not in host_only and seat_id is None:
+                    raise PermissionError("当前身份无权执行该操作")
+            else:
+                allowed = {"start", "advance", "ai-round", "clock-pause", "clock-resume", "clock-step", "clock-end-trading", "orders", "cancel", "plan"}
+                if action not in allowed:
+                    return
+                data = MANAGEMENT.read()
+                account = MANAGEMENT.authenticate(data, self._access_token())
+                from .world_api import identity
+                _, seat_id = identity(room, room_id, account, data)
+                if action in {"orders", "cancel", "plan"}:
+                    if seat_id is None:raise PermissionError("请选择本人主体")
+                elif account["role"] not in {"admin", "super_admin"}:
+                    raise PermissionError("只有组织者可以控制时钟")
             ticket = ARRIVAL_GATE.admit(room_id,
                 lambda now: capture_frame(room, now, ARRIVAL_RESERVED.get(room_id)))
         self._ingress_ticket = ticket

@@ -1,6 +1,7 @@
 (() => {
   'use strict';
   const $ = id => document.getElementById(id);
+  let liveRoom=null,stopLive=null;
   const token = sessionStorage.getItem('arena-management-token');
   const isLeaving=()=>window.TrainingOperation.isLeaving();
   if (!token) { location.replace('/login'); return; }
@@ -87,6 +88,8 @@
       if(isLeaving()||serial!==mutationSerial)return;
       if(invalidDate){deliveryDay=payload.room?.delivery_day||null;const current=new URL(location.href);if(deliveryDay)current.searchParams.set('delivery_day',deliveryDay);else current.searchParams.delete('delivery_day');history.replaceState(null,'',current);message('交割日格式无效，已恢复本房间合法日期；可直接重新选择日期。','error','date');}
       data=payload;syncUnavailable=false;readFailure=null;syncTerminal=false;syncControls.forEach(({node,disabled})=>{if(node.isConnected)node.disabled=disabled;});syncControls=[];document.body.dataset.worldSync='ready';if($('world-message').dataset.source==='sync')message('','','sync');if(data.room){roomId=data.room.id;deliveryDay=deliveryDay||data.room.delivery_day;const c=data.room.clock;data.room.started=data.room.started??!!(c&&c.phase!=='waiting');data.room.closed=data.room.closed??(marketState(data.room)!=='open');data.room.steps=Number(data.room.steps??c?.point??0);const start=new Date(`${data.room.start_day}T00:00:00Z`),end=new Date(`${data.room.training_end_day||data.room.delivery_day}T00:00:00Z`);data.room.horizon_steps=Number(data.room.total_physical_steps)||(Number.isFinite(start.getTime())&&Number.isFinite(end.getTime())?Math.max(96,(Math.floor((end-start)/86400000)+1)*96):96);}bindContext();render(pendingAtRead);
+      if(data.room?.id!==liveRoom){stopLive?.();liveRoom=data.room?.id;stopLive=null;if(liveRoom)stopLive=window.connectRoomLive({session:{id:liveRoom,token},url:'/api/manage/events?room_id='+encodeURIComponent(liveRoom),blocked:()=>isLeaving()||busy||reading,refresh:async()=>{await load();return !!data?.room&&!syncUnavailable&&!syncTerminal;},onStale:()=>{if(!isLeaving())syncFeedback('实时连接中断，正在重新核查公开数据。');},onReady:()=>{}});}
+
     } catch(error) {
       if(isLeaving()||serial!==mutationSerial)return;
       readFailure=error;syncTerminal=[400,401,403,404,409].includes(error.status)&&!error.restoring;
@@ -332,7 +335,7 @@
     disable('world-tick',busy||!room.started||room.completed||!!clock&&!delivery||timed&&running);disable('world-finish',busy||!room.started||room.completed||!!clock&&!delivery||timed&&running);
     hide('world-pause',!clock||!timed||!running||room.completed);hide('world-resume',!clock||!timed||running||!room.started||room.completed);
     $('world-resume').className='primary';text('world-resume',delivery?(room.steps===0?'开始物理交割':'继续物理交割'):'继续交易阶段');
-    text('world-clock-help',room.completed?'本局已结束，可核对结算与同题练习。':!room.started?'成员选好主体后开赛；定时模式从开赛开始计时。':trading?(marketState(room)==='non_trading_day'?'今日按本场日历休市，不能人工申报或撤单；物理训练可继续。':marketState(room)==='no_delivery_window'?'本交易日无可申报交割日，申报与撤单关闭；物理训练可继续。':'暂停仅冻结时间；合法窗口的连续竞价仍按有效对手盘实时撮合，集中竞价需组织者统一出清。恢复后继续原剩余时间，交易结束自动暂停。'):delivery?`交易已结束，时钟${running?'运行中':'已暂停'}。${room.steps===0?'核对交易后开始物理交割；未成交报价将在首个交割点到期。':'可暂停核对已交割点。'} 生产和机组计划按所选D+2交割日生效；电池计划从下一未实现区间生效。`:'当天交割已完成，可核对日结算。');
+    text('world-clock-help',room.completed?'本局已结束，可核对结算与同题练习。':!room.started?'成员选好主体后开赛；定时模式从开赛开始计时。':clock?.phase==='preparation'?'开盘前准备：可以查看信息和填写草稿；正式开盘后申报，草稿不保留队列优先权。':trading?(marketState(room)==='non_trading_day'?'今日按本场日历休市，不能人工申报或撤单；物理训练可继续。':marketState(room)==='no_delivery_window'?'本交易日无可申报交割日，申报与撤单关闭；物理训练可继续。':'暂停仅冻结时间；合法窗口的连续竞价仍按有效对手盘实时撮合，集中竞价需组织者统一出清。恢复后继续原剩余时间；自动模式按配置衔接下一阶段。'):delivery?`交易已结束，时钟${running?'运行中':'已暂停'}。${room.steps===0?'核对交易后开始物理交割；未成交报价将在首个交割点到期。':'可暂停核对已交割点。'} 生产和机组计划按所选D+2交割日生效；电池计划从下一未实现区间生效。`:'当天交割已完成，可核对日结算。');
     hide('world-step',!clock||room.completed||delivery);disable('world-step',busy||!room.started||timed&&running);hide('world-end-trading',!clock||!trading||room.completed);disable('world-end-trading',busy||timed&&running);hide('world-tick',!!clock&&!delivery);hide('world-finish',!!clock&&!delivery);
     text('world-tick',room.closed?'交割15分钟':'锁定合同并交割15分钟');text('world-finish',room.trading_day>=room.training_end_day?'完成最后交割并结束本局':room.closed?'完成当天交割并继续训练':'锁定合同并完成当天交割');
     const scenarioConfig=o.config?.scenario;
@@ -455,6 +458,6 @@
   on('world-logout','click',()=>window.TrainingOperation.logout({token,stop:()=>{clearInterval(timer);mutationSerial++;document.querySelectorAll('button,input,select').forEach(node=>{node.disabled=true;});},feedback:text=>message(text,'','logout',true)}));
   if($('world-date')){const trading=new Date();while([0,6].includes(trading.getDay()))trading.setDate(trading.getDate()+1);trading.setDate(trading.getDate()+2);$('world-date').value=`${trading.getFullYear()}-${String(trading.getMonth()+1).padStart(2,'0')}-${String(trading.getDate()).padStart(2,'0')}`;window.TrainingSetup?.update();}
   bindContext();load().catch(e=>message(e.message,'error'));
-  const timer=setInterval(()=>{if(!isLeaving()&&!busy&&!reading&&!document.hidden&&!syncTerminal&&!trainingOperation?.isChecking?.()&&(!trainingOperation?.read()||readFailure?.restoring)&&(!data?.room?.completed||syncUnavailable))load().catch(e=>message(e.message,'error','sync'));},3000);
-  window.addEventListener('pagehide',()=>clearInterval(timer));
+  const timer=setInterval(()=>{if(!isLeaving()&&!busy&&!reading&&!document.hidden&&!syncTerminal&&!trainingOperation?.isChecking?.()&&(!trainingOperation?.read()||readFailure?.restoring)&&(!data?.room?.completed||syncUnavailable))load().catch(e=>message(e.message,'error','sync'));},30000);
+  window.addEventListener('pagehide',()=>{clearInterval(timer);stopLive?.();});
 })();
