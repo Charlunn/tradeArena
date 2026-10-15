@@ -98,14 +98,8 @@ def snapshot(server, rid, room, account, data, view, query, *, issue_observation
     world["last_prices"] = dict(room.physical.rows[-1]["prices_yuan_per_mwh"]) if room.physical.rows else None
     # Issue the requested delivery-day weather projection from current knowledge,
     # never from a simulated future trajectory or from another participant's plan.
-    target_step = (target - room.start_day).days * 96
-    if target_step >= room.physical.step:
-        horizon = target_step + 96 - room.physical.step
-        forecast = room.physical.forecast(horizon)
-        world["forecast"] = {**forecast, "delivery_day": target.isoformat(),
-                             "points": [p for p in forecast["points"] if target_step <= p["step"] < target_step + 96]}
-    else:
-        world["forecast"] = {"issued_step": room.physical.step, "kind": "past_day_no_new_forecast", "delivery_day": target.isoformat(), "points": []}
+    from .public_forecast import delivery_forecast
+    world['forecast'] = delivery_forecast(room, target)
     out = {"account": Management.public_account(account), "viewer": {"actor": seat, "name": room.seats[seat].name if seat else None},
            "room": {"id": rid, "delivery_day": target.isoformat(), "start_day": room.start_day.isoformat(),
                     "trading_day": room.trading_day.isoformat(), "training_end_day": room.training_end_day.isoformat(),
@@ -116,6 +110,7 @@ def snapshot(server, rid, room, account, data, view, query, *, issue_observation
                     "market_state": market_state(room), "closed": market_state(room) != "open", "steps": room.current_point,
                     "total_physical_steps": ((room.training_end_day - room.start_day).days + 1) * 96,
                     "committed_physical_steps": len(room.physical.rows), "clock": room.clock.snapshot(),
+                    "clock_cursor": room.clock_cursor(),
                     "rules_version": room.rules.version, "scripted_opponent": room.npc_enabled,
                     "practice": getattr(room, "practice", False), "parent_room_id": getattr(room, "parent_room_id", None)},
            "public_world": {k: deepcopy(world.get(k)) for k in ("step", "time", "weather", "public_notices", "last_prices")},
@@ -280,7 +275,11 @@ def act(server, rid, room, account, data, action, body):
               "cancel": {"order_id"}, "plan": {"mode", "available_fraction", "battery_mw", "delivery_day"},
               "advance": {"steps"}, "start": set(), "clock-pause": set(), "clock-resume": set(),
               "clock-step": set(), "clock-end-trading": set(), "ai-round": set()}
-    if action not in fields or set(body) - fields[action] - {"revision", "observation_version"}:
+    extra = {"revision", "observation_version"}
+    if action in {"orders", "cancel"}: extra.add("request_id")
+    if action in {"start", "clock-step", "clock-end-trading", "advance"}:
+        extra.add("expected_cursor")
+    if action not in fields or set(body) - fields[action] - extra:
         raise ValueError("invalid or unknown fields")
     token, seat = identity(room, rid, account, data)
     if action == "claim":
@@ -289,6 +288,8 @@ def act(server, rid, room, account, data, action, body):
         account["room_id"], account["seat_id"] = rid, target; server.save_room(rid, room); server.MANAGEMENT.save(data); return
     if action in {"start", "clock-pause", "clock-resume", "clock-step", "clock-end-trading", "advance", "ai-round"}:
         admin(account)
+        if action in {"start", "clock-step", "clock-end-trading", "advance"} and "expected_cursor" in body:
+            server.check_progress_cursor(room, body)
         if action == "start": server._start_room_clock(room, rid, room.clock_cursor())
         elif action in {"clock-pause", "clock-resume"}: server._change_room_clock(room, rid, action.split("-")[-1])
         elif action == "clock-end-trading": server._end_clock_trading(room, rid)
@@ -306,8 +307,14 @@ def act(server, rid, room, account, data, action, body):
             server._clock_candidate(room, rid, progress)
         return
     if not seat: raise PermissionError("请选择或分配本人主体")
+    if room.clock.error:
+        raise ValueError("clock stopped after a processing error; inspect the saved room")
     target = date.fromisoformat(body.get("delivery_day", (room.earliest_delivery or room.month_end).isoformat()))
     observation = room.client_observation(seat, body.get("observation_version"), room.decision_observation(seat, target, body.get("hour")))
+    if server.arrival_metadata() is not None:
+        observation["server_arrival"] = server.arrival_metadata()
+    request_identity = server.request_receipts.identity("world", action, body)
+    event_start = len(room.market.events)
     def mutate(candidate):
         if action == "orders": candidate.submit(seat, body["side"], target, server.strict_int(body["hour"]), server.strict_number(body["price_yuan_per_mwh"]) / 1000, server.strict_number(body["quantity_mwh"]))
         elif action == "cancel": candidate.cancel(seat, server.strict_int(body["order_id"]))
@@ -317,6 +324,8 @@ def act(server, rid, room, account, data, action, body):
             elif "battery_mw" in body: candidate.set_battery_plan(seat, server.strict_number(body["battery_mw"]))
             else: raise ValueError("invalid plan")
         else: raise ValueError("unknown action")
+        server.request_receipts.record(candidate, seat, request_identity, action,
+                                       event_start, server.arrival_metadata())
         candidate.trace(seat, "human", action, observation, {k: v for k, v in body.items() if k not in {"revision", "observation_version"}}, {"accepted": True, "market_event_index_after": len(candidate.market.events)})
     server._clock_candidate(room, rid, mutate, freeze_on_operation_error=False)
 
@@ -361,14 +370,36 @@ def handle_request(method, parts, query, body, account, directory=None, *, serve
         value = query.get("room_id", [account.get("room_id") if account["role"] == "member" else data.get("room_id")]); default = value[0] if isinstance(value, list) else value
         rid = parts[3] if len(parts) >= 4 and parts[:3] == ["api", "world", "rooms"] else default
         if not rid: return 200, {"account": Management.public_account(account), "room": None}
-        room = resolve(server, rid, account, data); server._drain_room_clock(rid, room)
+        room = resolve(server, rid, account, data)
         action = parts[4] if len(parts) == 5 else None; status = 200
+        request_identity = None
+        seat = None
+        if method == "POST" and action == "receipt-status":
+            _, seat = identity(room, rid, account, data)
+            if not seat: raise PermissionError("请选择或分配本人主体")
+            return 200, {"request_receipt": server.request_receipts.status(room, seat, body.get("request_id"))}
+        if method == "POST" and isinstance(body, dict):
+            request_identity = server.request_receipts.identity("world", action, body)
+            if request_identity is not None:
+                _, seat = identity(room, rid, account, data)
+                if not seat: raise PermissionError("请选择或分配本人主体")
+                receipt = server.request_receipts.lookup(room, seat, request_identity)
+                if receipt is not None:
+                    return 200, {**snapshot(server, rid, room, account, data, view, query),
+                                 "request_receipt": receipt, "request_replayed": True}
+        server._drain_room_clock(rid, room)
         if method == "POST":
             if not action or not isinstance(body, dict): raise ValueError("invalid room action")
-            if body.get("revision") != revision(room): return 409, {"error": "stale revision"}
+            live_trade = room.uses_enterprise_arrivals and action in {"orders", "cancel"}
+            if not live_trade and body.get("revision") != revision(room):
+                return 409, {"error": "stale revision"}
             if action == "retry":
                 if set(body) - {"revision"}: raise ValueError("invalid or unknown fields")
                 rid, room = practice(server, rid, room, data, account); status = 201
             else: act(server, rid, room, account, data, action, body)
         elif method != "GET" or action: raise ValueError("unknown request")
-        return status, snapshot(server, rid, room, account, data, view, query)
+        payload = snapshot(server, rid, room, account, data, view, query)
+        if request_identity is not None:
+            payload["request_receipt"] = server.request_receipts.lookup(room, seat, request_identity)
+            payload["request_replayed"] = False
+        return status, payload

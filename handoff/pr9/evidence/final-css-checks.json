@@ -1,0 +1,54 @@
+{
+  "base_commit": "958f5bdac3cb3dc8d8d79d856a0cc2951fe21cfa",
+  "engine_fingerprint": "923a455d311cf14a111fbb2f03fea0dcc8a6318624712503ace07b27b09ec930",
+  "checks": [
+    {
+      "name": "final-css-check",
+      "command": [
+        "python",
+        "-m",
+        "unittest",
+        "tests.test_mobile_review_css"
+      ],
+      "tests": 3,
+      "exit_code": 0,
+      "start_utc": "2026-10-11T23:44:23.089470+00:00",
+      "end_utc": "2026-10-11T23:44:23.193963+00:00",
+      "seconds": 0.104493,
+      "log_sha256": "9802a7716d563858671349e47e297a14fd396215b692fbb42a1c62ce5443b8eb",
+      "raw_log": "final-css-check.log"
+    },
+    {
+      "name": "final-css-http",
+      "command": [
+        "python",
+        "-m",
+        "unittest",
+        "tests.test_static_http"
+      ],
+      "tests": 4,
+      "exit_code": 0,
+      "start_utc": "2026-10-11T23:44:23.194133+00:00",
+      "end_utc": "2026-10-11T23:44:25.543455+00:00",
+      "seconds": 2.349322,
+      "log_sha256": "7905e602b93fa2c50cbaa4558f942633607f4c1823bc5be995bad99ca58ebb21",
+      "raw_log": "final-css-http.log"
+    }
+  ],
+  "full_suite_rerun": false,
+  "ui_acceptance": false,
+  "product_css_lines_added": 4,
+  "production_js_html_changed": false,
+  "source_sha256": {
+    "static/manage.css": "b78341263007b5043d8333bb94c82cdce0b4918d0b2957019d97c986c09405be",
+    "static/room-reference.css": "9a0d74422265473d64ccf167209e0ab5ee8db942e7c6ae47fd9a3d7426a7deac",
+    "tests/test_mobile_review_css.py": "097b19c4dafb647c0ac619e5d37f894c785ff384dab72e4016e3b694cebef85b"
+  },
+  "native_958_mobile_regression": {
+    "generator_ui": 4,
+    "generator_ux": 4,
+    "teacher_ui": 4,
+    "teacher_ux": 4,
+    "fresh_blind": false
+  }
+}

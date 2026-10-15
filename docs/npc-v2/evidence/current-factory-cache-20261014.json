@@ -1,0 +1,24 @@
+{
+  "build": {
+    "status": "cache_built_from_verified_replay",
+    "replay_seconds": 709.467378674999,
+    "cache_build_seconds": 442.6529762559985,
+    "engine_fingerprint": "8e2016b0bceb20ce1a17dda39d76cc74760951206a622bc0ce2252e09570f2c4",
+    "source_archive_sha256": "96f6506ed8f19e88e4574158d3bc633e048cdcab54af2164a3add6ee4b27a79a",
+    "cache_archive_sha256": "d0463a0639d545a19aeafbaab5e2ca8751e3c6ff773079fe570410818e15ca01",
+    "cache_bytes": 808669977,
+    "peak_rss_kib": 1864192,
+    "scope": "synthetic completed room; no browser or concurrent-load acceptance"
+  },
+  "cached": {
+    "status": "new_process_cached_inventory_passed",
+    "cache_load_seconds": 75.5079090399995,
+    "load_and_inventory_seconds": 77.0387938519998,
+    "engine_fingerprint": "8e2016b0bceb20ce1a17dda39d76cc74760951206a622bc0ce2252e09570f2c4",
+    "source_archive_sha256": "96f6506ed8f19e88e4574158d3bc633e048cdcab54af2164a3add6ee4b27a79a",
+    "cache_archive_sha256": "d0463a0639d545a19aeafbaab5e2ca8751e3c6ff773079fe570410818e15ca01",
+    "cache_bytes": 808669977,
+    "peak_rss_kib": 2474156,
+    "scope": "synthetic completed room; no browser or concurrent-load acceptance"
+  }
+}

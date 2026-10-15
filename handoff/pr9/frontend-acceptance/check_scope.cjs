@@ -1,0 +1,13 @@
+const vm=require('node:vm'),fs=require('node:fs'),assert=require('node:assert/strict');
+const values=new Map(),document={createElement:()=>({setAttribute(){}})};
+const context={username:'qa',room:{id:'a',clock_cursor:{trading_day:'2026-10-12',is_trading_day:true,current_point:40,started:true,finished:false}}};
+const env={window:{addEventListener(){}},document,localStorage:{getItem:k=>values.get(k)||null,setItem:(k,v)=>values.set(k,v),removeItem:k=>values.delete(k)},setInterval(){},clearInterval(){},setTimeout,clearTimeout,Date,console};
+vm.runInNewContext(fs.readFileSync('static/training-operation.js','utf8'),env);
+const node={replaceChildren(...v){this.children=v}};
+const op=env.window.TrainingOperation.mount(node,()=>context,{busy:()=>false,check:async()=>{},retry(){}});
+op.begin('tick');assert.equal(values.size,1);const original=[...values.keys()][0];
+context.room={...context.room,id:'b'};op.draw();assert.equal(node.hidden,true);assert.equal(values.size,1);assert.ok(values.has(original));
+context.room={...context.room,id:'a'};op.draw();assert.equal(node.hidden,false);assert.ok(op.read());
+op.reconcile({...context.room.clock_cursor,current_point:41});assert.match(node.children[0].textContent,/已核实/);assert.equal(values.size,0);
+context.room={...context.room,id:'b'};op.draw();assert.equal(node.hidden,true);assert.equal(node.children[0].textContent,'');
+console.log('scope feedback cleared; original pending record preserved across room switches; confirmed-state notice scoped: PASS');

@@ -1,12 +1,40 @@
 """Deterministic order book. Agents never change rules or market state directly."""
 
 from collections import defaultdict
+from copy import copy, deepcopy
 from dataclasses import dataclass
 from datetime import date, timedelta
 from itertools import count
 from math import isfinite
 
 from .config import MarketRules
+
+
+_COPY_ATOMIC = frozenset((str, int, float, bool, bytes, type(None), date))
+
+
+def _detached_record(record, memo):
+    """Copy mutable record identity while preserving aliases in market indexes."""
+    clone = copy(record)
+    memo[id(record)] = clone
+    state = record.__dict__
+    if id(state) in memo:
+        detached = memo[id(state)]
+    elif all(type(value) in _COPY_ATOMIC for value in state.values()):
+        detached = state.copy()
+        memo[id(state)] = detached
+    else:
+        detached = deepcopy(state, memo)
+    object.__setattr__(clone, "__dict__", detached)
+    # Subclasses are not used by the engine, but must not silently share slots.
+    for cls in type(record).__mro__:
+        slots = cls.__dict__.get("__slots__", ())
+        for slot in (slots,) if isinstance(slots, str) else slots:
+            if slot.startswith("__") and not slot.endswith("__"):
+                slot = "_" + cls.__name__.lstrip("_") + slot
+            if slot not in {"__dict__", "__weakref__"} and hasattr(record, slot):
+                object.__setattr__(clone, slot, deepcopy(getattr(record, slot), memo))
+    return clone
 
 
 class MarketError(ValueError):
@@ -28,6 +56,9 @@ class Order:
     status: str = "open"
     market_type: str = "continuous"
 
+    def __deepcopy__(self, memo):
+        return _detached_record(self, memo)
+
 
 @dataclass(frozen=True)
 class Trade:
@@ -40,6 +71,12 @@ class Trade:
     price: float
     buy_order_id: int
     sell_order_id: int
+
+    def __deepcopy__(self, memo):
+        if type(self) is Trade and all(type(value) in _COPY_ATOMIC for value in self.__dict__.values()):
+            memo[id(self)] = self
+            return self
+        return _detached_record(self, memo)
 
 
 class Market:
@@ -205,6 +242,66 @@ class Market:
         self.events.append({"type": "cancel", "order_id": order_id, "agent_id": agent_id})
         if not _charge:
             self.events[-1]["charge_action"] = False
+
+    def submit_batch(self, agent_id: str, declarations: list[dict]) -> list[Order]:
+        """One day's distinct periods, one action, with an in-place undo journal.
+
+        The enclosing room serializes mutations. Only this batch's books can
+        change; do not deepcopy the entire month for every NPC declaration.
+        Existing Order references retain their identity on success and rollback.
+        """
+        if not isinstance(declarations, list) or not 1 <= len(declarations) <= 24:
+            raise MarketError("batch requires 1 through 24 declarations")
+        days = {item["delivery_day"] for item in declarations}
+        periods = [item["period"] for item in declarations]
+        if len(days) != 1 or len(set(periods)) != len(periods):
+            raise MarketError("batch requires one delivery day and unique periods")
+        if any(type(period) is not int for period in periods):
+            raise MarketError("invalid delivery period")
+        slots = [(item["delivery_day"], item["period"]) for item in declarations]
+        lengths = {slot: len(self._orders_by_slot.get(slot, ())) for slot in slots}
+        prior_orders = [(order, order.remaining_mwh, order.status)
+                        for slot in slots for order in self._orders_by_slot.get(slot, ())
+                        if order.status == "open"]
+        action_key = (agent_id, self.trading_day.year, self.trading_day.month)
+        previous_action = self._actions.get(action_key)
+        directions = {(agent_id, self.trading_day, item["delivery_day"], item["period"])
+                      if self.rules.direction_lock == "delivery_day_period" else
+                      (agent_id, self.trading_day, item["delivery_day"])
+                      for item in declarations}
+        previous_directions = {key: self._directions.get(key) for key in directions}
+        counters = (copy(self._ids), copy(self._trade_ids), copy(self._sequence))
+        trade_length, event_length = len(self.trades), len(self.events)
+        try:
+            return [self.submit(agent_id, item["side"], item["delivery_day"], item["period"],
+                                item["price"], item["quantity_mwh"], _charge=index == 0)
+                    for index, item in enumerate(declarations)]
+        except BaseException:
+            # Also restore an order inserted before a matching exception.
+            for slot, length in lengths.items():
+                orders = self._orders_by_slot.get(slot, [])
+                for order in orders[length:]:
+                    self.orders.pop(order.id, None)
+                del orders[length:]
+                if not orders:
+                    self._orders_by_slot.pop(slot, None)
+            for order, remaining, status in prior_orders:
+                order.remaining_mwh, order.status = remaining, status
+            del self.trades[trade_length:]
+            del self.events[event_length:]
+            self._positions.clear()
+            self._indexed_trades = 0
+            self._ids, self._trade_ids, self._sequence = counters
+            if previous_action is None:
+                self._actions.pop(action_key, None)
+            else:
+                self._actions[action_key] = previous_action
+            for key, previous in previous_directions.items():
+                if previous is None:
+                    self._directions.pop(key, None)
+                else:
+                    self._directions[key] = previous
+            raise
 
     def _match(self, incoming: Order) -> None:
         if incoming.market_type != "continuous":

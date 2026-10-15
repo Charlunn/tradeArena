@@ -1,0 +1,62 @@
+{
+  "fingerprint": "cb6ba213ac1ff4f2d425d78ebe66b6df3212ab57e6493e8c03a371e1fd0ad97d",
+  "synthetic_fixture": true,
+  "participants": 1350,
+  "points": 384,
+  "orders": 6299,
+  "trades": 3469,
+  "production_decision_reasons": {
+    "material_risk_adjusted_saving": 41,
+    "no_shiftable_block": 36,
+    "retain_normal": 31
+  },
+  "chosen_modes": {
+    "avoid_peak": 41,
+    "normal": 67
+  },
+  "run_save_seconds": 44.645537216999855,
+  "events_sha256": "b461b73ae67e3c8bb5547280fc034a5b0b6f6f79fb402ed7c263646f6a61eb9c",
+  "npc_states_sha256": "f79dc7be1e0bbc983d46fc5f9beade3e5c7cb8bcffdce0bb29ed4a10efc6447c",
+  "production_plans_sha256": "0f44a6de943a0f389900a0613310c14abb442421de1d56cef94d5c6fc1891cf5",
+  "archive_sha256": "200b04686ed9d10109a838d09b1f605644b8a6f051649bbc0c93990ced287770",
+  "statements": {
+    "load_cement_002": {
+      "closed_day_original_yuan": 1380455.7,
+      "closed_day_adjustment_yuan": -49.43,
+      "closed_day_statement_yuan": 1380406.27,
+      "scope": "whole_training_range",
+      "months": [
+        {
+          "month": "2026-10",
+          "closed_day_count": 4,
+          "closed_day_original_yuan": 1380455.7,
+          "closed_day_adjustment_yuan": -49.43,
+          "closed_day_statement_yuan": 1380406.27,
+          "calendar_month_finalized": true
+        }
+      ],
+      "rounding_scope": "immutable_daily_cents_plus_daily_adjustments_and_month_scoped_unbilled_half_up",
+      "bridge_scope": "display_only_not_an_economic_adjustment"
+    },
+    "gen_hydro_001": {
+      "closed_day_original_yuan": -21764946.81,
+      "closed_day_adjustment_yuan": 0.0,
+      "closed_day_statement_yuan": -21764946.81,
+      "scope": "whole_training_range",
+      "months": [
+        {
+          "month": "2026-10",
+          "closed_day_count": 4,
+          "closed_day_original_yuan": -21764946.81,
+          "closed_day_adjustment_yuan": 0.0,
+          "closed_day_statement_yuan": -21764946.81,
+          "calendar_month_finalized": true
+        }
+      ],
+      "rounding_scope": "immutable_daily_cents_plus_daily_adjustments_and_month_scoped_unbilled_half_up",
+      "bridge_scope": "display_only_not_an_economic_adjustment"
+    }
+  },
+  "replay_seconds": 48.15680631500027,
+  "status": "four_day_kernel_and_authoritative_replay_passed_not_full_acceptance"
+}

@@ -1,2 +1,3 @@
-# Optional research/training engine only; the existing web app remains stdlib-only.
+# Required for the unified TrainingRoom web flows (SciPy also installs NumPy).
+# Legacy solo-only flows do not use the physical dispatch solver.
 scipy>=1.11,<2

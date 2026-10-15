@@ -12,6 +12,7 @@ from math import pi, sin
 from random import Random
 from typing import Callable, Mapping
 
+from .solar_geometry import solar_shape
 from .agents import AgentPolicy, Observation, ThresholdAgent, visible_book
 from .config import MarketRules
 from .core import Market, MarketError
@@ -436,7 +437,7 @@ class GameSession:
     def _quote(self, bot: BotProfile, day: date, period: int, round_number: int) -> tuple[float, float] | None:
         # Independent forecast stream; never inspect hidden future weather.
         forecast_rng = _rng(self.seed, self.trading_day, day, bot.id, "availability_forecast")
-        daylight = max(0., sin(pi * (period + .5 - 6) / 12))
+        daylight = solar_shape(day,period+.5)
         availability = ({"solar": .775 * daylight * self.scenario.controls.solar_resource,
                          "wind": .60 * self.scenario.controls.wind_resource,
                          "hydro": .65 * self.scenario.controls.hydro_inflow,

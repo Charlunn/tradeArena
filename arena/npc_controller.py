@@ -1,0 +1,290 @@
+"""Room adapter for explicit, participant-local enterprise plans.
+
+Reconstruction candidate. Forecasts are synthetic beliefs derived from published
+prices and own production plans, never unreleased physical outcomes.
+"""
+from dataclasses import replace
+from datetime import timedelta
+from hashlib import sha256
+from math import floor
+
+from .core import MarketError
+from .npc_beliefs import public_beliefs
+from .npc_schedule import EnterpriseState, profile_for
+from .npc_utility import HedgeObservation, PriceLoadScenario, choose_hedge, score_hedge
+
+
+def _trade_cash(room, actor, day, hour):
+    if not hasattr(room, "_npc_cash"):
+        room._npc_cash, room._npc_cash_cursor = {}, 0
+    if room._npc_cash_cursor > len(room.market.trades):
+        raise ValueError("NPC trade ledger moved backwards")
+    for trade in room.market.trades[room._npc_cash_cursor:]:
+        for trader, sign in ((trade.buyer_id, 1), (trade.seller_id, -1)):
+            key = (trader, trade.delivery_day, trade.period)
+            room._npc_cash[key] = room._npc_cash.get(key, 0.) + sign * trade.quantity_mwh * trade.price * 1000
+    room._npc_cash_cursor = len(room.market.trades)
+    return room._npc_cash.get((actor, day, hour), 0.)
+
+
+def _declaration(room, actor_id, day, hour, profile, remaining, *, replacing=False, assessment=None):
+    actor = room.participants[actor_id]
+    planned = room.planned_meter_hourly(actor_id, day, hour)
+    position = room._position(actor_id, day, hour)
+    side = actor.side if actor.side in {"buy", "sell"} else "buy" if planned >= position else "sell"
+    gap = max(0., planned - position) if side == "buy" else max(0., position - planned)
+    if gap < .001:
+        return None
+    own = [order for order in room.market.orders_for(day, hour)
+           if order.agent_id == actor_id and order.status == "open" and order.side == side]
+    working = 0. if replacing else sum(order.remaining_mwh for order in own)
+    if gap - working < .001:
+        return None
+    published_reference = room._public_hour_price_reference(hour)
+    public_belief = public_beliefs(room, day)[hour]
+    reference = public_belief.reference
+    uncertainty = public_belief.uncertainty
+    # Stable participant-local belief, never a future realized market value.
+    digest = sha256(f"{room.seed}:{actor_id}:{day}:{hour}:belief".encode()).digest()
+    belief = (int.from_bytes(digest[:8], "big") / (2**64 - 1) * 2 - 1) * uncertainty * .6
+    reference = min(room.rules.spot_price_max, max(room.rules.spot_price_min, reference + belief))
+    premium = profile.risk_aversion * uncertainty
+    # A reservation is a walk-away bound, not the actual quote. Leave half the
+    # risk budget as economic surplus; utility must still approve the whole plan.
+    quote = reference + (premium * .5 if side == "buy" else -premium * .5)
+    price = min(room.rules.fusion_price_max, max(room.rules.fusion_price_min, quote))
+    price = round(price, 4)
+    _base_q, base_cash = room.contract_book.terms(actor_id, day, hour)
+    cash = base_cash + _trade_cash(room, actor_id, day, hour)
+    # Final monthly recovery reference is not known during trading. The published
+    # hourly curve, clipped to contract bounds, is only an explicit estimate.
+    # Do not use the engine's complete fill ledger: humans only receive a recent
+    # fill window, so its aggregate is not yet an equally available observation.
+    estimated_contract_reference = min(room.rules.fusion_price_max, max(0., published_reference))
+    scenarios = tuple(PriceLoadScenario(probability, (planned * load / 4,) * 4,
+                        (min(room.rules.spot_price_max, max(room.rules.spot_price_min,
+                             reference + offset * uncertainty)),) * 4)
+                      for probability, load, offset in ((.2, .90, -1), (.6, 1., 0), (.2, 1.10, 1)))
+    # Quoted volume is a meaningful fraction of the remaining enterprise gap.
+    # The optional minimum never exceeds a genuine residual smaller than 1 MWh.
+    limit = min(gap, working + room.rules.max_order_quantity_mwh)
+    subject_type = ("exempt_generator" if actor.kind == "generator" and actor.archetype == "hydro"
+                    else "generator" if actor.kind == "generator" else "user")
+    observation = HedgeObservation(side, subject_type,
+        (position / 4,) * 4, (cash / 4,) * 4, scenarios, price, limit,
+        working_same_side_mwh=working, risk_aversion=profile.risk_aversion,
+        minimum_quantity_mwh=min(1., max(.001, (gap - working) * .01)),
+        fallback_reference_price=estimated_contract_reference,
+        min_contract_price=0.0,
+        max_contract_price=room.rules.fusion_price_max)
+    choice = choose_hedge(observation, room.spot_rules, actions_remaining=remaining)
+    if assessment is not None:
+        assessment.update(observation=observation, choice=choice, public_belief=public_belief.export())
+    quantity = floor((choice.quantity_mwh + 1e-10) * 1000) / 1000
+    if quantity < observation.minimum_quantity_mwh:
+        return None
+    if not replacing:
+        try:
+            room._validate_position(actor_id, side, day, hour, quantity)
+        except MarketError:
+            return None
+    return {"delivery_day": day, "period": hour, "side": side,
+            "price": price, "quantity_mwh": quantity}
+
+
+def _revise_plan(room, actor_id, eligible, profile, state, remaining):
+    """One material amendment per attended round; retain queue position otherwise.
+
+    This is a bounded execution policy, not continuous automated repricing.
+    Opening-only firms never enter it; periodic firms allow one daily amendment,
+    active firms two. Every cancelled period and replacement is charged normally.
+    """
+    cap = 2 if profile.attention == "active" else 1
+    if profile.attention == "opening" or sum(state.revisions.values()) >= cap:
+        return 0
+    candidates = []
+    for day in eligible:
+        if day.isoformat() not in state.attempted_maturities:
+            continue
+        for hour in range(room.rules.periods_per_day):
+            own = [order for order in room.market.orders_for(day, hour)
+                   if order.agent_id == actor_id and order.status == "open"
+                   and order.market_type == "continuous"]
+            planned = room.planned_meter_hourly(actor_id, day, hour)
+            position = room._position(actor_id, day, hour)
+            side = room.participants[actor_id].side
+            no_exposure = ((side == "buy" and planned <= position + .001) or
+                           (side == "sell" and planned >= position - .001) or
+                           (side == "both" and abs(planned - position) < .001))
+            cancel_cost = int(bool(own) and room.rules.count_cancel)
+            if remaining < cancel_cost:
+                continue
+            previous = sum(order.remaining_mwh for order in own)
+            if own and no_exposure:
+                # Own forecast and confirmed position establish this directly;
+                # no settlement-reference assumption is needed to cancel risk.
+                priority = sum(order.price * order.remaining_mwh for order in own)
+                candidates.append((priority, day, hour, own, None))
+                continue
+            assessment = {}
+            proposal = _declaration(room, actor_id, day, hour, profile, remaining,
+                                    replacing=bool(own), assessment=assessment)
+            adverse_pending = 0.
+            old_score = None
+            observation = assessment.get("observation")
+            if own and observation is not None:
+                # Revalue the ACTUAL remaining old orders, not a newly rejected
+                # quote. Include signed cash as well as quantity, even if both
+                # sides are permitted in the same period by a different rule set.
+                signed_q = sum((1 if order.side == "buy" else -1) * order.remaining_mwh for order in own)
+                signed_cash = sum((1 if order.side == "buy" else -1) * order.remaining_mwh * order.price * 1000 for order in own)
+                pending = replace(observation,
+                    contracts_mwh=tuple(q + signed_q / 4 for q in observation.contracts_mwh),
+                    contract_values_yuan=tuple(c + signed_cash / 4 for c in observation.contract_values_yuan))
+                base_score = score_hedge(observation, 0., room.spot_rules)
+                old_score = score_hedge(pending, 0., room.spot_rules)
+                if base_score.objective_yuan is not None and old_score.objective_yuan is not None:
+                    adverse_pending = old_score.objective_yuan - base_score.objective_yuan
+            if proposal is None or remaining < cancel_cost + int(room.rules.count_submit):
+                if own and adverse_pending > 1e-6:
+                    candidates.append((adverse_pending / 1000, day, hour, own, None))
+                continue  # Unknown scores alone never instruct cancellation.
+            improvement = None
+            if own:
+                # Both alternatives use the same hypothetical-fill assumptions.
+                # A changed reference alone is not evidence that paying more or
+                # losing queue priority improves execution. Until an explicit
+                # fill model supplies such evidence, retain the better old hedge.
+                if (observation is None or old_score is None or
+                        old_score.objective_yuan is None):
+                    continue
+                replacement_score = score_hedge(observation, proposal["quantity_mwh"], room.spot_rules)
+                if replacement_score.objective_yuan is None:
+                    continue
+                improvement = old_score.objective_yuan - replacement_score.objective_yuan
+                if improvement <= max(1., abs(old_score.objective_yuan) * .001):
+                    if adverse_pending > 1e-6:
+                        candidates.append((adverse_pending / 1000, day, hour, own, None))
+                    continue
+            average = (sum(order.price * order.remaining_mwh for order in own) / previous
+                       if previous else proposal["price"])
+            size_change = abs(proposal["quantity_mwh"] - previous)
+            price_change = abs(proposal["price"] - average)
+            if own and size_change < max(.001, previous * .05) and price_change < .003:
+                continue
+            # Materiality is measured in approximate cash exposure, not order count.
+            priority = (improvement / 1000 if improvement is not None else
+                        size_change * max(proposal["price"], .001) + price_change * previous)
+            candidates.append((priority, day, hour, own, proposal))
+    if not candidates:
+        return 0
+    for _, day, hour, own, proposal in sorted(candidates,
+            key=lambda row: (-row[0], row[1], row[2])):
+        market = room.market
+        event_start = len(market.events)
+        action_key = (actor_id, market.trading_day.year, market.trading_day.month)
+        previous_action = market._actions.get(action_key)
+        statuses = [(order, order.status) for order in own]
+        try:
+            for index, order in enumerate(own):
+                market.cancel(actor_id, order.id, _charge=index == 0)
+            if proposal is not None:
+                room._validate_position(actor_id, proposal["side"], day, hour, proposal["quantity_mwh"])
+                result = market.submit_batch(actor_id, [proposal])
+            else:
+                result = []
+        except BaseException as error:
+            # submit_batch rolls back its own side effects; restore the cancelled
+            # predecessor and its action count so rejection cannot destroy a plan.
+            for order, status in statuses:
+                order.status = status
+            del market.events[event_start:]
+            if previous_action is None:
+                market._actions.pop(action_key, None)
+            else:
+                market._actions[action_key] = previous_action
+            if not isinstance(error, MarketError):
+                raise
+            room.trace(actor_id, "ai", "enterprise_amendment", {},
+                       {"delivery_day": day.isoformat(), "period": hour},
+                       {"accepted": False, "reason_code": str(error)},
+                       {"policy_id": "enterprise-reconstruction-v1"})
+            continue
+        key = day.isoformat()
+        state.revisions[key] = state.revisions.get(key, 0) + 1
+        serializable = ({**proposal, "delivery_day": key} if proposal is not None else
+                        {"delivery_day": key, "period": hour, "action": "cancel_unwanted_exposure"})
+        intent = state.intent_id(day, [{**serializable, "revision": sum(state.revisions.values())}])
+        state.accept(intent, [order.id for order in result])
+        room.trace(actor_id, "ai", "enterprise_amendment",
+                   {"public_belief": public_beliefs(room, day)[hour].export()}, serializable,
+                   {"accepted": True, "cancelled_order_ids": [order.id for order in own],
+                    "order_ids": [order.id for order in result]},
+                   {"policy_id": "enterprise-reconstruction-v1"})
+        return len(result)
+    return 0
+
+
+def run_enterprise_round(room, round_number):
+    earliest = room.earliest_delivery
+    if (not room.npc_enabled or earliest is None or not room.started or room.finished or
+            not room.market.is_trading_day or not 40 <= room.current_point < 60):
+        return 0
+    if not hasattr(room, "npc_states"):
+        room.npc_states = {}
+    eligible = tuple(earliest + timedelta(days=i) for i in range((room.month_end - earliest).days + 1))
+    actors = sorted(room._active_ai(), key=lambda actor: sha256(
+        f"{room.seed}:{room.trading_day}:{room.current_point}:{actor}".encode()).digest())
+    return sum(run_enterprise_actor(room, actor_id, eligible) for actor_id in actors)
+
+
+def run_enterprise_actor(room, actor_id, eligible):
+    """Execute one actor's existing attended plan, without changing round order.
+
+    This extraction is preparatory. The room still uses synchronous rounds until
+    a journaled arrival gate replaces that call path. Actor state remains local.
+    """
+    placed = 0
+    actor = room.participants[actor_id]
+    profile = profile_for(room.seed, actor_id, actor.kind)
+    state = room.npc_states.setdefault(actor_id, EnterpriseState(actor_id))
+    if not state.attend(profile, room.trading_day, room.current_point):
+        return 0
+    remaining = room.rules.max_monthly_actions - room.market.actions_used(actor_id)
+    if remaining <= 0:
+        state.status = "quota_exhausted"
+        return 0
+    placed += _revise_plan(room, actor_id, eligible, profile, state, remaining)
+    remaining = room.rules.max_monthly_actions - room.market.actions_used(actor_id)
+    declaration_budget = remaining - min(profile.reserve_actions, remaining // 4)
+    for day in state.select_maturities(eligible, remaining, profile.reserve_actions):
+        if declaration_budget <= 0:
+            break
+        orders = [order for hour in range(room.rules.periods_per_day)
+                  if (order := _declaration(room, actor_id, day, hour, profile, remaining))]
+        state.attempted_maturities.add(day.isoformat())
+        if not orders:
+            continue
+        serializable = [{**order, "delivery_day": day.isoformat()} for order in orders]
+        intent = state.intent_id(day, serializable)
+        if intent in state.accepted_intents:
+            continue
+        try:
+            results = room.market.submit_batch(actor_id, orders)
+        except MarketError as error:
+            room.trace(actor_id, "ai", "enterprise_batch",
+                {"public_beliefs": [b.export() for b in public_beliefs(room, day)]},
+                {"delivery_day": day.isoformat(), "orders": serializable},
+                {"accepted": False, "reason_code": str(error)},
+                {"policy_id": "enterprise-reconstruction-v1"})
+            continue
+        state.accept(intent, [order.id for order in results])
+        remaining -= int(room.rules.count_submit)
+        declaration_budget -= int(room.rules.count_submit)
+        placed += len(results)
+        room.trace(actor_id, "ai", "enterprise_batch",
+                {"public_beliefs": [b.export() for b in public_beliefs(room, day)]},
+            {"delivery_day": day.isoformat(), "orders": serializable},
+            {"accepted": True, "order_ids": [order.id for order in results]},
+            {"policy_id": "enterprise-reconstruction-v1"})
+    return placed

@@ -19,5 +19,7 @@ ENGINE_FINGERPRINT = _fingerprint()
 
 
 def require_compatible(payload):
+    # Market policy and physical calibration changed in rc.6. Preserve archives,
+    # but never silently replay older matches with different economic decisions.
     if payload.get('engine_fingerprint') != ENGINE_FINGERPRINT:
         raise ValueError('saved simulation uses a different engine; retain the archive and open it with its original code version')

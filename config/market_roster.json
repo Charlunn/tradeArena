@@ -3,7 +3,7 @@
   "name": "Qinghai representative synthetic roster",
   "reference_registered_entities_2024_06": 1686,
   "target_fraction_of_reference_count": 0.80,
-  "generation_scale": 20,
+  "generation_scale": 100,
   "industry_base_load_factor": 0.07,
   "ai_daily_quota": {"hydro": 4, "thermal": 3, "solar": 18, "wind": 10, "industrial_per_sector": 3, "retailer": 12, "vpp": 3},
   "generation": [

@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass
 from datetime import date
+from decimal import Decimal, ROUND_CEILING, ROUND_FLOOR
 from typing import Protocol
 
 
@@ -90,22 +91,26 @@ class AdaptiveAgent:
             return [OrderIntent(action="wait")]
         signal = observation.private_expected_spot_price
         target = signal + (-self.margin if self.side == "buy" else self.margin)
-        target = max(observation.fusion_price_min, min(observation.fusion_price_max, target))
         own = [o for o in observation.book if o.own and o.side == self.side]
+        # Decide economic feasibility BEFORE clipping to the market price band.
+        # Otherwise a seller expecting scarce spot is forced to sell at the cap.
+        impossible = ((self.side == "buy" and target < observation.fusion_price_min) or
+                      (self.side == "sell" and target > observation.fusion_price_max))
+        if impossible:
+            return [OrderIntent(action="cancel", order_id=own[0].id)] if own else [OrderIntent(action="wait")]
+        target = max(observation.fusion_price_min, min(observation.fusion_price_max, target))
         desired = max(0., observation.private_expected_volume_mwh)
         for order in own:
-            if abs(order.price - target) > .008 or sum(o.remaining_mwh for o in own) > desired + 1e-6:
+            uneconomic = (self.side == "buy" and order.price > target) or (self.side == "sell" and order.price < target)
+            if uneconomic or abs(order.price - target) > .008 or sum(o.remaining_mwh for o in own) > desired + 1e-6:
                 return [OrderIntent(action="cancel", order_id=order.id)]
         remaining = desired - sum(o.remaining_mwh for o in own)
         if remaining <= .001:
             return [OrderIntent(action="wait")]
-        opposite = [o for o in observation.book if not o.own and o.side != self.side]
-        if opposite:
-            best = min(o.price for o in opposite) if self.side == "buy" else max(o.price for o in opposite)
-            # Cross only an economically acceptable visible quote.
-            if (self.side == "buy" and best <= target) or (self.side == "sell" and best >= target):
-                target = best
+        # Keep the economic limit so a large incoming order can consume every
+        # acceptable price level, in the matching engine's price-time order.
         quantity = round(min(remaining * self.fraction, observation.max_order_quantity_mwh), 3)
         if quantity <= 0:
             return [OrderIntent(action="wait")]
-        return [OrderIntent(self.side, round(target, 4), quantity)]
+        price = float(Decimal(str(target)).quantize(Decimal("0.0001"), rounding=ROUND_FLOOR if self.side == "buy" else ROUND_CEILING))
+        return [OrderIntent(self.side, price, quantity)]

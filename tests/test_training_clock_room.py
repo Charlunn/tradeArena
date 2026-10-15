@@ -6,6 +6,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Thread
 from time import monotonic
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 from urllib.error import HTTPError
@@ -27,6 +28,44 @@ def make_room(*, clock=None, seed=13):
 
 
 class TrainingClockRoomTests(unittest.TestCase):
+    def test_ordinary_commit_does_not_postpone_current_clock_deadline(self):
+        clock = TrainingClock("timed", 60)
+        with patch("arena.training_clock.monotonic", return_value=100):
+            clock.begin()
+        room = SimpleNamespace(clock=clock, physical=SimpleNamespace(step=40))
+        with patch("arena.training_clock.monotonic", return_value=102), \
+                patch.object(arena_server, "save_room"):
+            arena_server._clock_candidate(room, "clockroom001", lambda candidate: None)
+        self.assertEqual(room.clock._remaining(102), 1)
+        self.assertTrue(room.clock.due(103))
+
+    def test_physical_commit_keeps_full_window_after_slow_save(self):
+        clock = TrainingClock("timed", 60)
+        with patch("arena.training_clock.monotonic", return_value=100):
+            clock.begin()
+        room = SimpleNamespace(clock=clock, physical=SimpleNamespace(step=40))
+        def advance(candidate):
+            candidate.physical.step += 1
+            candidate.clock.sync("trading", 1)
+            candidate.clock.reset_interval(103)
+        with patch("arena.training_clock.monotonic", return_value=105), \
+                patch.object(arena_server, "save_room"):
+            arena_server._clock_candidate(room, "clockroom001", advance)
+        self.assertFalse(room.clock.due(107))
+        self.assertTrue(room.clock.due(108))
+
+    def test_resume_commit_preserves_paused_remainder_after_saving(self):
+        clock = TrainingClock("timed", 60)
+        with patch("arena.training_clock.monotonic", return_value=100):
+            clock.begin()
+        clock.pause(101)
+        room = SimpleNamespace(clock=clock, physical=SimpleNamespace(step=40))
+        with patch("arena.training_clock.monotonic", return_value=205), \
+                patch.object(arena_server, "save_room"):
+            arena_server._clock_candidate(room, "clockroom001", lambda candidate: candidate.clock.resume(200))
+        self.assertEqual(room.clock._remaining(205), 2)
+        self.assertTrue(room.clock.due(207))
+
     def test_clock_options_validate_bounds_and_default_to_manual(self):
         self.assertEqual(TrainingClock.from_options().mode, "manual")
         self.assertEqual(TrainingClock.from_options({"mode": "timed"}).trading_seconds, 300)
@@ -37,7 +76,7 @@ class TrainingClockRoomTests(unittest.TestCase):
             with self.subTest(options=options), self.assertRaises(ValueError):
                 TrainingClock.from_options(options)
 
-    def test_full_day_ticks_match_advance_day_and_keep_post_cutoff_ai(self):
+    def test_full_day_ticks_match_advance_day_and_stop_post_cutoff_ai(self):
         legacy, adapted = make_room(seed=77), make_room(seed=77)
         legacy.start()
         adapted.start()
@@ -51,7 +90,7 @@ class TrainingClockRoomTests(unittest.TestCase):
         self.assertEqual(ai_at_cutoff, 3)
         for _ in range(4):
             adapted.advance_tick()
-        self.assertEqual(adapted.ai_rounds_today, ai_at_cutoff + 1)
+        self.assertEqual(adapted.ai_rounds_today, ai_at_cutoff)
         for _ in range(32):
             adapted.advance_tick()
         self.assertEqual(adapted.trading_day, legacy.trading_day)
@@ -77,7 +116,7 @@ class TrainingClockRoomTests(unittest.TestCase):
         for _ in range(4):
             room.advance_tick()
         self.assertEqual(room.current_point, 64)
-        self.assertEqual(room.ai_rounds_today, before + 1)
+        self.assertEqual(room.ai_rounds_today, before)
 
     def test_restart_restores_clock_paused_and_checks_economic_cursor(self):
         room = make_room(clock={"mode": "timed", "trading_seconds": 60,
@@ -158,7 +197,7 @@ class TrainingClockRoomTests(unittest.TestCase):
                 for _ in range(4):
                     call(path + "/clock-step", {}, created["host_token"])
                 self.assertEqual(current.current_point, 64)
-                self.assertEqual(current.ai_rounds_today, ai_before + 1)
+                self.assertEqual(current.ai_rounds_today, ai_before)
             finally:
                 server.shutdown()
                 server.server_close()

@@ -1,0 +1,164 @@
+{
+  "source_commit": "9742d69f58596a7e95eab0727061a6ffff94c23b",
+  "source_dirty": false,
+  "engine_fingerprint": "1c322d6af96347fc20f692915881253d3d7b7386bd8dd0ff0ec7a1c4007e8f0f",
+  "python": "3.12.14 (main, Aug 25 2026, 14:00:49) [Clang 22.1.3 ]",
+  "platform": "Linux-6.18.44-x86_64-with-glibc2.41",
+  "cgroup_memory_max_bytes": "17179869184",
+  "sample_interval_seconds": 0.01,
+  "fixture": {
+    "subjects": 1350,
+    "seed": 73,
+    "scenario": "normal",
+    "npc_enabled": true,
+    "start_day": "2026-10-12",
+    "training_end_day": "2026-10-14",
+    "horizon_days": 1,
+    "clock_mode": "manual",
+    "identities": [
+      "gen_hydro_001",
+      "load_electrolytic_aluminum_003",
+      "retailer_001"
+    ],
+    "telemetry": "delayed",
+    "delivery_day": "2026-10-14",
+    "period": 12,
+    "sell": {
+      "price_yuan_per_kwh": 0.18,
+      "quantity_mwh": 0.003
+    },
+    "buys_each": {
+      "price_yuan_per_kwh": 0.2,
+      "quantity_mwh": 0.001
+    }
+  },
+  "cursor_before": {
+    "trading_day": "2026-10-12",
+    "is_trading_day": true,
+    "current_point": 60,
+    "started": true,
+    "finished": false
+  },
+  "cursor_after": {
+    "trading_day": "2026-10-13",
+    "is_trading_day": true,
+    "current_point": 40,
+    "started": true,
+    "finished": false
+  },
+  "fixture_seconds": 9.761125041000923,
+  "advance_seconds": 7.191745410000294,
+  "advance_sampled_peak_rss_bytes": 598654976,
+  "process_high_water_through_advance_bytes": 598323200,
+  "phases": {
+    "request": {
+      "sample_count": 3,
+      "entry_rss_bytes": 340271104,
+      "exit_rss_bytes": 528867328,
+      "peak_rss_bytes": 528867328,
+      "span_seconds": 7.191412857999239
+    },
+    "clone": {
+      "sample_count": 8,
+      "entry_rss_bytes": 340271104,
+      "exit_rss_bytes": 340303872,
+      "peak_rss_bytes": 340303872,
+      "span_seconds": 0.20431767199988826
+    },
+    "remaining_36_points_then_boundary": {
+      "sample_count": 40,
+      "entry_rss_bytes": 340303872,
+      "exit_rss_bytes": 504815616,
+      "peak_rss_bytes": 504815616,
+      "span_seconds": 5.123551407999912
+    },
+    "settle_raw_daily_bills": {
+      "sample_count": 34,
+      "entry_rss_bytes": 374525952,
+      "exit_rss_bytes": 473817088,
+      "peak_rss_bytes": 473817088,
+      "span_seconds": 1.052191553000739
+    },
+    "open_next_day_40_points": {
+      "sample_count": 75,
+      "entry_rss_bytes": 474091520,
+      "exit_rss_bytes": 504815616,
+      "peak_rss_bytes": 504815616,
+      "span_seconds": 2.218468209001003
+    },
+    "prepare_records": {
+      "sample_count": 92,
+      "entry_rss_bytes": 504815616,
+      "exit_rss_bytes": 507957248,
+      "peak_rss_bytes": 507957248,
+      "span_seconds": 1.1230296710018592
+    },
+    "roster_payload_copy": {
+      "sample_count": 2,
+      "entry_rss_bytes": 507957248,
+      "exit_rss_bytes": 507957248,
+      "peak_rss_bytes": 507957248,
+      "span_seconds": 0.0047624360013287514
+    },
+    "json_dumps": {
+      "sample_count": 2,
+      "entry_rss_bytes": 507957248,
+      "exit_rss_bytes": 575348736,
+      "peak_rss_bytes": 575348736,
+      "span_seconds": 0.25110742800097796
+    },
+    "utf8_write": {
+      "sample_count": 4,
+      "entry_rss_bytes": 575348736,
+      "exit_rss_bytes": 575348736,
+      "peak_rss_bytes": 598654976,
+      "span_seconds": 0.02143665699986741
+    },
+    "atomic_replace": {
+      "sample_count": 2,
+      "entry_rss_bytes": 528842752,
+      "exit_rss_bytes": 528842752,
+      "peak_rss_bytes": 528842752,
+      "span_seconds": 0.0004256489992258139
+    },
+    "decision_index": {
+      "sample_count": 18,
+      "entry_rss_bytes": 528842752,
+      "exit_rss_bytes": 528867328,
+      "peak_rss_bytes": 528867328,
+      "span_seconds": 0.44946305899793515
+    }
+  },
+  "phase_call_seconds": {
+    "clone": 0.20403875000192784,
+    "settle_raw_daily_bills": 1.0496815949991287,
+    "open_next_day_40_points": 2.218333581000479,
+    "prepare_records": 1.1229899630016007,
+    "roster_payload_copy": 0.0047462719994655345,
+    "json_dumps": 0.25098423599774833,
+    "utf8_write": 0.02101915499952156,
+    "atomic_replace": 0.00045795700134476647,
+    "decision_index": 0.4492234350000217
+  },
+  "raw_bill_counts": {
+    "bill_count_before_pack": 1040,
+    "point_rows_before_pack": 99840
+  },
+  "archive_bytes": 23304084,
+  "archive_matches_legacy_json_encoding": true,
+  "old_records_unchanged": true,
+  "bills_by_point_count": {
+    "96": 1040
+  },
+  "commands": 28,
+  "trades": 474,
+  "economic_digest": "ebd82a9543794ccc9e2525c34a166503b99a43f84b9502ab5f70ab17dd5cd05f",
+  "replay_digest": "ebd82a9543794ccc9e2525c34a166503b99a43f84b9502ab5f70ab17dd5cd05f",
+  "replay_seconds": 15.859927305999008,
+  "equal_to_live": true,
+  "archive_pending_decisions": 3328,
+  "archived_pending_evidence_indexed": true,
+  "ui_acceptance": false,
+  "native_error9_reproduction": false,
+  "new_month_run": false
+}

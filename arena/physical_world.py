@@ -8,11 +8,13 @@ from datetime import timedelta
 from hashlib import sha256
 from math import exp, isfinite, pi, sin
 from random import Random
+from .solar_geometry import solar_shape
 from .compact_records import CompactSequence, RecordRange, physical_summary, immutable_record
 
 NODES = ('west', 'central', 'east')
 VERSION = 'shared-sequential-dc-v1'
 WATER_MWH_PER_M3 = .00024525
+MAX_FORECAST_POINTS = 3072
 
 
 def dc_dispatch(generators, demand, injections, lines, shortage_cost=10000.):
@@ -43,8 +45,8 @@ def dc_dispatch(generators, demand, injections, lines, shortage_cost=10000.):
         b.append(demand[node] - injections[node])
     for j, line in enumerate(lines):
         a[3+j, f+j] = 1.
-        a[3+j, n+3+NODES.index(line['source'])] = -100 / line['reactance_pu']
-        a[3+j, n+3+NODES.index(line['target'])] = 100 / line['reactance_pu']
+        a[3+j, n+3+NODES.index(line['source'])] = -line.get('base_mva',100.) / line['reactance_pu']
+        a[3+j, n+3+NODES.index(line['target'])] = line.get('base_mva',100.) / line['reactance_pu']
         b.append(0.)
     result = linprog(objective, A_eq=a.tocsr(), b_eq=b, bounds=bounds, method='highs')
     if not result.success or not np.all(np.isfinite(result.x)) or not np.all(np.isfinite(result.eqlin.marginals)):
@@ -64,10 +66,13 @@ def dc_dispatch(generators, demand, injections, lines, shortage_cost=10000.):
 
 
 class PhysicalWorld:
-    def __init__(self, seed, start_day, roster, production, fleet, controls, scale, options=None, price_bounds=(80.,650.)):
+    def __init__(self, seed, start_day, roster, production, fleet, controls, scale, options=None, price_bounds=(80.,650.), quantity_multiplier=1.):
         self.seed, self.start_day = seed, start_day
         self.roster, self.production, self.fleet = roster, production, deepcopy(fleet)
-        self.controls, self.scale, self.options = controls, scale, dict(options or {})
+        if (type(quantity_multiplier) not in (int,float) or not isfinite(quantity_multiplier)
+                or not 1 <= quantity_multiplier <= 100):
+            raise ValueError('invalid physical quantity multiplier')
+        self.controls, self.scale, self.options = controls, scale * quantity_multiplier, dict(options or {})
         self.price_bounds = price_bounds
         scenario = self.options.get('scenario', 'normal')
         if scenario not in {'normal','cloudy','outage','congested','tight','light_load'}:
@@ -92,10 +97,15 @@ class PhysicalWorld:
                 if p.archetype == 'hydro':
                     daily = conf['daily_water_mwh'] * share
                     asset.update(reservoir_capacity_m3=4*daily/WATER_MWH_PER_M3)
-                    state = {'reservoir_m3':2*daily/WATER_MWH_PER_M3, 'previous_mw':0.}
+                    state = {'reservoir_m3':2*daily/WATER_MWH_PER_M3,
+                             'previous_mw':asset['capacity_mw']*min(1.,.55*controls['hydro_inflow'])}
                 else:
                     state = {'previous_mw':0., 'on':False, 'shutting_down':False, 'run_points':0,
                              'down_points':conf.get('min_down_points', 0), 'starts':0, 'repair_step':0}
+                # A training month begins in an operating grid, not a province-wide black start.
+                if p.archetype == 'thermal':
+                    state.update(previous_mw=asset['capacity_mw']*.75, on=True,
+                                 run_points=conf['min_up_points'], down_points=0)
                 self.generator_state[p.id] = state
                 self.assets[p.id] = asset
             elif p.profile_id:
@@ -104,7 +114,7 @@ class PhysicalWorld:
                                      'capacity_mw':production[p.id].profile['rated_mw'] * production[p.id].load_factor}
             elif p.kind == 'vpp':
                 # Explicit storage assets, not a second copy of the VPP's clients.
-                cap = 4*p.size_weight; power = p.size_weight
+                cap = 4*p.size_weight*max(1.,scale/20.)*quantity_multiplier; power = p.size_weight*max(1.,scale/20.)*quantity_multiplier
                 self.batteries[p.id] = {'stored_mwh':cap/2, 'capacity_mwh':cap,
                                         'power_mw':power, 'efficiency':.9}
                 key = 'battery:' + p.id
@@ -113,13 +123,15 @@ class PhysicalWorld:
         self.lines = [
             {'id':'west-central','source':'west','target':'central','capacity_mw':controls['west_central_capacity_mw'],'reactance_pu':.1},
             {'id':'central-east','source':'central','target':'east','capacity_mw':controls['east_central_capacity_mw'],'reactance_pu':.12},
-            {'id':'west-east','source':'west','target':'east','capacity_mw':self.options.get('west_east_capacity_mw', .75*scale),'reactance_pu':.2}]
+            {'id':'west-east','source':'west','target':'east','capacity_mw':self.options.get('west_east_capacity_mw', 2.*self.scale),'reactance_pu':.2}]
         for line in self.lines:
-            if type(line['capacity_mw']) not in (int,float) or not isfinite(line['capacity_mw']) or not 0<=line['capacity_mw']<=1000:
+            if quantity_multiplier != 1:
+                line['base_mva'] = 100. * quantity_multiplier
+            if type(line['capacity_mw']) not in (int,float) or not isfinite(line['capacity_mw']) or not 0<=line['capacity_mw']<=1000*quantity_multiplier:
                 raise ValueError('invalid three-node line capacity')
         if any(a['node'] not in NODES for a in self.assets.values()):raise ValueError('asset must map to one of the three physical nodes')
         self.assets['physical_import'] = {'id':'physical_import','owner':'physical_import','node':'central',
-                                         'kind':'external','capacity_mw':controls['import_capacity_factor']*scale}
+                                         'kind':'external','capacity_mw':controls['import_capacity_factor']*self.scale}
         for node in NODES:
             self.assets['background:'+node] = {'id':'background:'+node,'owner':'background:'+node,'node':node,'kind':'residents'}
             self.assets['dump:'+node] = {'id':'dump:'+node,'owner':'dump:'+node,'node':node,'kind':'dump'}
@@ -128,19 +140,45 @@ class PhysicalWorld:
         key = f'{VERSION}:{self.seed}:{self.step if step is None else step}:{event}'
         return Random(int.from_bytes(sha256(key.encode()).digest()[:8], 'big'))
 
+    def _weather_projection(self, points):
+        """Cached no-innovation drift, not a clipped stochastic expectation.
+
+        Extra day covers own-asset planning at the supported cross-month boundary;
+        public forecast limits remain unchanged. No future random values are used.
+        """
+        if type(points) is not int or not 1 <= points <= MAX_FORECAST_POINTS + 96:
+            raise ValueError('invalid weather projection horizon')
+        key=(self.step,self.cloud,self.wind_factor)
+        if getattr(self,'_weather_projection_key',None)!=key:
+            self._weather_projection_key=key;self._weather_projection_rows=[]
+        rows=self._weather_projection_rows
+        cloud,wind=rows[-1] if rows else (self.cloud,self.wind_factor)
+        while len(rows)<points:
+            following=max(0.,min(.95,.35+.96*(cloud-.35)))
+            wind=max(.02,min(.95,.4+.97*(wind-.4)+.3*(following-cloud)))
+            cloud=following;rows.append((cloud,wind))
+        return rows
+
     def forecast(self, points=96):
-        if type(points) is not int or not 1 <= points <= 3072: raise ValueError('invalid forecast horizon')
+        if type(points) is not int or not 1 <= points <= MAX_FORECAST_POINTS: raise ValueError('invalid forecast horizon')
         key = (self.step, points)
+        # Only current-issuance forecasts are useful to a new request. Published
+        # snapshots already own detached copies; retaining old long horizons
+        # multiplies transaction copies without adding information.
+        self._forecast_vintages = {k:v for k,v in self._forecast_vintages.items() if k[0] == self.step}
+        for previous_key, previous in self._forecast_vintages.items():
+            if previous_key[1] >= points:
+                return deepcopy({**previous, 'points': previous['points'][:points]})
         if key not in self._forecast_vintages:
             rows = []
+            drift=self._weather_projection(points)
             for lead in range(1,points+1):
                 hour = ((self.step+lead-1)%96+.5)/4
-                cloud = .35+(self.cloud-.35)*.96**lead
-                wind = .4+(self.wind_factor-.4)*.97**lead
+                cloud,wind = drift[lead-1]
                 rows.append({'step':self.step+lead-1,
-                             'solar_factor':max(0.,sin(pi*(hour-6)/12))*(1-cloud)*self.controls['solar_resource'],
+                             'solar_factor':solar_shape(self.start_day+timedelta(days=(self.step+lead-1)//96),hour)*(1-cloud)*self.controls['solar_resource'],
                              'wind_factor':wind*self.controls['wind_resource']})
-            self._forecast_vintages[key] = {'issued_step':self.step,'kind':'uncalibrated_conditional_mean','points':rows}
+            self._forecast_vintages = {key: {'issued_step':self.step,'kind':'uncalibrated_noiseless_weather_drift','points':rows}}
             # Vintages referenced by published decision snapshots remain in those
             # immutable snapshots. Bound the working cache for long training.
             if len(self._forecast_vintages)>32: del self._forecast_vintages[next(iter(self._forecast_vintages))]
@@ -156,11 +194,20 @@ class PhysicalWorld:
         if not a: return 0.
         absolute = (day-self.start_day).days*96+hour*4
         lead = max(0,absolute-self.step)
-        if participant.archetype == 'solar':
-            cloud = .35+(self.cloud-.35)*.96**lead
-            fraction = max(0.,sin(pi*(hour+.5-6)/12))*(1-cloud)*self.controls['solar_resource']
-        elif participant.archetype == 'wind':
-            fraction = (.4+(self.wind_factor-.4)*.97**lead)*self.controls['wind_resource']
+        if participant.archetype in {'solar','wind'}:
+            # Quarter-hour forecast and own hourly energy use the same issuance.
+            if lead+4<=MAX_FORECAST_POINTS+96:
+                drift=self._weather_projection(lead+4)[lead:lead+4]
+            else:
+                # Opening-contract calendars may extend beyond public forecasts.
+                # Use an explicit climatological planning baseline, never allocate
+                # an unbounded projection or imply a published weather forecast.
+                drift=[(.35,.4)]*4
+            if participant.archetype=='solar':
+                fraction=sum(min(1.,max(0.,solar_shape(day,hour+(i+.5)/4)*
+                    (1-drift[i][0])*self.controls['solar_resource'])) for i in range(4))/4
+            else:
+                fraction=sum(min(1.,max(0.,drift[i][1]*self.controls['wind_resource'])) for i in range(4))/4
         elif participant.archetype == 'hydro': fraction = min(1.,.55*self.controls['hydro_inflow'])
         else: fraction = .75
         return a['capacity_mw'] * min(1.,max(0.,fraction))
@@ -184,7 +231,7 @@ class PhysicalWorld:
         cloud = max(0.,min(.95,.35+.96*(self.cloud-.35)+self._rng('weather').gauss(0,.06)))
         wind = max(.02,min(.95,.4+.97*(self.wind_factor-.4)+.3*(cloud-self.cloud)+self._rng('wind').gauss(0,.035)))
         hour = (point+.5)/4; scenario = self.options.get('scenario','normal')
-        solar_factor = max(0.,sin(pi*(hour-6)/12))*(1-cloud)*self.controls['solar_resource']
+        solar_factor = solar_shape(day,hour)*(1-cloud)*self.controls['solar_resource']
         if scenario == 'cloudy' and 10 <= hour < 16: solar_factor *= .25
         lines = deepcopy(self.lines)
         if scenario in {'congested','tight'}:
@@ -245,7 +292,7 @@ class PhysicalWorld:
                 maximum=min(cap,available*WATER_MWH_PER_M3/self.dt,s['previous_mw']+conf['ramp_mw_per_point']*share)
                 minimum=min(maximum,max(0.,s['previous_mw']-conf['ramp_mw_per_point']*share))
                 water_flows[key]={'before_m3':s['reservoir_m3'],'inflow_m3':inflow,'spill_m3':spill,'available_m3':available}
-                cost=90.
+                cost=80.
             else:
                 available = not (scenario in {'outage','tight'} and 10<=hour<16)
                 if self.step>=s['repair_step'] and self._rng('fault:'+key).random()<1-exp(-.002*self.dt):

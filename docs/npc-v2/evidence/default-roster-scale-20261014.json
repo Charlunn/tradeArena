@@ -1,0 +1,59 @@
+{
+  "engine_fingerprint": "d524c0d6646ab118ac3e4ed410a243fa1c9582fc677f46dab306ef6dc5e041a2",
+  "scope": "Default seed42 room, Oct3 declared own-load forecast before trading; not metered production or calibration",
+  "top10_buy_side_hourly_forecasts": [
+    {
+      "actor": "retailer_003",
+      "kind": "retailer",
+      "max_hour_mwh": 17.9804
+    },
+    {
+      "actor": "retailer_009",
+      "kind": "retailer",
+      "max_hour_mwh": 17.0776
+    },
+    {
+      "actor": "retailer_010",
+      "kind": "retailer",
+      "max_hour_mwh": 16.9249
+    },
+    {
+      "actor": "retailer_001",
+      "kind": "retailer",
+      "max_hour_mwh": 16.9072
+    },
+    {
+      "actor": "retailer_011",
+      "kind": "retailer",
+      "max_hour_mwh": 16.7547
+    },
+    {
+      "actor": "retailer_005",
+      "kind": "retailer",
+      "max_hour_mwh": 15.3372
+    },
+    {
+      "actor": "retailer_007",
+      "kind": "retailer",
+      "max_hour_mwh": 15.2411
+    },
+    {
+      "actor": "retailer_002",
+      "kind": "retailer",
+      "max_hour_mwh": 14.9511
+    },
+    {
+      "actor": "retailer_012",
+      "kind": "retailer",
+      "max_hour_mwh": 12.9417
+    },
+    {
+      "actor": "retailer_006",
+      "kind": "retailer",
+      "max_hour_mwh": 12.8967
+    }
+  ],
+  "single_order_quantity_limit_mwh": 50.0,
+  "roster_generation_scale": 100,
+  "industry_base_load_factor": 0.07
+}

@@ -1,0 +1,67 @@
+{
+  "engine_fingerprint": "8e2016b0bceb20ce1a17dda39d76cc74760951206a622bc0ce2252e09570f2c4",
+  "synthetic_fixture": true,
+  "quantity_multiplier": 30,
+  "status": "full_month_authoritative_replay_passed",
+  "participants": 1350,
+  "points": 2976,
+  "orders": 350787,
+  "trades": 232606,
+  "events_sha256": "80b595d0bb45f19b58d7b68ade28081d33014bdf88639574cfd83ff28a26bdd2",
+  "states_sha256": "aaab7b3e418e3c47901ef2f382bd342ba2129ab7b4073ec8999fdc8a3979439f",
+  "plans_sha256": "2879d3e466613498ec719c5e9867b1786cfb15b15f75c304734e9d89addb67fa",
+  "statements": {
+    "load_cement_002": {
+      "closed_day_original_yuan": 9037638.15,
+      "closed_day_adjustment_yuan": -12789.29,
+      "closed_day_statement_yuan": 9024848.86,
+      "scope": "whole_training_range",
+      "months": [
+        {
+          "month": "2026-10",
+          "closed_day_count": 31,
+          "closed_day_original_yuan": 9037638.15,
+          "closed_day_adjustment_yuan": -12789.29,
+          "closed_day_statement_yuan": 9024848.86,
+          "calendar_month_finalized": true
+        }
+      ],
+      "rounding_scope": "immutable_daily_cents_plus_daily_adjustments_and_month_scoped_unbilled_half_up",
+      "bridge_scope": "display_only_not_an_economic_adjustment"
+    },
+    "gen_hydro_001": {
+      "closed_day_original_yuan": -176419354.78,
+      "closed_day_adjustment_yuan": 0.0,
+      "closed_day_statement_yuan": -176419354.78,
+      "scope": "whole_training_range",
+      "months": [
+        {
+          "month": "2026-10",
+          "closed_day_count": 31,
+          "closed_day_original_yuan": -176419354.78,
+          "closed_day_adjustment_yuan": 0.0,
+          "closed_day_statement_yuan": -176419354.78,
+          "calendar_month_finalized": true
+        }
+      ],
+      "rounding_scope": "immutable_daily_cents_plus_daily_adjustments_and_month_scoped_unbilled_half_up",
+      "bridge_scope": "display_only_not_an_economic_adjustment"
+    }
+  },
+  "production_decisions": {
+    "normal": 593,
+    "avoid_peak": 541
+  },
+  "production_reasons": {
+    "retain_normal": 215,
+    "material_risk_adjusted_saving": 541,
+    "no_shiftable_block": 378
+  },
+  "run_save_seconds": 702.944011818,
+  "run_end_rss_kib": 1651872,
+  "run_peak_rss_kib": 1857608,
+  "archive_sha256": "96f6506ed8f19e88e4574158d3bc633e048cdcab54af2164a3add6ee4b27a79a",
+  "replay_seconds": 725.1577844759995,
+  "replay_end_rss_kib": 1658428,
+  "replay_peak_rss_kib": 1864108
+}

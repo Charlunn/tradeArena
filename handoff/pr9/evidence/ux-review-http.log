@@ -1,0 +1,87 @@
+HTTP resource check: 8 page routes, 22 unique referenced assets; exact bytes and MIME types match.
+production script initialization OK: /login
+production script initialization OK: /manage
+production script initialization OK: /room
+production script initialization OK: /world/trade
+production script initialization OK: /world
+production script initialization OK: /enterprise
+production script initialization OK: /manage/world
+127.0.0.1 - - [11/Oct/2026 23:15:40] "GET /login HTTP/1.1" 200 -
+127.0.0.1 - - [11/Oct/2026 23:15:40] "GET /manage HTTP/1.1" 200 -
+127.0.0.1 - - [11/Oct/2026 23:15:40] "GET /room HTTP/1.1" 200 -
+127.0.0.1 - - [11/Oct/2026 23:15:40] "GET /world/trade HTTP/1.1" 302 -
+127.0.0.1 - - [11/Oct/2026 23:15:40] "GET /room HTTP/1.1" 200 -
+127.0.0.1 - - [11/Oct/2026 23:15:40] "GET /world HTTP/1.1" 200 -
+127.0.0.1 - - [11/Oct/2026 23:15:40] "GET /enterprise HTTP/1.1" 200 -
+127.0.0.1 - - [11/Oct/2026 23:15:40] "GET /manage/world HTTP/1.1" 200 -
+.127.0.0.1 - - [11/Oct/2026 23:15:41] "GET / HTTP/1.1" 200 -
+127.0.0.1 - - [11/Oct/2026 23:15:41] "GET /login HTTP/1.1" 200 -
+127.0.0.1 - - [11/Oct/2026 23:15:41] "GET /manage HTTP/1.1" 200 -
+127.0.0.1 - - [11/Oct/2026 23:15:41] "GET /room HTTP/1.1" 200 -
+127.0.0.1 - - [11/Oct/2026 23:15:41] "GET /world HTTP/1.1" 200 -
+127.0.0.1 - - [11/Oct/2026 23:15:41] "GET /world/trade HTTP/1.1" 302 -
+127.0.0.1 - - [11/Oct/2026 23:15:41] "GET /room HTTP/1.1" 200 -
+127.0.0.1 - - [11/Oct/2026 23:15:41] "GET /enterprise HTTP/1.1" 200 -
+127.0.0.1 - - [11/Oct/2026 23:15:41] "GET /manage/world HTTP/1.1" 200 -
+127.0.0.1 - - [11/Oct/2026 23:15:41] "GET /static/app.css HTTP/1.1" 200 -
+127.0.0.1 - - [11/Oct/2026 23:15:41] "GET /static/app.js HTTP/1.1" 200 -
+127.0.0.1 - - [11/Oct/2026 23:15:41] "GET /static/common-shell.css HTTP/1.1" 200 -
+127.0.0.1 - - [11/Oct/2026 23:15:41] "GET /static/enterprise.css HTTP/1.1" 200 -
+127.0.0.1 - - [11/Oct/2026 23:15:41] "GET /static/login.css HTTP/1.1" 200 -
+127.0.0.1 - - [11/Oct/2026 23:15:41] "GET /static/login-resource-bg.png HTTP/1.1" 200 -
+127.0.0.1 - - [11/Oct/2026 23:15:41] "GET /static/login.js HTTP/1.1" 200 -
+127.0.0.1 - - [11/Oct/2026 23:15:41] "GET /static/manage-bulk.css HTTP/1.1" 200 -
+127.0.0.1 - - [11/Oct/2026 23:15:41] "GET /static/manage.css HTTP/1.1" 200 -
+127.0.0.1 - - [11/Oct/2026 23:15:41] "GET /static/manage.js HTTP/1.1" 200 -
+127.0.0.1 - - [11/Oct/2026 23:15:41] "GET /static/reference-components.css HTTP/1.1" 200 -
+127.0.0.1 - - [11/Oct/2026 23:15:41] "GET /static/room-pages.js HTTP/1.1" 200 -
+127.0.0.1 - - [11/Oct/2026 23:15:41] "GET /static/room-recovery.js HTTP/1.1" 200 -
+127.0.0.1 - - [11/Oct/2026 23:15:41] "GET /static/room-reference.css HTTP/1.1" 200 -
+127.0.0.1 - - [11/Oct/2026 23:15:41] "GET /static/room.js HTTP/1.1" 200 -
+127.0.0.1 - - [11/Oct/2026 23:15:41] "GET /static/simulation-v2.js HTTP/1.1" 200 -
+127.0.0.1 - - [11/Oct/2026 23:15:41] "GET /static/simulation.css HTTP/1.1" 200 -
+127.0.0.1 - - [11/Oct/2026 23:15:41] "GET /static/source-fidelity.css HTTP/1.1" 200 -
+127.0.0.1 - - [11/Oct/2026 23:15:41] "GET /static/training-operation.js HTTP/1.1" 200 -
+127.0.0.1 - - [11/Oct/2026 23:15:41] "GET /static/training-setup.js HTTP/1.1" 200 -
+127.0.0.1 - - [11/Oct/2026 23:15:41] "GET /static/world.css HTTP/1.1" 200 -
+127.0.0.1 - - [11/Oct/2026 23:15:41] "GET /static/world.js HTTP/1.1" 200 -
+.127.0.0.1 - - [11/Oct/2026 23:15:41] "POST /api/manage/bootstrap HTTP/1.1" 201 -
+127.0.0.1 - - [11/Oct/2026 23:15:42] "GET /api/manage/overview HTTP/1.1" 200 -
+127.0.0.1 - - [11/Oct/2026 23:15:42] "GET /api/world?view=organizer HTTP/1.1" 200 -
+.127.0.0.1 - - [11/Oct/2026 23:15:42] "GET /login HTTP/1.1" 200 -
+127.0.0.1 - - [11/Oct/2026 23:15:42] "GET /static/training-operation.js HTTP/1.1" 200 -
+127.0.0.1 - - [11/Oct/2026 23:15:42] "GET /static/login.js HTTP/1.1" 200 -
+127.0.0.1 - - [11/Oct/2026 23:15:42] "GET /manage HTTP/1.1" 200 -
+127.0.0.1 - - [11/Oct/2026 23:15:42] "GET /static/training-setup.js HTTP/1.1" 200 -
+127.0.0.1 - - [11/Oct/2026 23:15:42] "GET /static/room-recovery.js HTTP/1.1" 200 -
+127.0.0.1 - - [11/Oct/2026 23:15:42] "GET /static/training-operation.js HTTP/1.1" 200 -
+127.0.0.1 - - [11/Oct/2026 23:15:42] "GET /static/manage.js HTTP/1.1" 200 -
+127.0.0.1 - - [11/Oct/2026 23:15:42] "GET /room HTTP/1.1" 200 -
+127.0.0.1 - - [11/Oct/2026 23:15:42] "GET /static/room-recovery.js HTTP/1.1" 200 -
+127.0.0.1 - - [11/Oct/2026 23:15:42] "GET /static/training-operation.js HTTP/1.1" 200 -
+127.0.0.1 - - [11/Oct/2026 23:15:42] "GET /static/room.js HTTP/1.1" 200 -
+127.0.0.1 - - [11/Oct/2026 23:15:42] "GET /static/room-pages.js HTTP/1.1" 200 -
+127.0.0.1 - - [11/Oct/2026 23:15:42] "GET /world/trade HTTP/1.1" 302 -
+127.0.0.1 - - [11/Oct/2026 23:15:42] "GET /room HTTP/1.1" 200 -
+127.0.0.1 - - [11/Oct/2026 23:15:42] "GET /static/room-recovery.js HTTP/1.1" 200 -
+127.0.0.1 - - [11/Oct/2026 23:15:42] "GET /static/training-operation.js HTTP/1.1" 200 -
+127.0.0.1 - - [11/Oct/2026 23:15:42] "GET /static/room.js HTTP/1.1" 200 -
+127.0.0.1 - - [11/Oct/2026 23:15:42] "GET /static/room-pages.js HTTP/1.1" 200 -
+127.0.0.1 - - [11/Oct/2026 23:15:42] "GET /world HTTP/1.1" 200 -
+127.0.0.1 - - [11/Oct/2026 23:15:42] "GET /static/room-recovery.js HTTP/1.1" 200 -
+127.0.0.1 - - [11/Oct/2026 23:15:42] "GET /static/training-operation.js HTTP/1.1" 200 -
+127.0.0.1 - - [11/Oct/2026 23:15:42] "GET /static/world.js HTTP/1.1" 200 -
+127.0.0.1 - - [11/Oct/2026 23:15:42] "GET /enterprise HTTP/1.1" 200 -
+127.0.0.1 - - [11/Oct/2026 23:15:42] "GET /static/room-recovery.js HTTP/1.1" 200 -
+127.0.0.1 - - [11/Oct/2026 23:15:42] "GET /static/training-operation.js HTTP/1.1" 200 -
+127.0.0.1 - - [11/Oct/2026 23:15:42] "GET /static/world.js HTTP/1.1" 200 -
+127.0.0.1 - - [11/Oct/2026 23:15:42] "GET /manage/world HTTP/1.1" 200 -
+127.0.0.1 - - [11/Oct/2026 23:15:42] "GET /static/training-setup.js HTTP/1.1" 200 -
+127.0.0.1 - - [11/Oct/2026 23:15:42] "GET /static/room-recovery.js HTTP/1.1" 200 -
+127.0.0.1 - - [11/Oct/2026 23:15:42] "GET /static/training-operation.js HTTP/1.1" 200 -
+127.0.0.1 - - [11/Oct/2026 23:15:42] "GET /static/world.js HTTP/1.1" 200 -
+.
+----------------------------------------------------------------------
+Ran 4 tests in 2.193s
+
+OK

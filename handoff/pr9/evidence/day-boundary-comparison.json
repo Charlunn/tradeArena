@@ -1,0 +1,41 @@
+{
+  "baseline_commit": "9742d69f58596a7e95eab0727061a6ffff94c23b",
+  "candidate_code_commit": "16d9d15e75f4a60dac7507a043a382745e9f9d80",
+  "same_fixture": true,
+  "independent_sequential_processes": true,
+  "no_browser_or_full_suite_overlap": true,
+  "new_month_run": false,
+  "ui_acceptance": false,
+  "native_error9_reproduction": false,
+  "economics_equal": true,
+  "economic_digest": "ebd82a9543794ccc9e2525c34a166503b99a43f84b9502ab5f70ab17dd5cd05f",
+  "archive_equal_excluding_engine_fingerprint_and_AI_record_id_timestamp": true,
+  "normalized_archive_sha256": "5cd0ecbc6cefd9165efa8dbb44ea67317d21140c3a14f5bd50fe6ee2a5c133e2",
+  "archive_bytes_each": 23304084,
+  "peak_rss_bytes_before": 598654976,
+  "peak_rss_bytes_after": 507736064,
+  "peak_reduction_bytes": 90918912,
+  "peak_reduction_percent": 15.187197241303807,
+  "advance_seconds_before": 7.191745410000294,
+  "advance_seconds_after": 7.84493925499919,
+  "advance_time_increase_percent": 9.082549614320534,
+  "settle_stage_RSS_growth_bytes_before": 99291136,
+  "settle_stage_RSS_growth_bytes_after": 120348672,
+  "source_checks": {
+    "python_targeted": {
+      "tests": 48,
+      "seconds": 205.508,
+      "exit_code": 0
+    },
+    "node_logic": {
+      "pass": 15,
+      "fail": 0
+    },
+    "new_stream_atomic_tests": 4,
+    "browser_component_runs": {
+      "attempted": 2,
+      "blocked_at_launch": 2,
+      "accepted": 0
+    }
+  }
+}

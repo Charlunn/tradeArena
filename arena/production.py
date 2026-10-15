@@ -11,6 +11,7 @@ import json
 from math import pi, sin
 from pathlib import Path
 from random import Random
+from .solar_geometry import solar_shape
 
 
 def profiles() -> dict[str, dict]:
@@ -126,7 +127,7 @@ class ProductionModel:
         return round(fixed[hour] + flex[hour], 4)
 
     def _onsite_hourly(self, day: date, hour: float, realized: bool) -> tuple[float, float]:
-        daylight = max(0.0, sin(pi * (hour - 6) / 12))
+        daylight = solar_shape(day,hour)
         cloud = _rng(self.seed, day, "rooftop_pv").uniform(0.55, 1.0) if realized else 0.8
         pv = self.profile["onsite_pv_mw"] * self.load_factor * daylight * cloud
         # Waste heat follows the continuously operating kiln, not the movable grinder.
@@ -146,6 +147,24 @@ class ProductionModel:
     def forecast_hourly(self, day: date, hour: int) -> float:
         pv, heat = self.onsite_forecast_hourly(day, hour)
         return round(max(0.0, self.gross_forecast_hourly(day, hour) - pv - heat), 4)
+
+    def baseline_curve(self, day: date) -> tuple[float, ...]:
+        """Normal-plan opening forecast, preserving hourly rounding exactly.
+
+        Compute the fixed/flexible schedule once for the complete day; no cached
+        profile or mutable production plan survives the opening-book build.
+        """
+        fixed,flex=self.hourly_parts(day,'normal'); result=[]
+        p=self.profile
+        for hour in range(24):
+            gross=fixed[hour]+flex[hour]
+            pv=p['onsite_pv_mw']*self.load_factor*solar_shape(day,hour+.5)*.8
+            heat=min(p['waste_heat_mw']*self.load_factor,fixed[hour]*.8) if fixed[hour]>0 else 0.
+            used_pv=min(gross,pv)
+            pv_rounded=round(used_pv,4)
+            heat_rounded=round(min(gross-used_pv,heat),4)
+            result.append(round(max(0.,gross-pv_rounded-heat_rounded),4))
+        return tuple(result)
 
     def baseline_hourly(self, day: date, hour: int) -> float:
         fixed, flex = self.hourly_parts(day, "normal")

@@ -1,0 +1,58 @@
+[
+  {
+    "file": "public-chart-stuck-before.png",
+    "sha256": "1e74e112a300f6ace2e1e67d9d1f0b336f77dfda74af1c58431ff96402b31732"
+  },
+  {
+    "file": "backup-restored-ended-room.png",
+    "sha256": "3d1a4a35f716def33c13b282677a968065e6a5404c6de2c3917cf04d07acea02"
+  },
+  {
+    "file": "inprivate-member-admin-denied.png",
+    "sha256": "49b27991e0cbcd32f2d332d566d3ac9231f511d60e38819c0cd1952c60cb3a17"
+  },
+  {
+    "file": "new-room-feedback-clean.png",
+    "sha256": "ab915584f734570754f8a4bbf667a3bfdeb7ab8db7f1c46f8c14948ddff44cfc"
+  },
+  {
+    "file": "profile-390-final.png",
+    "sha256": "2aced029af941f5cc72f63efb769d54ff22ff3db93bf1326802d45379f3e643d"
+  },
+  {
+    "file": "performance-final.png",
+    "sha256": "9d994f3c40654589d30abc08d2369475e67eeb393390ece8a2f88f93da2dda0d"
+  },
+  {
+    "file": "profile-390.png",
+    "sha256": "5a45263c14bf724afe5ea7f5dd6274f1e1111d50a8b151107c773d8b8319f2eb"
+  },
+  {
+    "file": "final-day-ended.png",
+    "sha256": "73822ed9e5cab5267386b387133516b9fa3646dca686f4ef1cdaa87192565439"
+  },
+  {
+    "file": "logout-back-login-only.png",
+    "sha256": "94f003b969c0acc5e01b1c92b015ffd9d265cf3d9ee928dacd5642af235b588b"
+  },
+  {
+    "file": "batch-doubleclick-once.png",
+    "sha256": "b25a059409eddab354a072a90c2b0f1764a240ec7b9027d12cd2c6003fd571a2"
+  },
+  {
+    "file": "public-chart-recovery-after.png",
+    "sha256": "deac5aec2d46592cb3f8afddf611b0ff93b818adc95e68624179d7795a8bea5d"
+  },
+  {
+    "file": "offline-trade-disabled.png",
+    "sha256": "b603717acb37ea0d54d6039a058006ba507bd45d2a9984630c43649d6fde7b37"
+  },
+  {
+    "file": "trade-detail-one-fill.png",
+    "sha256": "8540559eefafffc55f1911e1f6ee6aba83399de0e2126a7e13964a9ebd9c522b"
+  },
+  {
+    "file": "profile-ended.png",
+    "sha256": "94baab4b1ad73ee93c89f67ef99af0cda8144e99cb76af6346dc1db73b883107"
+  }
+]

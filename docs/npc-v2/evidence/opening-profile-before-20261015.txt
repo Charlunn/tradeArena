@@ -1,0 +1,40 @@
+construct_seconds 0.44939585600013743
+started 40 seconds 97.28447434899999
+         51779935 function calls (48972570 primitive calls) in 95.892 seconds
+
+   Ordered by: cumulative time
+   List reduced from 2502 to 30 due to restriction <30>
+
+   ncalls  tottime  percall  cumtime  percall filename:lineno(function)
+    42121    0.010    0.000   80.938    0.002 /workspace/scratch/c726d45e5252/tradearena-calibration/arena/room.py:517(contract_book)
+        1    0.227    0.227   80.927   80.927 /workspace/scratch/c726d45e5252/tradearena-calibration/arena/contract_book.py:77(__init__)
+        1   11.914   11.914   75.715   75.715 /workspace/scratch/c726d45e5252/tradearena-calibration/arena/contract_book.py:237(_build)
+   773760    1.875    0.000   49.519    0.000 /workspace/scratch/c726d45e5252/tradearena-calibration/arena/room.py:508(_initial_contract_forecast)
+601408/536928    2.292    0.000   24.613    0.000 {built-in method builtins.sum}
+   409200    1.776    0.000   24.197    0.000 /workspace/scratch/c726d45e5252/tradearena-calibration/arena/production.py:151(baseline_hourly)
+   483600    1.932    0.000   22.383    0.000 /workspace/scratch/c726d45e5252/tradearena-calibration/arena/room.py:468(_forecast)
+   483600    5.569    0.000   18.328    0.000 /workspace/scratch/c726d45e5252/tradearena-calibration/arena/physical_world.py:187(forecast_hourly)
+   422400    2.474    0.000   17.930    0.000 /workspace/scratch/c726d45e5252/tradearena-calibration/arena/production.py:139(onsite_forecast_hourly)
+   528000    3.810    0.000   15.461    0.000 /workspace/scratch/c726d45e5252/tradearena-calibration/arena/production.py:129(_onsite_hourly)
+   342240    0.607    0.000   14.557    0.000 /workspace/scratch/c726d45e5252/tradearena-calibration/arena/room.py:514(<genexpr>)
+  1374450   10.748    0.000   13.374    0.000 /workspace/scratch/c726d45e5252/tradearena-calibration/arena/production.py:103(hourly_parts)
+   806000    4.022    0.000    9.104    0.000 /workspace/scratch/c726d45e5252/tradearena-calibration/arena/contract_book.py:55(_id_hash)
+    44000    0.060    0.000    8.444    0.000 /workspace/scratch/c726d45e5252/tradearena-calibration/arena/physical_world.py:221(_breakdown)
+     1100    1.111    0.001    8.365    0.008 /workspace/scratch/c726d45e5252/tradearena-calibration/arena/production.py:156(actual_breakdown)
+  1413600    4.041    0.000    5.823    0.000 /workspace/scratch/c726d45e5252/tradearena-calibration/arena/physical_world.py:207(<genexpr>)
+  2292288    5.460    0.000    5.460    0.000 {built-in method builtins.round}
+  5773383    4.092    0.000    4.092    0.000 {built-in method builtins.min}
+  4393805    3.644    0.000    3.646    0.000 {built-in method builtins.max}
+   106700    0.664    0.000    3.637    0.000 /workspace/scratch/c726d45e5252/tradearena-calibration/arena/production.py:22(_rng)
+    32241    0.016    0.000    3.091    0.000 /workspace/scratch/c726d45e5252/tradearena-calibration/arena/contract_book.py:105(<genexpr>)
+2095621/32241    1.530    0.000    3.075    0.000 /workspace/scratch/c726d45e5252/tradearena-calibration/arena/contract_book.py:47(_freeze)
+  1374450    2.022    0.000    2.267    0.000 /workspace/scratch/c726d45e5252/tradearena-calibration/arena/production.py:91(_start_hour)
+   915778    2.209    0.000    2.209    0.000 {built-in method _hashlib.openssl_sha256}
+   109125    0.129    0.000    2.171    0.000 /opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/random.py:126(__init__)
+   109124    0.382    0.000    2.042    0.000 /opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/random.py:135(seed)
+  1612002    0.856    0.000    2.006    0.000 /workspace/scratch/c726d45e5252/tradearena-calibration/arena/contract_book.py:51(<genexpr>)
+   416641    1.334    0.000    1.968    0.000 /workspace/scratch/c726d45e5252/tradearena-calibration/arena/physical_world.py:143(_weather_projection)
+  3970070    1.777    0.000    1.777    0.000 {method 'get' of 'dict' objects}
+   915342    1.652    0.000    1.652    0.000 {method 'digest' of '_hashlib.HASH' objects}
+
+

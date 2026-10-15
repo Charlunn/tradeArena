@@ -1,0 +1,26 @@
+127.0.0.1 - - [12/Oct/2026 01:32:26] "POST /api/manage/bootstrap HTTP/1.1" 201 -
+127.0.0.1 - - [12/Oct/2026 01:32:26] "POST /api/manage/room HTTP/1.1" 201 -
+127.0.0.1 - - [12/Oct/2026 01:32:26] "GET /api/world/rooms/12ebd366c926?view=organizer HTTP/1.1" 200 -
+127.0.0.1 - - [12/Oct/2026 01:32:26] "POST /api/manage/member HTTP/1.1" 201 -
+127.0.0.1 - - [12/Oct/2026 01:32:26] "POST /api/manage/assign HTTP/1.1" 200 -
+127.0.0.1 - - [12/Oct/2026 01:32:26] "POST /api/manage/login HTTP/1.1" 200 -
+127.0.0.1 - - [12/Oct/2026 01:32:26] "GET /api/manage/overview HTTP/1.1" 200 -
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/copy.py:151: DeprecationWarning: Pickle, copy, and deepcopy support will be removed from itertools in Python 3.14.
+  rv = reductor(4)
+127.0.0.1 - - [12/Oct/2026 01:32:27] "POST /api/manage/start HTTP/1.1" 200 -
+127.0.0.1 - - [12/Oct/2026 01:32:27] "GET /api/world/rooms/12ebd366c926?view=enterprise HTTP/1.1" 200 -
+.127.0.0.1 - - [12/Oct/2026 01:32:27] "POST /api/manage/bootstrap HTTP/1.1" 201 -
+127.0.0.1 - - [12/Oct/2026 01:32:27] "POST /api/manage/room HTTP/1.1" 400 -
+127.0.0.1 - - [12/Oct/2026 01:32:27] "POST /api/manage/room HTTP/1.1" 400 -
+127.0.0.1 - - [12/Oct/2026 01:32:27] "POST /api/manage/room HTTP/1.1" 400 -
+127.0.0.1 - - [12/Oct/2026 01:32:27] "POST /api/manage/room HTTP/1.1" 400 -
+127.0.0.1 - - [12/Oct/2026 01:32:27] "POST /api/manage/room HTTP/1.1" 400 -
+127.0.0.1 - - [12/Oct/2026 01:32:27] "POST /api/manage/room HTTP/1.1" 400 -
+.127.0.0.1 - - [12/Oct/2026 01:32:28] "POST /api/manage/bootstrap HTTP/1.1" 201 -
+127.0.0.1 - - [12/Oct/2026 01:32:28] "POST /api/manage/room HTTP/1.1" 201 -
+127.0.0.1 - - [12/Oct/2026 01:32:28] "GET /api/world/rooms/3dbe62caadc8?view=organizer HTTP/1.1" 200 -
+.
+----------------------------------------------------------------------
+Ran 3 tests in 2.991s
+
+OK

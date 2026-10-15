@@ -1,0 +1,67 @@
+{
+  "base_commit": "7f919adafb7ff2f9fe7fea779f8d14d3bba082d1",
+  "engine_fingerprint": "923a455d311cf14a111fbb2f03fea0dcc8a6318624712503ace07b27b09ec930",
+  "checks": [
+    {
+      "name": "fresh-usability-node",
+      "command": [
+        "node",
+        "--test",
+        "tests/test_training_operation.cjs",
+        "tests/test_training_confirmation.cjs",
+        "tests/test_manage_sync.cjs",
+        "tests/test_logout_state.cjs",
+        "tests/test_page_logout_lifecycle.cjs",
+        "tests/test_room_modal_state.cjs",
+        "tests/test_room_boot_dependencies.cjs",
+        "tests/test_review_presentation.cjs"
+      ],
+      "exit_code": 0,
+      "start_utc": "2026-10-12T01:50:55.614643+00:00",
+      "end_utc": "2026-10-12T01:50:55.996195+00:00",
+      "seconds": 0.381552,
+      "log_sha256": "0319a205c90fd21230284646b63e1a61761f0dfd1aa96dedf2ce8092cce2cc78",
+      "raw_log": "fresh-usability-node.log",
+      "tests": 52
+    },
+    {
+      "name": "fresh-usability-python",
+      "command": [
+        "python",
+        "-m",
+        "unittest",
+        "tests.test_mobile_review_css",
+        "tests.test_static_http"
+      ],
+      "exit_code": 0,
+      "start_utc": "2026-10-12T01:50:55.996486+00:00",
+      "end_utc": "2026-10-12T01:50:58.381483+00:00",
+      "seconds": 2.384997,
+      "log_sha256": "84e0cdad2658bc88fc6e587aeb6c34d76d1f92272585537c5c3b55c194fa25d6",
+      "raw_log": "fresh-usability-python.log",
+      "tests": 8
+    }
+  ],
+  "ui_acceptance": false,
+  "full_suite_rerun": false,
+  "new_whole_month_benchmark": false,
+  "source_sha256": {
+    "static/manage.css": "ec34bd6bfb296018885fe6d1ff3ce978d67eb2dfa6601628d2805393c7d98952",
+    "static/manage.js": "d5a2b001ca6791df2e2fcf2091ae9883783182a229dfff2d0e0961b5fcbc57e9",
+    "static/room-pages.js": "940f1650017eabf1db9444163578bf104ab26772c0d531dd09f9fbccb0c312d8",
+    "static/room-reference.css": "7f521894b7091e0ec495d795a4ef91c7a5f25fe0e1005d6b296adf368afa48db",
+    "static/room.js": "46425b366d0231ac052f2bb980890f8ff0dc6d75d5ba79aba2f578a25bb8a03d",
+    "static/training-operation.js": "092d06970104a2aafdad0da29af5a2a54c25507f0477554bd67c0f66e8a24195",
+    "static/world-enterprise.html": "7b49142f65512d452009ec68b7f008e9858535097cc5449665b0407f52e828aa",
+    "static/world.css": "4b7225b456bb22b79c9fcdb70fb41d7ac2e309c4a6c29f41d1715b7515be177d",
+    "static/world.js": "a59ade79993a8ca934b7bbea00417bbac637cca3dd379c0342bb9fe8e50389c7",
+    "tests/page_boot_smoke.cjs": "cb88d872b692fb6d0dd9f16b5a9d8c05d96604a0c12b88ebbb2b48715979884d",
+    "tests/test_manage_sync.cjs": "c4de800c2dd94a54d3db07e521496ac9a54cb63859e2d90efd9ff1a1664faa87",
+    "tests/test_mobile_review_css.py": "97393473a58fb4790fc8dd480278fcc8e7af5c4530d7ac7b2541da0e05b3cc29",
+    "tests/test_page_logout_lifecycle.cjs": "f0072af12a59c652ba3e1d480aee56d228ed5084c262861c0f7c919c5b6f43da",
+    "tests/test_review_presentation.cjs": "d287002d4b1eb6b1aca557e32b7239b5eae240f65653146a31a9bfcc2f7c243c",
+    "tests/test_room_modal_state.cjs": "546158bf9cfd7f2094ecb6dd1c6ba47b9829fb54565e5543b2a772de8a1b07e4",
+    "tests/test_training_confirmation.cjs": "f0c05708caca65482b3fcd94555b5bb0c60daa75462ec714179b519ba677f974"
+  },
+  "native_acceptance_new_candidate": false
+}

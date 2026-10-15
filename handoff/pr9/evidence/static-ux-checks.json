@@ -1,0 +1,54 @@
+{
+  "base_commit": "c8046cb5b54fd3185826f30b463f6398fcc6f702",
+  "engine_fingerprint": "923a455d311cf14a111fbb2f03fea0dcc8a6318624712503ace07b27b09ec930",
+  "arena_worldpilot_changed": false,
+  "ui_acceptance": false,
+  "full_suite_rerun": false,
+  "large_month_benchmark_rerun": false,
+  "checks": [
+    {
+      "name": "static-ux-node-final",
+      "command": [
+        "node",
+        "--test",
+        "tests/test_training_operation.cjs",
+        "tests/test_manage_sync.cjs",
+        "tests/test_logout_state.cjs",
+        "tests/test_room_modal_state.cjs",
+        "tests/test_page_logout_lifecycle.cjs"
+      ],
+      "tests": 36,
+      "exit_code": 0,
+      "start_utc": "2026-10-11T20:20:24.430364+00:00",
+      "end_utc": "2026-10-11T20:20:24.611258+00:00",
+      "seconds": 0.180894,
+      "raw_log": "static-ux-node.log",
+      "raw_log_sha256": "697c0c0ffc5f685c0aa9920061e8192c2e58f16876fd5110bbe4a7706e80ee62"
+    },
+    {
+      "name": "static-ux-http",
+      "command": [
+        "python",
+        "-m",
+        "unittest",
+        "tests.test_static_http"
+      ],
+      "tests": 2,
+      "exit_code": 0,
+      "start_utc": "2026-10-11T20:20:24.611755+00:00",
+      "end_utc": "2026-10-11T20:20:25.899289+00:00",
+      "seconds": 1.287534,
+      "raw_log": "static-ux-http.log",
+      "raw_log_sha256": "b4a1aff2a8c880d795ab53c8b642bb1c7389345c013f73cb28a01db64c91f54d"
+    }
+  ],
+  "source_sha256": {
+    "static/login.html": "c80c988ee070fce0a388ce8ef47ef4c5f0ab27f172106bb26548f336f609474d",
+    "static/login.js": "6209a85a299658ed0ec646f0655366c751c5ae7ebf04df506f2db9453e3c5d4e",
+    "static/manage.js": "79d59f54d19260752d7a26c44182e99d5eac0c4a8e0a9c70147e4c665f7e10dc",
+    "static/room.js": "7ac4d72e35f52df6c0ed6c9cb61a41a86f03ae6be7d46590c38021d819a276de",
+    "static/room-reference.css": "b97a77d15a7884ba4b05780b0308cb3a6f2725dbde4d8b336cc75282a213d940",
+    "static/training-operation.js": "2949a3d4ffbe1e00c5ef419cc73f1d6d42021c9107f18715d9ea58cfb2a1de52",
+    "static/world.js": "eb103e81756a8255df5da46f0d01e3ccfc068e46b56bd6dc24ab2d2872d875ab"
+  }
+}

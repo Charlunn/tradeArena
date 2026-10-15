@@ -1,0 +1,186 @@
+Browser tab: 12, Title: "结算单确认 · 电力交易仿真", URL: "http://127.0.0.1:18782/room?room=3eb10f18e751&hour=12&delivery_day=2026-10-03#settlement".
+0 AXWebArea 结算单确认 · 电力交易仿真, URL: 127.0.0.1:18782/room?room=3eb10f18e751&hour=12&delivery_day=2026-10-03#settlement
+	1 container
+		2 link Description: 电力交易系统标志 仿真 电力交易平台, Value: 127.0.0.1:18782/room?room=3eb10f18e751&hour=12&delivery_day=2026-10-03#home
+		3 text 模拟训练
+		4 container Description: 仿真北京时间 · 已实现 288/288 个15分钟区间 2026-10-04 00:00 已结束 · 100.0%, Help: 仿真北京时间 · 已实现 288/288 个15分钟区间, ID: source-header-date
+			5 text 2026-10-04 00:00
+			6 text 已结束 · 100.0%
+		7 text 单位：MW,MWh,
+		8 container account-menu
+			9 button (collapsed) 推进回归学员 ⌄, Secondary Actions: Expand
+				10 text 推进回归学员
+				11 text ⌄
+	12 container 交易菜单
+		13 text 交易菜单
+		14 text field (settable) Description: 快速查找菜单, ID: nav-search
+		15 container
+			16 link Description: 首页, Value: 127.0.0.1:18782/room?room=3eb10f18e751&hour=12&delivery_day=2026-10-03#home
+			17 button (expanded) 省内现货交易, Secondary Actions: Collapse
+				18 text 省内现货交易
+			19 link Description: 实时供需比（新）, Value: 127.0.0.1:18782/room?room=3eb10f18e751&hour=12&delivery_day=2026-10-03#realtimeRatio
+			20 link Description: 日前出清总量及均价（新）, Value: 127.0.0.1:18782/room?room=3eb10f18e751&hour=12&delivery_day=2026-10-03#dayahead
+			21 link Description: 实时出清总量及均价（新）, Value: 127.0.0.1:18782/room?room=3eb10f18e751&hour=12&delivery_day=2026-10-03#realtime
+			22 button (expanded) 中长期交易, Secondary Actions: Collapse
+				23 text 中长期交易
+			24 container
+				25 button (expanded) 融合交易, Secondary Actions: Collapse
+					26 text 融合交易
+				27 link Description: 连续竞价交易公告, Value: 127.0.0.1:18782/room?room=3eb10f18e751&hour=12&delivery_day=2026-10-03#announcements
+				28 link Description: 滚动撮合交易申报, Value: 127.0.0.1:18782/room?room=3eb10f18e751&hour=12&delivery_day=2026-10-03#fusion
+				29 link Description: 成交详情查询, Value: 127.0.0.1:18782/room?room=3eb10f18e751&hour=12&delivery_day=2026-10-03#trades
+				30 link Description: 连续竞价结果查询, Value: 127.0.0.1:18782/room?room=3eb10f18e751&hour=12&delivery_day=2026-10-03#results
+			31 link Description: 中长期合同曲线数据查询, Value: 127.0.0.1:18782/room?room=3eb10f18e751&hour=12&delivery_day=2026-10-03#contracts
+			32 button (expanded) 我的结算, Secondary Actions: Collapse
+				33 text 我的结算
+			34 link Description: 结算单确认, Value: 127.0.0.1:18782/room?room=3eb10f18e751&hour=12&delivery_day=2026-10-03#settlement
+	35 link Description: 首页, Value: 127.0.0.1:18782/room?room=3eb10f18e751&hour=12&delivery_day=2026-10-03#home
+	36 link Description: 连续竞价交易公告, Value: 127.0.0.1:18782/room?room=3eb10f18e751&hour=12&delivery_day=2026-10-03#announcements
+	37 text 结算单确认
+	38 button (expanded) Description: 收起菜单, ID: source-sidebar-toggle, Secondary Actions: Collapse
+	39 text 当前位置： 首页 / 我的结算 / 结算单确认
+	40 container
+		41 container query-filter
+			42 container
+				43 text * 结算单类型
+				44 pop up button (collapsed, settable) * 结算单类型, Value: 发电侧日清分核对单, Secondary Actions: Expand
+					45 menu
+						46 (selected) 发电侧日清分核对单
+			47 container
+				48 text * 日期
+				49 button 选择日期
+				50 text field (settable) 日期
+			51 container
+				52 text 文件格式
+				53 pop up button (collapsed, settable) 文件格式, Value: Excel 工作簿, ID: bill-format, Secondary Actions: Expand
+					54 menu
+						55 (selected) Excel 工作簿
+						56 PDF / 打印
+						57 Word 报告
+			58 button 查 询
+			59 button 批量下载, ID: bill-batch-download
+			60 button (disabled) 按关键字批签, Help: 模拟训练不提供真实数字签章
+			61 button (disabled) 按关键字批签（国网CA）, Help: 模拟训练不连接真实CA
+		62 container query-results
+			63 table
+				64 row
+					65 cell
+						66 checkbox (settable, integer) Description: 选择全部结算单, Value: 0, ID: bill-select-all
+					67 cell
+						68 text 序号
+					69 cell
+						70 text 结算单名称
+					71 cell
+						72 text 主体类型
+					73 cell
+						74 text 结算单详情
+					75 cell
+						76 text 发布时间
+					77 cell
+						78 text 确认时间
+					79 cell
+						80 text 状态
+					81 cell
+						82 text 争议内容
+					83 cell
+						84 text 争议回复
+					85 cell
+						86 text 操作
+				87 row
+					88 cell
+						89 checkbox (settable, integer) Description: 选择 2026-10-01 结算单, Value: 0
+					90 cell
+						91 text 1
+					92 cell
+						93 button 2026-10-01 水电站 001（仿真） 仿真结算单
+					94 cell
+						95 text 发电企业
+					96 cell
+						97 button Description: 查看 2026-10-01 结算单详情, Help: 结算单详情
+					98 cell
+						99 text 2026-10-01
+					100 cell
+						101 text —
+					102 cell
+						103 text 暂计
+					104 cell
+						105 text —
+					106 cell
+						107 text —
+					108 cell
+						109 button Description: 下载 2026-10-01 结算单, Help: 下载
+						110 button (disabled) Description: 确认（尚未提供）, Help: 模型尚未提供结算签章确认
+						111 button (disabled) Description: 结算单流转信息（尚未提供）, Help: 模型尚未提供结算单流转信息
+						112 button (disabled) Description: 争议（尚未提供）, Help: 模型尚未提供结算争议办理
+				113 row
+					114 cell
+						115 checkbox (settable, integer) Description: 选择 2026-10-02 结算单, Value: 0
+					116 cell
+						117 text 2
+					118 cell
+						119 button 2026-10-02 水电站 001（仿真） 仿真结算单
+					120 cell
+						121 text 发电企业
+					122 cell
+						123 button Description: 查看 2026-10-02 结算单详情, Help: 结算单详情
+					124 cell
+						125 text 2026-10-02
+					126 cell
+						127 text —
+					128 cell
+						129 text 暂计
+					130 cell
+						131 text —
+					132 cell
+						133 text —
+					134 cell
+						135 button Description: 下载 2026-10-02 结算单, Help: 下载
+						136 button (disabled) Description: 确认（尚未提供）, Help: 模型尚未提供结算签章确认
+						137 button (disabled) Description: 结算单流转信息（尚未提供）, Help: 模型尚未提供结算单流转信息
+						138 button (disabled) Description: 争议（尚未提供）, Help: 模型尚未提供结算争议办理
+				139 row
+					140 cell
+						141 checkbox (settable, integer) Description: 选择 2026-10-03 结算单, Value: 0
+					142 cell
+						143 text 3
+					144 cell
+						145 button 2026-10-03 水电站 001（仿真） 仿真结算单
+					146 cell
+						147 text 发电企业
+					148 cell
+						149 button Description: 查看 2026-10-03 结算单详情, Help: 结算单详情
+					150 cell
+						151 text 2026-10-03
+					152 cell
+						153 text —
+					154 cell
+						155 text 暂计
+					156 cell
+						157 text —
+					158 cell
+						159 text —
+					160 cell
+						161 button Description: 下载 2026-10-03 结算单, Help: 下载
+						162 button (disabled) Description: 确认（尚未提供）, Help: 模型尚未提供结算签章确认
+						163 button (disabled) Description: 结算单流转信息（尚未提供）, Help: 模型尚未提供结算单流转信息
+						164 button (disabled) Description: 争议（尚未提供）, Help: 模型尚未提供结算争议办理
+			165 text 共 3 条　20条/页　 ‹　1　›　 前往 1 页
+		214 text 结算口径：实时量差结算训练。逐点保留暂计原账；参考样本齐备后月末追加调整，点击查看明细可复核原金额、调整、最终金额与参考价来源。
+	199 container
+		200 text 2026-10-03 结算单明细
+		201 button Description: 关闭, ID: fusion-room-modal-close
+		202 container fusion-room-modal-content
+			203 text 暂计；原账 -5,780,312.42 元 + 月末调整 0.00 元 = 当前暂计金额 -5,780,312.42 元　回收费用 0.00 元
+			204 text 金额展示各自四舍五入，汇总先累加原始逐点金额再舍入，不能用已显示的日金额代替精确账本。逐点保留原账与调整。封账并补齐参考价后才确认最终金额；合同参考价和来源可追溯。待样本点的回收费用显示“待结算”，不按零视为完整回收。
+			205 button (collapsed) 完整逐点明细（96 条）, Secondary Actions: Expand
+				206 text 完整逐点明细（96 条）
+			207 container
+				208 button 下载Excel, ID: statement-excel
+				209 button PDF / 打印, ID: statement-pdf
+				210 button 下载Word, ID: statement-word
+				211 button (collapsed) 高级格式, Secondary Actions: Expand
+					212 text 高级格式
+				213 button 关闭
+	215 text 连接中断，正在自动重连；当前显示上次同步，操作暂不可用。
+
+The focused UI element is 149 button Description: 查看 2026-10-03 结算单详情, Help: 结算单详情

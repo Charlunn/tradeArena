@@ -1,0 +1,51 @@
+{
+  "base_commit": "f08bca581a270768e1eb643eaf923ec54900b971",
+  "engine_fingerprint": "923a455d311cf14a111fbb2f03fea0dcc8a6318624712503ace07b27b09ec930",
+  "native_console_received": true,
+  "native_console_utc": "2026-10-11T20:48:10Z",
+  "ui_acceptance": false,
+  "full_suite_rerun": false,
+  "checks": [
+    {
+      "name": "blank-room-node-final",
+      "command": [
+        "node",
+        "--test",
+        "tests/test_room_boot_dependencies.cjs"
+      ],
+      "exit_code": 0,
+      "tests": 2,
+      "start_utc": "2026-10-11T20:51:57.971017+00:00",
+      "end_utc": "2026-10-11T20:51:58.078525+00:00",
+      "raw_log": "room-boot-node.log",
+      "raw_log_sha256": "68cff9c1e31d18f67b23f40fa366d2b49170cf8f2b535e6e4f8673132b62b18c"
+    },
+    {
+      "name": "blank-room-http-green",
+      "command": [
+        "python",
+        "-m",
+        "unittest",
+        "tests.test_static_http"
+      ],
+      "exit_code": 0,
+      "start_utc": "2026-10-11T20:48:24.928500+00:00",
+      "end_utc": "2026-10-11T20:48:26.761416+00:00",
+      "tests": 3,
+      "raw_log": "room-boot-http.log",
+      "raw_log_sha256": "eafc63387a70258243c642165f2462d3122d005f98296b703a2716ad11b34cbd"
+    }
+  ],
+  "source_sha256": {
+    "static/room.html": "453a1b226708f371d4fb950c7d21bfbd61e17093676d619f3a48495883d125a0",
+    "static/training-operation.js": "2949a3d4ffbe1e00c5ef419cc73f1d6d42021c9107f18715d9ea58cfb2a1de52",
+    "static/room.js": "7ac4d72e35f52df6c0ed6c9cb61a41a86f03ae6be7d46590c38021d819a276de",
+    "static/room-pages.js": "671c3dac1baf51e8af8d8a1a5ab935be590489ad07fa97b7f80de0d07c2664f3",
+    "tests/test_static_http.py": "37c47025c004cfb2efa91bd3829a3d1ee6a57b5bb3afd40979199e7ee42095a0",
+    "tests/test_room_boot_dependencies.cjs": "580d91a95c1c7821fdd0b5397c797fd4d36eb45add036a93fbb86f2efa7bfa5a"
+  },
+  "before_log_sha256": {
+    "room-boot-node-before.log": "465e8e0b73523bcf0abb971ba6b2ae1784b9e130078d1f251e27599ce2fff36f",
+    "room-boot-http-before.log": "e0ab5b196cf93860489ea979c0e7e67955105a2c0ed82813f3e6422f5e42d5a2"
+  }
+}

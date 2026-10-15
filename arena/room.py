@@ -134,15 +134,54 @@ class TrainingRoom:
         scale = self.roster_settings["generation_scale"]
         if type(scale) not in (int,float) or not isfinite(scale) or not 0 < scale <= 100:
             raise ValueError("invalid network and generation scale")
+        quantity_multiplier = self.roster_settings.get("physical_quantity_multiplier", 1.)
+        if (type(quantity_multiplier) not in (int, float) or not isfinite(quantity_multiplier)
+                or not 1 <= quantity_multiplier <= 100):
+            raise ValueError("physical quantity multiplier must be finite and between 1 and 100")
+        applied_multiplier = self.roster_settings.get("physical_quantity_multiplier_applied")
+        fresh_quantity_scale = applied_multiplier is None
+        if applied_multiplier is not None and applied_multiplier != quantity_multiplier:
+            raise ValueError("saved physical quantity multiplier cannot be changed")
+        if quantity_multiplier != 1:
+            if fresh_quantity_scale and (profile_snapshots is not None or generation_snapshot is not None
+                                         or self.roster_settings.get("quantity_limits_scaled")):
+                raise ValueError("scaled physical quantities require fresh inputs or matching saved metadata")
+            if not fresh_quantity_scale and (profile_snapshots is None or generation_snapshot is None):
+                raise ValueError("scaled restore requires complete absolute physical snapshots")
+            self.roster_settings["physical_quantity_multiplier_applied"] = quantity_multiplier
+        resolved_physical_options = dict(physical_options or {})
+        quantity_scale = max(1., scale / 20.) * quantity_multiplier
+        # Saved rules already contain absolute limits. Mark the frozen settings
+        # so archive reload/practice cloning cannot apply the scale twice.
+        if not self.roster_settings.get("quantity_limits_scaled", False):
+            rules = replace(rules, max_order_quantity_mwh=rules.max_order_quantity_mwh*quantity_scale,
+                            max_hourly_gross_mwh=rules.max_hourly_gross_mwh*quantity_scale)
+            self.rules = rules
+            self.roster_settings["quantity_limits_scaled"] = True
+
+        if type(scale) not in (int,float) or not isfinite(scale) or not 0 < scale <= 100:
+            raise ValueError("invalid network and generation scale")
         self.scenario_controls.setdefault("west_central_capacity_mw", 4.0 * scale)
         self.scenario_controls.setdefault("east_central_capacity_mw", 8.0 * scale)
+        if quantity_multiplier != 1 and fresh_quantity_scale:
+            line_inputs = {key: self.scenario_controls[key] for key in
+                           ("west_central_capacity_mw", "east_central_capacity_mw")}
+            if "west_east_capacity_mw" in resolved_physical_options:
+                line_inputs["west_east_capacity_mw"] = resolved_physical_options["west_east_capacity_mw"]
+            if any(type(value) not in (int, float) or not isfinite(value) or not 0 <= value <= 1000
+                   for value in line_inputs.values()):
+                raise ValueError("invalid unscaled line capacity")
+            for key in ("west_central_capacity_mw", "east_central_capacity_mw"):
+                self.scenario_controls[key] *= quantity_multiplier
+            if "west_east_capacity_mw" in resolved_physical_options:
+                resolved_physical_options["west_east_capacity_mw"] *= quantity_multiplier
         levers = {key:value for key,value in self.scenario_controls.items()
                   if key not in {"west_central_capacity_mw","east_central_capacity_mw","onsite_pv_capacity_mw","waste_heat_capacity_mw"}}
         MonthlyLevers.from_dict(levers)
         for key in ("west_central_capacity_mw","east_central_capacity_mw"):
             value = self.scenario_controls[key]
-            if type(value) not in (int,float) or not isfinite(value) or not 0 <= value <= 1000:
-                raise ValueError("line capacities must be between 0 and 1000 MW")
+            if type(value) not in (int,float) or not isfinite(value) or not 0 <= value <= 1000 * quantity_multiplier:
+                raise ValueError("line capacities exceed the declared synthetic quantity scale")
         self.month_preset = month_preset_snapshot or month_preset(start_day)
         initial_month_end = date(start_day.year + (start_day.month == 12),
                               start_day.month % 12 + 1, 1) - timedelta(days=1)
@@ -154,13 +193,23 @@ class TrainingRoom:
         self.training_end_day = training_end_day or (start_day + timedelta(days=rules.earliest_delivery_offset_days + horizon_days - 1) if horizon_days else initial_month_end)
         if not start_day <= self.training_end_day <= start_day + timedelta(days=366):
             raise ValueError("training end must be within 366 days of the start")
-        self.physical_options = dict(physical_options or {})
+        self.physical_options = resolved_physical_options
         self.npc_enabled = self.physical_options.get("npc_enabled", True)
         if type(self.npc_enabled) is not bool:
             raise ValueError("npc_enabled must be boolean")
         self.market = Market(rules, start_day)
         self.roster = make_roster(roster_saved)
         self.participants = {row.id: row for row in self.roster}
+        if quantity_multiplier != 1 and not fresh_quantity_scale:
+            if set(profile_snapshots) != {row.id for row in self.roster if row.profile_id}:
+                raise ValueError("scaled restore requires every owned factory snapshot")
+            required_profiles = profiles()
+            for row in self.roster:
+                if not row.profile_id:
+                    continue
+                snapshot = profile_snapshots[row.id]
+                if not isinstance(snapshot, dict) or not set(required_profiles[row.profile_id]) <= set(snapshot):
+                    raise ValueError("scaled restore requires complete nonempty factory profiles")
         self.seats = {row.id: RoomSeat(row.id, row.name, row.side, row.archetype,
                                       row.kind, row.zone, row.size, row.retailer_id,
                                       len(row.client_ids), row.claimable)
@@ -172,6 +221,10 @@ class TrainingRoom:
         self.generation_plans: dict[tuple[str, date], float] = {}
         self._generation_factors_cache: dict[date, dict[str, float]] = {}
         catalog = profiles()
+        for profile in catalog.values():
+            for key in ("rated_mw", "onsite_pv_mw", "waste_heat_mw"):
+                if key in profile: profile[key] *= quantity_scale
+
         self.production = {
             row.id: ProductionModel(
                 row.profile_id, "iot" if row.retailer_id and
@@ -187,13 +240,14 @@ class TrainingRoom:
             for kind in ("thermal", "hydro", "solar", "wind"):
                 for key, value in generation_snapshot[kind].items():
                     if key.endswith("_mw") or key.endswith("_mwh") or key == "ramp_mw_per_point":
-                        generation_snapshot[kind][key] = value * scale
+                        generation_snapshot[kind][key] = value * scale * quantity_multiplier
         if self.physical_options.get("scenario") == "light_load":
             for model in self.production.values(): model.load_factor *= 480 / 1680
         self.generation_snapshot = generation_snapshot
         self.physical = PhysicalWorld(seed, start_day, self.roster, self.production,
                                       generation_snapshot, self.scenario_controls, scale, self.physical_options,
-                                      (rules.spot_price_min*1000, rules.spot_price_max*1000))
+                                      (rules.spot_price_min*1000, rules.spot_price_max*1000),
+                                      quantity_multiplier=quantity_multiplier)
         self.scenario = _CommittedScenario(self.physical)
         self.interval_ledger = []
         self._contract_slots = {}
@@ -208,10 +262,13 @@ class TrainingRoom:
         self.settlement_policy = IllustrativeTwoSettlement()
         self.settlements: dict[str, CompactSequence] = {key: CompactSequence() for key in self.seats}
         self.public_spot: dict[str, list[float]] = {}
+        self.day_ahead_results: dict[str, dict] = {}
         self.commands: list[dict] = []
         self.ai_ordered: set[tuple[str, date, int, int]] = set()
         self.current_point = 0
         self.ai_rounds_today = 0
+        self.npc_arrival_cursor = 0
+        self.request_receipts = {}
         self.started = False
         self.finished = False
         self.room_id: str | None = None
@@ -232,10 +289,34 @@ class TrainingRoom:
             self.clock.sync("trading", step)
 
     def clock_cursor(self) -> dict:
-        return {"trading_day": self.trading_day.isoformat(),
+        cursor = {"trading_day": self.trading_day.isoformat(),
                 "is_trading_day": not self.rules.trading_weekdays_only or self.trading_day.weekday() < 5,
                 "current_point": self.current_point, "started": self.started,
                 "finished": self.finished}
+        if self.uses_enterprise_arrivals:
+            cursor["arrival_microseconds"] = self.npc_arrival_cursor
+        return cursor
+
+    @property
+    def uses_enterprise_arrivals(self) -> bool:
+        return (self.physical_options.get("npc_policy") == "enterprise-reconstruction-v1" and
+                self.physical_options.get("npc_arrivals") is True)
+
+    def advance_arrivals(self, target: int, before_tie: str | None = None) -> int:
+        """Journal one externally admitted frontier, not its internal NPC events."""
+        if not self.uses_enterprise_arrivals or not self.started or self.finished:
+            raise ValueError("enterprise arrival scheduling is not active")
+        if type(target) is not int or target < self.npc_arrival_cursor:
+            raise ValueError("arrival frontier cannot move backwards")
+        if target == self.npc_arrival_cursor and self.npc_arrival_queue._sealed_through >= target:
+            return 0
+        from .npc_arrival_adapter import drain
+        placed = drain(self, target, before_tie)
+        command = {"type": "arrivals", "target": target}
+        if before_tie is not None:
+            command["before_tie"] = before_tie
+        self.commands.append(command)
+        return placed
 
     def clock_can_trade(self) -> bool:
         return (self.clock.phase == "trading" and self.clock.trade_step < 20 and
@@ -360,13 +441,27 @@ class TrainingRoom:
 
     def _open_day(self) -> None:
         # Room training begins at 10:00; no AI orders are inserted before access.
+        from .day_ahead import clear_day
+        self.day_ahead_results[self.trading_day.isoformat()] = clear_day(self, self.trading_day)
         self.current_point = 10 * self.rules.points_per_period
         self.public_spot.setdefault(self.trading_day.isoformat(), [])
         for point in range(self.current_point):
             self._commit_interval(self.trading_day, point)
         self.last_ai_point = None
+        self.ai_ordered.clear()
+        if self.uses_enterprise_arrivals:
+            from .npc_arrival_adapter import initialize_day
+            initialize_day(self)
+        elif self.physical_options.get("npc_policy") == "enterprise-reconstruction-v1":
+            # Opening attention is part of the deterministic day transition;
+            # NPC activity must not depend on a human clicking "run AI".
+            self.last_ai_point = self.current_point
+            self.ai_rounds_today += 1
+            self._ai_orders(self.ai_rounds_today)
 
     def _require_open(self) -> None:
+        if self.clock.error:
+            raise ValueError("clock stopped after a processing error; inspect the saved room")
         if not self.started or self.finished or not 40 <= self.current_point < 60:
             raise ValueError("room is not open for trading")
 
@@ -414,10 +509,19 @@ class TrainingRoom:
         subject = self.participants[seat_id]
         if subject.kind == "generator":
             return self._forecast(seat_id, day, hour)
+        cache=getattr(self,'_opening_baseline_cache',None)
+        def baseline(client):
+            if cache is None:
+                return self.production[client].baseline_hourly(day,hour)
+            if cache.get('day')!=day:
+                cache.clear();cache['day']=day;cache['curves']={}
+            curves=cache['curves']
+            if client not in curves:
+                curves[client]=self.production[client].baseline_curve(day)
+            return curves[client][hour]
         if seat_id in self.production:
-            return self.production[seat_id].baseline_hourly(day, hour)
-        return sum(self.production[client].baseline_hourly(day, hour)
-                   for client in subject.client_ids)
+            return baseline(seat_id)
+        return sum(baseline(client) for client in subject.client_ids)
 
     @property
     def contract_book(self):
@@ -425,11 +529,15 @@ class TrainingRoom:
             first = self.start_day.replace(day=1)
             end = self.training_end_day
             last = date(end.year + (end.month == 12), end.month % 12 + 1, 1) - timedelta(days=1)
-            self._contract_book = SyntheticContractBook(
-                self.roster, self.seed, first, last, self._initial_contract_forecast,
-                self.rules.initial_user_contract_ratio, self.rules.initial_user_contract_price,
-                self.rules.fusion_price_min, self.rules.fusion_price_max,
-                counterparty=self.opening_contract_counterparty)
+            self._opening_baseline_cache={}
+            try:
+                self._contract_book = SyntheticContractBook(
+                    self.roster, self.seed, first, last, self._initial_contract_forecast,
+                    self.rules.initial_user_contract_ratio, self.rules.initial_user_contract_price,
+                    self.rules.fusion_price_min, self.rules.fusion_price_max,
+                    counterparty=self.opening_contract_counterparty)
+            finally:
+                del self._opening_baseline_cache
         return self._contract_book
 
     def _position(self, seat_id: str, day: date, period: int) -> float:
@@ -499,16 +607,7 @@ class TrainingRoom:
             raise ValueError("batch must contain 1 through 24 periods")
         if len({item["delivery_day"] for item in orders}) != 1 or len({item["period"] for item in orders}) != len(orders):
             raise ValueError("batch requires one delivery day and unique periods")
-        staged = copy(self)
-        staged.market = deepcopy(self.market)
-        staged.market.trades = list(self.market.trades)
-        staged.market.events = list(self.market.events)
-        staged.market._actions = dict(self.market._actions)
-        staged.market._directions = dict(self.market._directions)
-        staged.market._ids = count(max(self.market.orders, default=0) + 1)
-        staged.market._sequence = count(max((o.sequence for o in self.market.orders.values()), default=0) + 1)
-        staged.market._trade_ids = count(max((t.id for t in self.market.trades), default=0) + 1)
-        results = []
+        declarations = []
         for index, item in enumerate(orders):
             day = date.fromisoformat(item["delivery_day"])
             period = item["period"]
@@ -518,10 +617,9 @@ class TrainingRoom:
                    for key in ("price", "quantity_mwh")):
                 raise ValueError("price and quantity must be finite numbers")
             price, quantity = float(item["price"]), float(item["quantity_mwh"])
-            staged._validate_position(seat_id, item["side"], day, period, quantity)
-            order = staged.market.submit(seat_id, item["side"], day, period, price, quantity, _charge=index == 0)
-            results.append(self._order(order))
-        self.market = staged.market
+            self._validate_position(seat_id, item["side"], day, period, quantity)
+            declarations.append({**item, "delivery_day": day, "price": price, "quantity_mwh": quantity})
+        results = [self._order(order) for order in self.market.submit_batch(seat_id, declarations)]
         self.commands.append({"type": "submit_batch", "seat_id": seat_id, "orders": deepcopy(orders)})
         return results
 
@@ -716,10 +814,37 @@ class TrainingRoom:
         base += round_number * (.006 if side == "buy" else -.006)
         return [(base, target)]
 
+    def _public_hour_price_reference(self, period: int) -> float:
+        """Only already-published DA and realized same-hour observations.
+
+        This is a transparent persistence forecast, not access to future clearing.
+        All humans can inspect the same published curves on the public display.
+        """
+        vintage = self.day_ahead_results.get(self.trading_day.isoformat(), {})
+        prices = vintage.get("prices", [])
+        hourly = prices[period*4:period*4+4]
+        prior = []
+        for day in sorted(self.public_spot)[-7:]:
+            values = self.public_spot[day][period*4:period*4+4]
+            if len(values) == 4:
+                prior.append(sum(values)/4)
+        if hourly:
+            reference = sum(hourly)/len(hourly)
+            return .8*reference + .2*sum(prior)/len(prior) if prior else reference
+        return sum(prior)/len(prior) if prior else self.rules.fusion_price_min
+
     def _ai_orders(self, round_number: int) -> int:
+        if self.physical_options.get("npc_policy") == "enterprise-reconstruction-v1":
+            from .npc_controller import run_enterprise_round
+            return run_enterprise_round(self, round_number)
+        return self._legacy_ai_orders(round_number)
+
+    def _legacy_ai_orders(self, round_number: int) -> int:
         day = self.earliest_delivery
-        if day is None or not self.market.is_trading_day:
+        if (day is None or not self.market.is_trading_day or not self.started or
+                self.finished or not 40 <= self.current_point < 60):
             return 0
+        eligible_days = [day + timedelta(days=i) for i in range((self.month_end-day).days+1)]
         placed = 0
         active = self._active_ai() if self.npc_enabled else set()
         history = tuple(self.public_spot.get(self.trading_day.isoformat(), []))
@@ -727,30 +852,47 @@ class TrainingRoom:
             arrivals = sorted(active, key=lambda key: _rng(self.seed, self.trading_day, period,
                               round_number, key, "arrival").random())
             for seat_id in arrivals:
-                if ((period + _rng(seat_id, day, "hours").randrange(3)) % 3 != 0 or
+                # Fixed action budget: rotate one eligible maturity per hour,
+                # never multiply every actor's submissions by all month dates.
+                offset = _rng(self.seed, seat_id, period, "maturity").randrange(len(eligible_days))
+                day = eligible_days[(offset + round_number - 1) % len(eligible_days)]
+                if ((period + _rng(seat_id, self.trading_day, "hours").randrange(3)) % 3 != 0 or
                         (seat_id, day, period, round_number) in self.ai_ordered):
                     continue
                 row = self.participants[seat_id]
                 forecast = self._forecast(seat_id, day, period)
                 side = ("sell" if 18 <= period <= 22 else "buy") if row.kind == "vpp" else row.side
                 position = self._position(seat_id, day, period)
-                desired = (forecast - position if side == "buy" else
-                           forecast + position if row.kind == "generator" else
-                           position - self._baseline(seat_id, day, period) + forecast * .25)
-                rng = _rng(self.seed, seat_id, self.trading_day, "private_signal")
-                signal = row.base_price + rng.uniform(-.012, .012)
-                if history:
-                    signal = .6 * signal + .4 * history[-1]
+                personality = _rng(self.seed, seat_id, "risk-profile")
+                risk = personality.uniform(.05, .95)
+                lead = (day-self.trading_day).days
+                uncertainty = min(.045, .003 + lead*.0012)
+                reference = self._public_hour_price_reference(period)
+                belief = _rng(self.seed, seat_id, day, period, "belief").uniform(-1, 1)
+                signal = max(self.rules.spot_price_min, min(self.rules.spot_price_max,
+                             reference + belief*uncertainty))
+                # Insurance premium is an explicit heterogeneous preference.
+                # Low-risk-averse actors retain exposure instead of always filling.
+                premium = risk*min(.04, uncertainty + reference*.035)
+                reservation = signal + (premium if side == "buy" else -premium)
+                coverage = .4 + .55*risk
+                if side == "buy" and signal > self.rules.fusion_price_max:
+                    coverage = max(coverage, .95)
+                desired = (forecast*coverage - position if side == "buy" else
+                           forecast*coverage + position if row.kind == "generator" else
+                           position - self._baseline(seat_id, day, period) + forecast*.25)
                 obs = Observation(self.trading_day, day, period, position,
                     self.rules.max_monthly_actions - self.market.actions_used(seat_id),
-                    history, signal, max(0., desired), self.rules.fusion_price_min,
+                    history, reservation, max(0., desired), self.rules.fusion_price_min,
                     self.rules.fusion_price_max, load_forecast_mwh=forecast,
                     book=visible_book(self.market, seat_id, day, period),
                     max_order_quantity_mwh=self.rules.max_order_quantity_mwh)
-                policy = AdaptiveAgent(side, margin=.004 if row.size == "大型" else .012,
-                                       fraction=.55 if row.size == "大型" else .25)
+                block = {"大型": .95, "中大型": .8, "中型": .55, "小型": .3}[row.size]
+                policy = AdaptiveAgent(side, margin=0., fraction=block)
                 evidence = self.decision_observation(seat_id, day, period) if self.record_decisions else {}
-                evidence["ai_private_signal"] = {"expected_price": signal, "expected_uncovered_mwh": max(0., desired)}
+                evidence["ai_private_signal"] = {"expected_price": signal, "reservation_price": reservation,
+                    "public_hour_reference": reference, "forecast_method": "published-hour-persistence-v1",
+                    "risk_aversion": risk, "target_coverage": coverage, "expected_uncovered_mwh": max(0., desired)}
                 for intent in policy.decide(obs):
                     outcome = {"accepted": True}
                     try:
@@ -768,11 +910,13 @@ class TrainingRoom:
                         outcome = {"accepted": False, "reason_code": str(error)}
                     outcome["market_event_index_after"] = len(self.market.events)
                     self.trace(seat_id, "ai", "quote_decision", evidence, asdict(intent), outcome,
-                               {"policy_id": "adaptive-observation-v2", "policy_type": "deterministic_heuristic"})
+                               {"policy_id": "maturity-risk-observation-v3", "policy_type": "deterministic_heuristic"})
                 self.ai_ordered.add((seat_id, day, period, round_number))
         return placed
 
     def ai_round(self) -> int:
+        if self.uses_enterprise_arrivals:
+            raise ValueError("NPC attendance follows the shared training clock; advance that clock instead")
         if not self.started or self.finished:
             raise ValueError("room is not trading")
         self._require_open()
@@ -822,13 +966,21 @@ class TrainingRoom:
 
     def _tick(self) -> None:
         day = self.trading_day
+        if self.uses_enterprise_arrivals and 40 <= self.current_point < 60:
+            from .npc_arrival_adapter import drain
+            from .npc_arrivals import POINT
+            # Internal child events derive from this tick/advance command.
+            # They must see only information already published in this interval.
+            drain(self, (self.current_point - 39) * POINT - 1)
         self._commit_interval(day, self.current_point)
         prices = self.scenario.prices(day)
         self.current_point += 1
         if self.current_point < 96:
             interval = self.rules.points_per_period * 2
-            if (self.current_point == 10 * self.rules.points_per_period + 1 or
-                    self.current_point % interval == 0) and self.last_ai_point != self.current_point:
+            if (not self.uses_enterprise_arrivals and 40 <= self.current_point < 60 and
+                    (self.physical_options.get("npc_policy") == "enterprise-reconstruction-v1" or
+                     self.current_point == 10 * self.rules.points_per_period + 1 or
+                     self.current_point % interval == 0) and self.last_ai_point != self.current_point):
                 self.last_ai_point = self.current_point
                 self.ai_rounds_today += 1
                 self._ai_orders(self.ai_rounds_today)
@@ -917,6 +1069,17 @@ class TrainingRoom:
             raise ValueError("delivery day is outside the configured room range")
         payload = self._public()
         payload["viewer"] = {"host": is_host, "seat_id": seat_id}
+        target = target_day or self.earliest_delivery or self.month_end
+        # Query identity is part of the snapshot for observers as well as members.
+        # Otherwise an unchanged public payload suppresses delivery-tab repaint.
+        payload["selected_delivery_day"] = target.isoformat()
+        latest = {}
+        for trade in reversed(self.market.trades):
+            if trade.delivery_day == target and trade.period not in latest:
+                latest[trade.period] = {**asdict(trade), "delivery_day": target.isoformat()}
+                if len(latest) == self.rules.periods_per_day:
+                    break
+        payload["latest_trades_by_period"] = [latest[hour] for hour in sorted(latest)]
         payload["query_data"] = self._query_data(None if is_host else seat_id)
         if is_host:
             volumes: dict[str, float] = defaultdict(float)
@@ -1065,22 +1228,7 @@ class TrainingRoom:
                                                              if abs(quantity) > 1e-9 else None),
                                       "contract_value_yuan": round(value, 6)})
                 day += timedelta(days=1)
-        day_ahead = []
-        if self.started:
-            day = self.start_day + timedelta(days=1)
-            last_published = min(self.trading_day + timedelta(days=1), self.training_end_day)
-            points = self.rules.periods_per_day * self.rules.points_per_period
-            while day <= last_published:
-                rng = _rng(self.seed, day.isoformat(), "day-ahead-forecast-v1")
-                centre = self.rules.initial_user_contract_price
-                prices = [round(min(self.rules.spot_price_max, max(self.rules.spot_price_min,
-                    centre + .035 * sin(2 * pi * (point * 24 / points - 16) / 24)
-                    + rng.uniform(-.015, .015))), 4) for point in range(points)]
-                day_ahead.append({"day": day.isoformat(), "prices": prices,
-                                  "forecast": True, "source": "seeded_forecast_v1",
-                                  "published_day": (day - timedelta(days=1)).isoformat(),
-                                  "price_unit": "yuan/kWh"})
-                day += timedelta(days=1)
+        day_ahead = self.published_day_ahead()
         return {"contracts": contracts,
                 "trades": [{**asdict(trade), "delivery_day": trade.delivery_day.isoformat(),
                             "market_type": getattr(self.market.orders.get(trade.buy_order_id),
@@ -1090,6 +1238,12 @@ class TrainingRoom:
                              for day, prices in sorted(self.public_spot.items())],
                 "day_ahead": day_ahead,
                 "settlements": self.display_settlements(seat_id)}
+
+    def published_day_ahead(self):
+        if not self.started:
+            return []
+        return [deepcopy(value) for day, value in sorted(self.day_ahead_results.items())
+                if day <= self.trading_day.isoformat() and value["published_step"] <= self.physical.step]
 
     @property
     def battery_plans(self):
@@ -1146,7 +1300,12 @@ class TrainingRoom:
         reference = row.get("settlement_references", {}).get(group)
         if subject and (use_final or omit_trade):
             cutoff = self.finalized_months.get(day.strftime("%Y-%m"), {}).get("as_of_trade_count", len(self.market.trades))
-            known = self.market.trades[:cutoff] if use_final else self.market.trades[:reference["as_of_trade_count"]]
+            known_cutoff = cutoff if use_final else reference["as_of_trade_count"]
+            # The reference engine only reads its input. Month close normally
+            # uses the entire committed trade list; avoid copying that growing
+            # list for every actor at every 15-minute point. Historical prefixes
+            # still use their exact sealed cutoff, excluding all later trades.
+            known = self.market.trades if known_cutoff == len(self.market.trades) else self.market.trades[:known_cutoff]
             reference = self.contract_book.reference(subject,day,hour,known,final=use_final,omit_trade=omit_trade)
         calc=volume_difference_point(meter,contract,contract_cash,price/1000,self.spot_rules,kind,
              fallback_reference=reference,min_contract_price=0.,

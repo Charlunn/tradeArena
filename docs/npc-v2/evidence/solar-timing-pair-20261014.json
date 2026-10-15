@@ -1,0 +1,622 @@
+{
+  "status": "bounded_physical_timing_comparison_not_market_acceptance",
+  "baseline_fingerprint": "8e2016b0bceb20ce1a17dda39d76cc74760951206a622bc0ce2252e09570f2c4",
+  "candidate_fingerprint": "3f3ce40ecbbaced0d15e07d47f431f984f8a9784ec864fbb5e4850da6c851d47",
+  "day": "2026-10-12",
+  "seed": 42,
+  "participants": 1350,
+  "npc_enabled": false,
+  "quantity_multiplier": 30,
+  "same_cloud_and_wind": true,
+  "max_candidate_meter_balance_residual_mwh": 1.283829709208817e-10,
+  "focused_checks": {
+    "count": 21,
+    "seconds": 15.799,
+    "passed": true,
+    "browser": false
+  },
+  "baseline_detail_sha256": "a5ad34ba7b716be405b06155285c6c6ef99696f82720329dffaeb3ae5aa240e4",
+  "candidate_detail_sha256": "7f94557fca14a8f8d043d88c753f28f5e863c3c1ad8e4b24ff207c6ffe206f7f",
+  "hours": [
+    {
+      "hour": 0,
+      "before": {
+        "solar_available_mw": 0.0,
+        "solar_generated_mw": 0.0,
+        "rt_yuan_per_mwh": 195.0,
+        "da_yuan_per_mwh": 195.0,
+        "thermal_mw": 17401.485932925676,
+        "imports_mw": 0.0,
+        "net_demand_mw": 29878.904551509142,
+        "shortage_mw": 0.0,
+        "dump_mw": 0.0
+      },
+      "candidate": {
+        "solar_available_mw": 0.0,
+        "solar_generated_mw": 0.0,
+        "rt_yuan_per_mwh": 195.0,
+        "da_yuan_per_mwh": 195.0,
+        "thermal_mw": 17401.485932925676,
+        "imports_mw": 0.0,
+        "net_demand_mw": 29878.904551509142,
+        "shortage_mw": 0.0,
+        "dump_mw": 0.0
+      }
+    },
+    {
+      "hour": 1,
+      "before": {
+        "solar_available_mw": 0.0,
+        "solar_generated_mw": 0.0,
+        "rt_yuan_per_mwh": 195.0,
+        "da_yuan_per_mwh": 195.0,
+        "thermal_mw": 18306.05741035546,
+        "imports_mw": 0.0,
+        "net_demand_mw": 31188.45375413933,
+        "shortage_mw": 0.0,
+        "dump_mw": 0.0
+      },
+      "candidate": {
+        "solar_available_mw": 0.0,
+        "solar_generated_mw": 0.0,
+        "rt_yuan_per_mwh": 195.0,
+        "da_yuan_per_mwh": 195.0,
+        "thermal_mw": 18306.05741035546,
+        "imports_mw": 0.0,
+        "net_demand_mw": 31188.45375413933,
+        "shortage_mw": 0.0,
+        "dump_mw": 0.0
+      }
+    },
+    {
+      "hour": 2,
+      "before": {
+        "solar_available_mw": 0.0,
+        "solar_generated_mw": 0.0,
+        "rt_yuan_per_mwh": 195.0,
+        "da_yuan_per_mwh": 195.0,
+        "thermal_mw": 19659.927017855665,
+        "imports_mw": 0.0,
+        "net_demand_mw": 32166.214631003022,
+        "shortage_mw": 0.0,
+        "dump_mw": 0.0
+      },
+      "candidate": {
+        "solar_available_mw": 0.0,
+        "solar_generated_mw": 0.0,
+        "rt_yuan_per_mwh": 195.0,
+        "da_yuan_per_mwh": 195.0,
+        "thermal_mw": 19659.927017855665,
+        "imports_mw": 0.0,
+        "net_demand_mw": 32166.214631003022,
+        "shortage_mw": 0.0,
+        "dump_mw": 0.0
+      }
+    },
+    {
+      "hour": 3,
+      "before": {
+        "solar_available_mw": 0.0,
+        "solar_generated_mw": 0.0,
+        "rt_yuan_per_mwh": 195.0,
+        "da_yuan_per_mwh": 195.0,
+        "thermal_mw": 20590.815975204558,
+        "imports_mw": 0.0,
+        "net_demand_mw": 32721.261978653692,
+        "shortage_mw": 0.0,
+        "dump_mw": 0.0
+      },
+      "candidate": {
+        "solar_available_mw": 0.0,
+        "solar_generated_mw": 0.0,
+        "rt_yuan_per_mwh": 195.0,
+        "da_yuan_per_mwh": 195.0,
+        "thermal_mw": 20590.815975204558,
+        "imports_mw": 0.0,
+        "net_demand_mw": 32721.261978653692,
+        "shortage_mw": 0.0,
+        "dump_mw": 0.0
+      }
+    },
+    {
+      "hour": 4,
+      "before": {
+        "solar_available_mw": 0.0,
+        "solar_generated_mw": 0.0,
+        "rt_yuan_per_mwh": 195.0,
+        "da_yuan_per_mwh": 195.0,
+        "thermal_mw": 20634.357440917935,
+        "imports_mw": 0.0,
+        "net_demand_mw": 32717.065784653692,
+        "shortage_mw": 0.0,
+        "dump_mw": 0.0
+      },
+      "candidate": {
+        "solar_available_mw": 0.0,
+        "solar_generated_mw": 0.0,
+        "rt_yuan_per_mwh": 195.0,
+        "da_yuan_per_mwh": 195.0,
+        "thermal_mw": 20634.357440917935,
+        "imports_mw": 0.0,
+        "net_demand_mw": 32717.065784653692,
+        "shortage_mw": 0.0,
+        "dump_mw": 0.0
+      }
+    },
+    {
+      "hour": 5,
+      "before": {
+        "solar_available_mw": 0.0,
+        "solar_generated_mw": 0.0,
+        "rt_yuan_per_mwh": 195.0,
+        "da_yuan_per_mwh": 195.0,
+        "thermal_mw": 19811.184352895816,
+        "imports_mw": 0.0,
+        "net_demand_mw": 32199.64612900302,
+        "shortage_mw": 0.0,
+        "dump_mw": 0.0
+      },
+      "candidate": {
+        "solar_available_mw": 0.0,
+        "solar_generated_mw": 0.0,
+        "rt_yuan_per_mwh": 195.0,
+        "da_yuan_per_mwh": 195.0,
+        "thermal_mw": 19811.184352895816,
+        "imports_mw": 0.0,
+        "net_demand_mw": 32199.64612900302,
+        "shortage_mw": 0.0,
+        "dump_mw": 0.0
+      }
+    },
+    {
+      "hour": 6,
+      "before": {
+        "solar_available_mw": 3277.3915458052193,
+        "solar_generated_mw": 3277.3915458052193,
+        "rt_yuan_per_mwh": 166.25,
+        "da_yuan_per_mwh": 195.0,
+        "thermal_mw": 15787.000259156794,
+        "imports_mw": 0.0,
+        "net_demand_mw": 31997.567331139326,
+        "shortage_mw": 0.0,
+        "dump_mw": 0.0
+      },
+      "candidate": {
+        "solar_available_mw": 0.0,
+        "solar_generated_mw": 0.0,
+        "rt_yuan_per_mwh": 195.0,
+        "da_yuan_per_mwh": 195.0,
+        "thermal_mw": 19138.129625110705,
+        "imports_mw": 0.0,
+        "net_demand_mw": 32122.662732139324,
+        "shortage_mw": 0.0,
+        "dump_mw": 0.0
+      }
+    },
+    {
+      "hour": 7,
+      "before": {
+        "solar_available_mw": 10362.005473784684,
+        "solar_generated_mw": 10362.005473784684,
+        "rt_yuan_per_mwh": 137.5,
+        "da_yuan_per_mwh": 195.0,
+        "thermal_mw": 8627.799664747416,
+        "imports_mw": 0.0,
+        "net_demand_mw": 31291.22941150914,
+        "shortage_mw": 0.0,
+        "dump_mw": 0.0
+      },
+      "candidate": {
+        "solar_available_mw": 1211.146147453033,
+        "solar_generated_mw": 1211.146147453033,
+        "rt_yuan_per_mwh": 166.25,
+        "da_yuan_per_mwh": 195.0,
+        "thermal_mw": 17359.547775050396,
+        "imports_mw": 0.0,
+        "net_demand_mw": 31616.99331150914,
+        "shortage_mw": 0.0,
+        "dump_mw": 0.0
+      }
+    },
+    {
+      "hour": 8,
+      "before": {
+        "solar_available_mw": 17314.539822417362,
+        "solar_generated_mw": 17314.539822417362,
+        "rt_yuan_per_mwh": 80.0,
+        "da_yuan_per_mwh": 195.0,
+        "thermal_mw": 6342.446940231109,
+        "imports_mw": 0.0,
+        "net_demand_mw": 33604.415521,
+        "shortage_mw": 0.0,
+        "dump_mw": 0.0
+      },
+      "candidate": {
+        "solar_available_mw": 8204.529278272805,
+        "solar_generated_mw": 8204.529278272805,
+        "rt_yuan_per_mwh": 195.0,
+        "da_yuan_per_mwh": 195.0,
+        "thermal_mw": 13162.695124763228,
+        "imports_mw": 0.0,
+        "net_demand_mw": 33907.00810499999,
+        "shortage_mw": 0.0,
+        "dump_mw": 0.0
+      }
+    },
+    {
+      "hour": 9,
+      "before": {
+        "solar_available_mw": 22383.05452476289,
+        "solar_generated_mw": 22383.05452476289,
+        "rt_yuan_per_mwh": 80.0,
+        "da_yuan_per_mwh": 166.25,
+        "thermal_mw": 6000.0,
+        "imports_mw": 0.0,
+        "net_demand_mw": 34172.606608,
+        "shortage_mw": 0.0,
+        "dump_mw": 111.82430842610393
+      },
+      "candidate": {
+        "solar_available_mw": 15397.696338341259,
+        "solar_generated_mw": 15397.696338341259,
+        "rt_yuan_per_mwh": 80.0,
+        "da_yuan_per_mwh": 195.0,
+        "thermal_mw": 8247.717540056665,
+        "imports_mw": 0.0,
+        "net_demand_mw": 34410.222213,
+        "shortage_mw": 0.0,
+        "dump_mw": 0.0
+      }
+    },
+    {
+      "hour": 10,
+      "before": {
+        "solar_available_mw": 28662.906006425517,
+        "solar_generated_mw": 28662.906006425517,
+        "rt_yuan_per_mwh": 80.0,
+        "da_yuan_per_mwh": 80.0,
+        "thermal_mw": 3750.0,
+        "imports_mw": 0.0,
+        "net_demand_mw": 34063.408246,
+        "shortage_mw": 0.0,
+        "dump_mw": 1750.7889313221965
+      },
+      "candidate": {
+        "solar_available_mw": 23472.90553502879,
+        "solar_generated_mw": 23472.90553502879,
+        "rt_yuan_per_mwh": 80.0,
+        "da_yuan_per_mwh": 166.25,
+        "thermal_mw": 6113.094962088378,
+        "imports_mw": 0.0,
+        "net_demand_mw": 34226.361691,
+        "shortage_mw": 0.0,
+        "dump_mw": 1136.396632341734
+      }
+    },
+    {
+      "hour": 11,
+      "before": {
+        "solar_available_mw": 28011.20968419417,
+        "solar_generated_mw": 28011.20968419417,
+        "rt_yuan_per_mwh": 80.0,
+        "da_yuan_per_mwh": 80.0,
+        "thermal_mw": 0.0,
+        "imports_mw": 0.0,
+        "net_demand_mw": 33982.799205,
+        "shortage_mw": 0.0,
+        "dump_mw": 0.0
+      },
+      "candidate": {
+        "solar_available_mw": 25561.489628430187,
+        "solar_generated_mw": 25561.489628430187,
+        "rt_yuan_per_mwh": 80.0,
+        "da_yuan_per_mwh": 80.0,
+        "thermal_mw": 6000.0,
+        "imports_mw": 0.0,
+        "net_demand_mw": 34066.49327,
+        "shortage_mw": 0.0,
+        "dump_mw": 0.0
+      }
+    },
+    {
+      "hour": 12,
+      "before": {
+        "solar_available_mw": 28985.559769265714,
+        "solar_generated_mw": 28985.559769265714,
+        "rt_yuan_per_mwh": 80.0,
+        "da_yuan_per_mwh": 80.0,
+        "thermal_mw": 0.0,
+        "imports_mw": 0.0,
+        "net_demand_mw": 34000.682005999995,
+        "shortage_mw": 0.0,
+        "dump_mw": 0.0
+      },
+      "candidate": {
+        "solar_available_mw": 28847.458382257813,
+        "solar_generated_mw": 28847.458382257813,
+        "rt_yuan_per_mwh": 172.5,
+        "da_yuan_per_mwh": 80.0,
+        "thermal_mw": 750.0,
+        "imports_mw": 66.41493922418522,
+        "net_demand_mw": 34005.920967,
+        "shortage_mw": 0.0,
+        "dump_mw": 93.0635747979818
+      }
+    },
+    {
+      "hour": 13,
+      "before": {
+        "solar_available_mw": 26364.083467398414,
+        "solar_generated_mw": 26364.083467398414,
+        "rt_yuan_per_mwh": 80.0,
+        "da_yuan_per_mwh": 80.0,
+        "thermal_mw": 2250.0,
+        "imports_mw": 0.0,
+        "net_demand_mw": 34055.751074,
+        "shortage_mw": 0.0,
+        "dump_mw": 189.89763184713138
+      },
+      "candidate": {
+        "solar_available_mw": 28309.670299395162,
+        "solar_generated_mw": 28309.670299395162,
+        "rt_yuan_per_mwh": 80.0,
+        "da_yuan_per_mwh": 80.0,
+        "thermal_mw": 0.0,
+        "imports_mw": 0.0,
+        "net_demand_mw": 33988.685782,
+        "shortage_mw": 0.0,
+        "dump_mw": 547.3787633166821
+      }
+    },
+    {
+      "hour": 14,
+      "before": {
+        "solar_available_mw": 22748.185251270508,
+        "solar_generated_mw": 22748.185251270508,
+        "rt_yuan_per_mwh": 80.0,
+        "da_yuan_per_mwh": 166.25,
+        "thermal_mw": 6000.0,
+        "imports_mw": 0.0,
+        "net_demand_mw": 34678.989829,
+        "shortage_mw": 0.0,
+        "dump_mw": 0.0
+      },
+      "candidate": {
+        "solar_available_mw": 26617.238059093383,
+        "solar_generated_mw": 26617.238059093383,
+        "rt_yuan_per_mwh": 80.0,
+        "da_yuan_per_mwh": 80.0,
+        "thermal_mw": 0.0,
+        "imports_mw": 0.0,
+        "net_demand_mw": 34550.698470999996,
+        "shortage_mw": 0.0,
+        "dump_mw": 0.0
+      }
+    },
+    {
+      "hour": 15,
+      "before": {
+        "solar_available_mw": 18203.95112048774,
+        "solar_generated_mw": 18203.95112048774,
+        "rt_yuan_per_mwh": 166.25,
+        "da_yuan_per_mwh": 195.0,
+        "thermal_mw": 7627.219543925443,
+        "imports_mw": 0.0,
+        "net_demand_mw": 34873.046979,
+        "shortage_mw": 0.0,
+        "dump_mw": 0.0
+      },
+      "candidate": {
+        "solar_available_mw": 23612.494243851957,
+        "solar_generated_mw": 23612.494243851957,
+        "rt_yuan_per_mwh": 80.0,
+        "da_yuan_per_mwh": 166.25,
+        "thermal_mw": 3713.709677419355,
+        "imports_mw": 0.0,
+        "net_demand_mw": 34698.78034500001,
+        "shortage_mw": 0.0,
+        "dump_mw": 0.0
+      }
+    },
+    {
+      "hour": 16,
+      "before": {
+        "solar_available_mw": 11462.127329640416,
+        "solar_generated_mw": 11462.127329640416,
+        "rt_yuan_per_mwh": 195.0,
+        "da_yuan_per_mwh": 195.0,
+        "thermal_mw": 12198.773901034152,
+        "imports_mw": 0.0,
+        "net_demand_mw": 36118.09776550914,
+        "shortage_mw": 0.0,
+        "dump_mw": 0.0
+      },
+      "candidate": {
+        "solar_available_mw": 17772.250201987987,
+        "solar_generated_mw": 17772.250201987987,
+        "rt_yuan_per_mwh": 166.25,
+        "da_yuan_per_mwh": 195.0,
+        "thermal_mw": 7651.496132061115,
+        "imports_mw": 0.0,
+        "net_demand_mw": 35916.23965250914,
+        "shortage_mw": 0.0,
+        "dump_mw": 0.0
+      }
+    },
+    {
+      "hour": 17,
+      "before": {
+        "solar_available_mw": 3184.779683190079,
+        "solar_generated_mw": 3184.779683190079,
+        "rt_yuan_per_mwh": 450.0,
+        "da_yuan_per_mwh": 258.75,
+        "thermal_mw": 20550.38991974214,
+        "imports_mw": 1150.2594366314759,
+        "net_demand_mw": 37650.19726013932,
+        "shortage_mw": 0.0,
+        "dump_mw": 0.0
+      },
+      "candidate": {
+        "solar_available_mw": 8265.10888637939,
+        "solar_generated_mw": 8265.10888637939,
+        "rt_yuan_per_mwh": 322.5,
+        "da_yuan_per_mwh": 195.0,
+        "thermal_mw": 16096.201566057858,
+        "imports_mw": 314.93318112658744,
+        "net_demand_mw": 37441.011854139324,
+        "shortage_mw": 0.0,
+        "dump_mw": 0.0
+      }
+    },
+    {
+      "hour": 18,
+      "before": {
+        "solar_available_mw": 0.0,
+        "solar_generated_mw": 0.0,
+        "rt_yuan_per_mwh": 195.0,
+        "da_yuan_per_mwh": 195.0,
+        "thermal_mw": 23596.21122550646,
+        "imports_mw": 0.0,
+        "net_demand_mw": 36784.28476900302,
+        "shortage_mw": 0.0,
+        "dump_mw": 0.0
+      },
+      "candidate": {
+        "solar_available_mw": 1874.0137341943826,
+        "solar_generated_mw": 1874.0137341943826,
+        "rt_yuan_per_mwh": 322.5,
+        "da_yuan_per_mwh": 195.0,
+        "thermal_mw": 21503.873804913645,
+        "imports_mw": 139.6802833983994,
+        "net_demand_mw": 36705.64136600302,
+        "shortage_mw": 0.0,
+        "dump_mw": 0.0
+      }
+    },
+    {
+      "hour": 19,
+      "before": {
+        "solar_available_mw": 0.0,
+        "solar_generated_mw": 0.0,
+        "rt_yuan_per_mwh": 195.0,
+        "da_yuan_per_mwh": 195.0,
+        "thermal_mw": 21832.90236187475,
+        "imports_mw": 0.0,
+        "net_demand_mw": 35263.2470036537,
+        "shortage_mw": 0.0,
+        "dump_mw": 0.0
+      },
+      "candidate": {
+        "solar_available_mw": 0.0,
+        "solar_generated_mw": 0.0,
+        "rt_yuan_per_mwh": 195.0,
+        "da_yuan_per_mwh": 195.0,
+        "thermal_mw": 21832.90236187475,
+        "imports_mw": 0.0,
+        "net_demand_mw": 35263.2470036537,
+        "shortage_mw": 0.0,
+        "dump_mw": 0.0
+      }
+    },
+    {
+      "hour": 20,
+      "before": {
+        "solar_available_mw": 0.0,
+        "solar_generated_mw": 0.0,
+        "rt_yuan_per_mwh": 195.0,
+        "da_yuan_per_mwh": 195.0,
+        "thermal_mw": 20877.985762577617,
+        "imports_mw": 0.0,
+        "net_demand_mw": 34368.66091065369,
+        "shortage_mw": 0.0,
+        "dump_mw": 0.0
+      },
+      "candidate": {
+        "solar_available_mw": 0.0,
+        "solar_generated_mw": 0.0,
+        "rt_yuan_per_mwh": 195.0,
+        "da_yuan_per_mwh": 195.0,
+        "thermal_mw": 20877.985762577617,
+        "imports_mw": 0.0,
+        "net_demand_mw": 34368.66091065369,
+        "shortage_mw": 0.0,
+        "dump_mw": 0.0
+      }
+    },
+    {
+      "hour": 21,
+      "before": {
+        "solar_available_mw": 0.0,
+        "solar_generated_mw": 0.0,
+        "rt_yuan_per_mwh": 195.0,
+        "da_yuan_per_mwh": 195.0,
+        "thermal_mw": 19821.818631554204,
+        "imports_mw": 0.0,
+        "net_demand_mw": 33532.39882100302,
+        "shortage_mw": 0.0,
+        "dump_mw": 0.0
+      },
+      "candidate": {
+        "solar_available_mw": 0.0,
+        "solar_generated_mw": 0.0,
+        "rt_yuan_per_mwh": 195.0,
+        "da_yuan_per_mwh": 195.0,
+        "thermal_mw": 19821.818631554204,
+        "imports_mw": 0.0,
+        "net_demand_mw": 33532.39882100302,
+        "shortage_mw": 0.0,
+        "dump_mw": 0.0
+      }
+    },
+    {
+      "hour": 22,
+      "before": {
+        "solar_available_mw": 0.0,
+        "solar_generated_mw": 0.0,
+        "rt_yuan_per_mwh": 195.0,
+        "da_yuan_per_mwh": 195.0,
+        "thermal_mw": 18432.784935304277,
+        "imports_mw": 0.0,
+        "net_demand_mw": 31513.14195013933,
+        "shortage_mw": 0.0,
+        "dump_mw": 0.0
+      },
+      "candidate": {
+        "solar_available_mw": 0.0,
+        "solar_generated_mw": 0.0,
+        "rt_yuan_per_mwh": 195.0,
+        "da_yuan_per_mwh": 195.0,
+        "thermal_mw": 18432.784935304277,
+        "imports_mw": 0.0,
+        "net_demand_mw": 31513.14195013933,
+        "shortage_mw": 0.0,
+        "dump_mw": 0.0
+      }
+    },
+    {
+      "hour": 23,
+      "before": {
+        "solar_available_mw": 0.0,
+        "solar_generated_mw": 0.0,
+        "rt_yuan_per_mwh": 195.0,
+        "da_yuan_per_mwh": 195.0,
+        "thermal_mw": 16136.40123020258,
+        "imports_mw": 0.0,
+        "net_demand_mw": 29966.91175802851,
+        "shortage_mw": 0.0,
+        "dump_mw": 0.0
+      },
+      "candidate": {
+        "solar_available_mw": 0.0,
+        "solar_generated_mw": 0.0,
+        "rt_yuan_per_mwh": 195.0,
+        "da_yuan_per_mwh": 195.0,
+        "thermal_mw": 16136.40123020258,
+        "imports_mw": 0.0,
+        "net_demand_mw": 29966.91175802851,
+        "shortage_mw": 0.0,
+        "dump_mw": 0.0
+      }
+    }
+  ]
+}

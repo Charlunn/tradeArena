@@ -1,0 +1,9 @@
+{
+  "status": "fresh_process_cached_passed",
+  "engine_fingerprint": "ee8658230db588435daeef11f7c9ea4367502c6c44bb9aafdf7f2da03db2a87b",
+  "elapsed_seconds": 80.76224945600006,
+  "peak_rss_kib": 2419740,
+  "orders": 344361,
+  "trades": 239503,
+  "archive_sha256": "23d22ad66ed12d717a338426c40f723b09c7d1ba26766aab343136151fd8a01b"
+}

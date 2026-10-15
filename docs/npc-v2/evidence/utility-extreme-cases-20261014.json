@@ -1,0 +1,78 @@
+{
+  "engine_fingerprint": "d524c0d6646ab118ac3e4ed410a243fa1c9582fc677f46dab306ef6dc5e041a2",
+  "scope": "Pure utility-score response under deliberately certain synthetic hourly spot beliefs. Not executed NPC trades, not empirical calibration. Each hour is four 75MWh points, total300MWh, no opening contracts. Current recovery rules remain active.",
+  "cases": [
+    {
+      "side": "buy",
+      "subject": "user",
+      "meter_hour_mwh": 300,
+      "spot_yuan_per_mwh": 80.0,
+      "quote_yuan_per_mwh": 100.0,
+      "quantity_mwh": 0.0,
+      "expected_cost_yuan": 28800.0,
+      "tail_cost_yuan": 28800.0,
+      "objective_yuan": 28800.0,
+      "reason": "no_economic_improvement"
+    },
+    {
+      "side": "buy",
+      "subject": "user",
+      "meter_hour_mwh": 300,
+      "spot_yuan_per_mwh": 650.0,
+      "quote_yuan_per_mwh": 284.0,
+      "quantity_mwh": 300.0,
+      "expected_cost_yuan": 85199.99999999999,
+      "tail_cost_yuan": 85199.99999999997,
+      "objective_yuan": 85199.99999999999,
+      "reason": "hypothetical_fill"
+    },
+    {
+      "side": "sell",
+      "subject": "generator",
+      "meter_hour_mwh": -300,
+      "spot_yuan_per_mwh": 80.0,
+      "quote_yuan_per_mwh": 100.0,
+      "quantity_mwh": 300.0,
+      "expected_cost_yuan": -30000.0,
+      "tail_cost_yuan": -30000.0,
+      "objective_yuan": -30000.0,
+      "reason": "hypothetical_fill"
+    },
+    {
+      "side": "sell",
+      "subject": "generator",
+      "meter_hour_mwh": -300,
+      "spot_yuan_per_mwh": 650.0,
+      "quote_yuan_per_mwh": 284.0,
+      "quantity_mwh": 0.0,
+      "expected_cost_yuan": -107159.99999999999,
+      "tail_cost_yuan": -107160.0,
+      "objective_yuan": -107159.99999999999,
+      "reason": "no_economic_improvement"
+    },
+    {
+      "side": "sell",
+      "subject": "exempt_generator",
+      "meter_hour_mwh": -300,
+      "spot_yuan_per_mwh": 80.0,
+      "quote_yuan_per_mwh": 100.0,
+      "quantity_mwh": 300.0,
+      "expected_cost_yuan": -30000.0,
+      "tail_cost_yuan": -30000.0,
+      "objective_yuan": -30000.0,
+      "reason": "hypothetical_fill"
+    },
+    {
+      "side": "sell",
+      "subject": "exempt_generator",
+      "meter_hour_mwh": -300,
+      "spot_yuan_per_mwh": 650.0,
+      "quote_yuan_per_mwh": 284.0,
+      "quantity_mwh": 0.0,
+      "expected_cost_yuan": -195000.0,
+      "tail_cost_yuan": -195000.0,
+      "objective_yuan": -195000.0,
+      "reason": "no_economic_improvement"
+    }
+  ]
+}

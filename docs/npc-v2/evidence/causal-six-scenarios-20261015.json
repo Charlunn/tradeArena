@@ -1,0 +1,776 @@
+[
+  {
+    "fingerprint": "a44985e41ec3f949ae2535e9698e49e977bf0189d4001ee3b11b65e111de4103",
+    "day": "2026-01-12",
+    "scenario": "normal",
+    "seed": 42,
+    "quantity_multiplier": 30,
+    "npc_enabled": false,
+    "synthetic_not_empirical": true,
+    "seconds": 38.71634942399987,
+    "summary": {
+      "all": {
+        "rt": 225.0,
+        "da": 227.96875,
+        "demand_mw": 36490.18736679183,
+        "shortage_mw": 0.0,
+        "imports_mw": 302.0959657244409,
+        "dump_mw": 0.0,
+        "rt_floor_fraction": 0.16666666666666666,
+        "da_floor_fraction": 0.0
+      },
+      "midday_10_17": {
+        "rt": 133.57142857142858,
+        "da": 205.0,
+        "demand_mw": 37612.48653089393,
+        "shortage_mw": 0.0,
+        "imports_mw": 0.0,
+        "dump_mw": 0.0,
+        "rt_floor_fraction": 0.5714285714285714,
+        "da_floor_fraction": 0.0
+      },
+      "evening_18_23": {
+        "rt": 303.0,
+        "da": 303.0,
+        "demand_mw": 37339.55883562338,
+        "shortage_mw": 0.0,
+        "imports_mw": 610.3924707238418,
+        "dump_mw": 0.0,
+        "rt_floor_fraction": 0.0,
+        "da_floor_fraction": 0.0
+      }
+    },
+    "candidate": "baseline"
+  },
+  {
+    "fingerprint": "a44985e41ec3f949ae2535e9698e49e977bf0189d4001ee3b11b65e111de4103",
+    "day": "2026-08-12",
+    "scenario": "normal",
+    "seed": 42,
+    "quantity_multiplier": 30,
+    "npc_enabled": false,
+    "synthetic_not_empirical": true,
+    "seconds": 42.290240928,
+    "summary": {
+      "all": {
+        "rt": 209.34412140773532,
+        "da": 193.91381947916668,
+        "demand_mw": 37060.14299018859,
+        "shortage_mw": 0.0,
+        "imports_mw": 197.3154937842949,
+        "dump_mw": 1006.4318630648248,
+        "rt_floor_fraction": 0.16666666666666666,
+        "da_floor_fraction": 0.07291666666666667
+      },
+      "midday_10_17": {
+        "rt": 90.78698768366394,
+        "da": 109.31166678571428,
+        "demand_mw": 38218.336848504994,
+        "shortage_mw": 0.0,
+        "imports_mw": 0.0,
+        "dump_mw": 3448.5451090645506,
+        "rt_floor_fraction": 0.32142857142857145,
+        "da_floor_fraction": 0.25
+      },
+      "evening_18_23": {
+        "rt": 309.75,
+        "da": 309.75,
+        "demand_mw": 37915.828135252894,
+        "shortage_mw": 0.0,
+        "imports_mw": 651.3115847684942,
+        "dump_mw": 0.0,
+        "rt_floor_fraction": 0.0,
+        "da_floor_fraction": 0.0
+      }
+    },
+    "candidate": "baseline"
+  },
+  {
+    "fingerprint": "a44985e41ec3f949ae2535e9698e49e977bf0189d4001ee3b11b65e111de4103",
+    "day": "2026-10-12",
+    "scenario": "cloudy",
+    "seed": 42,
+    "quantity_multiplier": 30,
+    "npc_enabled": false,
+    "synthetic_not_empirical": true,
+    "seconds": 17.002897300000086,
+    "summary": {
+      "all": {
+        "rt": 203.4375,
+        "da": 173.4375,
+        "demand_mw": 33469.05644105182,
+        "shortage_mw": 42.72327963471279,
+        "imports_mw": 112.67599214499266,
+        "dump_mw": 95.26256380732259,
+        "rt_floor_fraction": 0.08333333333333333,
+        "da_floor_fraction": 0.1875
+      },
+      "midday_10_17": {
+        "rt": 208.03571428571428,
+        "da": 121.07142857142857,
+        "demand_mw": 34493.31145407273,
+        "shortage_mw": 146.47981589044386,
+        "imports_mw": 278.62113065438825,
+        "dump_mw": 326.6145044822489,
+        "rt_floor_fraction": 0.10714285714285714,
+        "da_floor_fraction": 0.6428571428571429
+      },
+      "evening_18_23": {
+        "rt": 233.25,
+        "da": 195.0,
+        "demand_mw": 34276.61801029055,
+        "shortage_mw": 0.0,
+        "imports_mw": 106.35857460345547,
+        "dump_mw": 0.0,
+        "rt_floor_fraction": 0.0,
+        "da_floor_fraction": 0.0
+      }
+    },
+    "candidate": "baseline"
+  },
+  {
+    "fingerprint": "a44985e41ec3f949ae2535e9698e49e977bf0189d4001ee3b11b65e111de4103",
+    "day": "2026-10-12",
+    "scenario": "light_load",
+    "seed": 42,
+    "quantity_multiplier": 30,
+    "npc_enabled": false,
+    "synthetic_not_empirical": true,
+    "seconds": 64.41198530199995,
+    "summary": {
+      "all": {
+        "rt": 142.55208333333334,
+        "da": 151.875,
+        "demand_mw": 21702.140536071467,
+        "shortage_mw": 0.0,
+        "imports_mw": 6.761645304373943,
+        "dump_mw": 1361.7803213570076,
+        "rt_floor_fraction": 0.4791666666666667,
+        "da_floor_fraction": 0.375
+      },
+      "midday_10_17": {
+        "rt": 93.21428571428571,
+        "da": 80.0,
+        "demand_mw": 20965.036207929876,
+        "shortage_mw": 0.0,
+        "imports_mw": 23.18278390071066,
+        "dump_mw": 4668.961101795454,
+        "rt_floor_fraction": 0.9642857142857143,
+        "da_floor_fraction": 1.0
+      },
+      "evening_18_23": {
+        "rt": 195.0,
+        "da": 195.0,
+        "demand_mw": 22989.37167009055,
+        "shortage_mw": 0.0,
+        "imports_mw": 0.0,
+        "dump_mw": 0.0,
+        "rt_floor_fraction": 0.0,
+        "da_floor_fraction": 0.0
+      }
+    },
+    "candidate": "baseline"
+  },
+  {
+    "fingerprint": "a44985e41ec3f949ae2535e9698e49e977bf0189d4001ee3b11b65e111de4103",
+    "day": "2026-10-12",
+    "scenario": "normal",
+    "seed": 42,
+    "quantity_multiplier": 30,
+    "npc_enabled": false,
+    "synthetic_not_empirical": true,
+    "seconds": 54.81229346200007,
+    "summary": {
+      "all": {
+        "rt": 173.54166666666666,
+        "da": 173.4375,
+        "demand_mw": 33465.526126364166,
+        "shortage_mw": 0.0,
+        "imports_mw": 21.70951682288217,
+        "dump_mw": 74.0349571023499,
+        "rt_floor_fraction": 0.3020833333333333,
+        "da_floor_fraction": 0.1875
+      },
+      "midday_10_17": {
+        "rt": 105.53571428571429,
+        "da": 121.07142857142857,
+        "demand_mw": 34493.31145407273,
+        "shortage_mw": 0.0,
+        "imports_mw": 9.487848460597888,
+        "dump_mw": 253.83413863662827,
+        "rt_floor_fraction": 0.8571428571428571,
+        "da_floor_fraction": 0.6428571428571429
+      },
+      "evening_18_23": {
+        "rt": 220.5,
+        "da": 195.0,
+        "demand_mw": 34276.61801029055,
+        "shortage_mw": 0.0,
+        "imports_mw": 27.936056679679883,
+        "dump_mw": 0.0,
+        "rt_floor_fraction": 0.0,
+        "da_floor_fraction": 0.0
+      }
+    },
+    "candidate": "baseline"
+  },
+  {
+    "fingerprint": "a44985e41ec3f949ae2535e9698e49e977bf0189d4001ee3b11b65e111de4103",
+    "day": "2026-10-12",
+    "scenario": "tight",
+    "seed": 42,
+    "quantity_multiplier": 30,
+    "npc_enabled": false,
+    "synthetic_not_empirical": true,
+    "seconds": 27.921376087,
+    "summary": {
+      "all": {
+        "rt": 343.4314504883087,
+        "da": 173.4375,
+        "demand_mw": 33472.50169413901,
+        "shortage_mw": 2360.4106446608184,
+        "imports_mw": 1151.9537816392906,
+        "dump_mw": 2215.2587141897393,
+        "rt_floor_fraction": 0.010416666666666666,
+        "da_floor_fraction": 0.1875
+      },
+      "midday_10_17": {
+        "rt": 392.33746129200955,
+        "da": 121.07142857142857,
+        "demand_mw": 34493.31145407273,
+        "shortage_mw": 1802.7413824107045,
+        "imports_mw": 3861.2149285059895,
+        "dump_mw": 7586.154527591766,
+        "rt_floor_fraction": 0.0,
+        "da_floor_fraction": 0.6428571428571429
+      },
+      "evening_18_23": {
+        "rt": 351.02778213095615,
+        "da": 195.0,
+        "demand_mw": 34276.61801029055,
+        "shortage_mw": 2740.0851623590374,
+        "imports_mw": 0.0,
+        "dump_mw": 0.0,
+        "rt_floor_fraction": 0.0,
+        "da_floor_fraction": 0.0
+      }
+    },
+    "candidate": "baseline"
+  },
+  {
+    "fingerprint": "3baa8d56c693987be50835a7d420b828a476ea4820f5eb2f3d8fa1761e816511",
+    "day": "2026-01-12",
+    "scenario": "normal",
+    "seed": 42,
+    "quantity_multiplier": 30,
+    "npc_enabled": false,
+    "synthetic_not_empirical": true,
+    "seconds": 63.16499070200007,
+    "summary": {
+      "all": {
+        "rt": 225.0,
+        "da": 232.8125,
+        "demand_mw": 36490.18736679183,
+        "shortage_mw": 0.0,
+        "imports_mw": 302.0959657244409,
+        "dump_mw": 0.0,
+        "rt_floor_fraction": 0.16666666666666666,
+        "da_floor_fraction": 0.10416666666666667
+      },
+      "midday_10_17": {
+        "rt": 133.57142857142858,
+        "da": 160.35714285714286,
+        "demand_mw": 37612.48653089393,
+        "shortage_mw": 0.0,
+        "imports_mw": 0.0,
+        "dump_mw": 0.0,
+        "rt_floor_fraction": 0.5714285714285714,
+        "da_floor_fraction": 0.35714285714285715
+      },
+      "evening_18_23": {
+        "rt": 303.0,
+        "da": 303.0,
+        "demand_mw": 37339.55883562338,
+        "shortage_mw": 0.0,
+        "imports_mw": 610.3924707238418,
+        "dump_mw": 0.0,
+        "rt_floor_fraction": 0.0,
+        "da_floor_fraction": 0.0
+      }
+    },
+    "candidate": "sequential_da"
+  },
+  {
+    "fingerprint": "3baa8d56c693987be50835a7d420b828a476ea4820f5eb2f3d8fa1761e816511",
+    "day": "2026-08-12",
+    "scenario": "normal",
+    "seed": 42,
+    "quantity_multiplier": 30,
+    "npc_enabled": false,
+    "synthetic_not_empirical": true,
+    "seconds": 36.17787745600003,
+    "summary": {
+      "all": {
+        "rt": 209.34412140773532,
+        "da": 189.39792197916665,
+        "demand_mw": 37060.14299018859,
+        "shortage_mw": 0.0,
+        "imports_mw": 197.3154937842949,
+        "dump_mw": 1006.4318630648248,
+        "rt_floor_fraction": 0.16666666666666666,
+        "da_floor_fraction": 0.21875
+      },
+      "midday_10_17": {
+        "rt": 90.78698768366394,
+        "da": 96.15001821428572,
+        "demand_mw": 38218.336848504994,
+        "shortage_mw": 0.0,
+        "imports_mw": 0.0,
+        "dump_mw": 3448.5451090645506,
+        "rt_floor_fraction": 0.32142857142857145,
+        "da_floor_fraction": 0.5714285714285714
+      },
+      "evening_18_23": {
+        "rt": 309.75,
+        "da": 335.25,
+        "demand_mw": 37915.828135252894,
+        "shortage_mw": 0.0,
+        "imports_mw": 651.3115847684942,
+        "dump_mw": 0.0,
+        "rt_floor_fraction": 0.0,
+        "da_floor_fraction": 0.0
+      }
+    },
+    "candidate": "sequential_da"
+  },
+  {
+    "fingerprint": "3baa8d56c693987be50835a7d420b828a476ea4820f5eb2f3d8fa1761e816511",
+    "day": "2026-10-12",
+    "scenario": "cloudy",
+    "seed": 42,
+    "quantity_multiplier": 30,
+    "npc_enabled": false,
+    "synthetic_not_empirical": true,
+    "seconds": 46.36500107799998,
+    "summary": {
+      "all": {
+        "rt": 203.4375,
+        "da": 170.625,
+        "demand_mw": 33469.05644105182,
+        "shortage_mw": 42.72327963471279,
+        "imports_mw": 112.67599214499266,
+        "dump_mw": 95.26256380732259,
+        "rt_floor_fraction": 0.08333333333333333,
+        "da_floor_fraction": 0.28125
+      },
+      "midday_10_17": {
+        "rt": 208.03571428571428,
+        "da": 96.42857142857143,
+        "demand_mw": 34493.31145407273,
+        "shortage_mw": 146.47981589044386,
+        "imports_mw": 278.62113065438825,
+        "dump_mw": 326.6145044822489,
+        "rt_floor_fraction": 0.10714285714285714,
+        "da_floor_fraction": 0.8571428571428571
+      },
+      "evening_18_23": {
+        "rt": 233.25,
+        "da": 233.25,
+        "demand_mw": 34276.61801029055,
+        "shortage_mw": 0.0,
+        "imports_mw": 106.35857460345547,
+        "dump_mw": 0.0,
+        "rt_floor_fraction": 0.0,
+        "da_floor_fraction": 0.0
+      }
+    },
+    "candidate": "sequential_da"
+  },
+  {
+    "fingerprint": "3baa8d56c693987be50835a7d420b828a476ea4820f5eb2f3d8fa1761e816511",
+    "day": "2026-10-12",
+    "scenario": "light_load",
+    "seed": 42,
+    "quantity_multiplier": 30,
+    "npc_enabled": false,
+    "synthetic_not_empirical": true,
+    "seconds": 37.29359874800002,
+    "summary": {
+      "all": {
+        "rt": 142.55208333333334,
+        "da": 141.09375,
+        "demand_mw": 21702.140536071467,
+        "shortage_mw": 0.0,
+        "imports_mw": 6.761645304373943,
+        "dump_mw": 1361.7803213570076,
+        "rt_floor_fraction": 0.4791666666666667,
+        "da_floor_fraction": 0.46875
+      },
+      "midday_10_17": {
+        "rt": 93.21428571428571,
+        "da": 80.0,
+        "demand_mw": 20965.036207929876,
+        "shortage_mw": 0.0,
+        "imports_mw": 23.18278390071066,
+        "dump_mw": 4668.961101795454,
+        "rt_floor_fraction": 0.9642857142857143,
+        "da_floor_fraction": 1.0
+      },
+      "evening_18_23": {
+        "rt": 195.0,
+        "da": 195.0,
+        "demand_mw": 22989.37167009055,
+        "shortage_mw": 0.0,
+        "imports_mw": 0.0,
+        "dump_mw": 0.0,
+        "rt_floor_fraction": 0.0,
+        "da_floor_fraction": 0.0
+      }
+    },
+    "candidate": "sequential_da"
+  },
+  {
+    "fingerprint": "3baa8d56c693987be50835a7d420b828a476ea4820f5eb2f3d8fa1761e816511",
+    "day": "2026-10-12",
+    "scenario": "normal",
+    "seed": 42,
+    "quantity_multiplier": 30,
+    "npc_enabled": false,
+    "synthetic_not_empirical": true,
+    "seconds": 21.598902886999895,
+    "summary": {
+      "all": {
+        "rt": 173.54166666666666,
+        "da": 170.625,
+        "demand_mw": 33465.526126364166,
+        "shortage_mw": 0.0,
+        "imports_mw": 21.70951682288217,
+        "dump_mw": 74.0349571023499,
+        "rt_floor_fraction": 0.3020833333333333,
+        "da_floor_fraction": 0.28125
+      },
+      "midday_10_17": {
+        "rt": 105.53571428571429,
+        "da": 96.42857142857143,
+        "demand_mw": 34493.31145407273,
+        "shortage_mw": 0.0,
+        "imports_mw": 9.487848460597888,
+        "dump_mw": 253.83413863662827,
+        "rt_floor_fraction": 0.8571428571428571,
+        "da_floor_fraction": 0.8571428571428571
+      },
+      "evening_18_23": {
+        "rt": 220.5,
+        "da": 233.25,
+        "demand_mw": 34276.61801029055,
+        "shortage_mw": 0.0,
+        "imports_mw": 27.936056679679883,
+        "dump_mw": 0.0,
+        "rt_floor_fraction": 0.0,
+        "da_floor_fraction": 0.0
+      }
+    },
+    "candidate": "sequential_da"
+  },
+  {
+    "fingerprint": "3baa8d56c693987be50835a7d420b828a476ea4820f5eb2f3d8fa1761e816511",
+    "day": "2026-10-12",
+    "scenario": "tight",
+    "seed": 42,
+    "quantity_multiplier": 30,
+    "npc_enabled": false,
+    "synthetic_not_empirical": true,
+    "seconds": 28.542483248000053,
+    "summary": {
+      "all": {
+        "rt": 343.4314504883087,
+        "da": 170.625,
+        "demand_mw": 33472.50169413901,
+        "shortage_mw": 2360.4106446608184,
+        "imports_mw": 1151.9537816392906,
+        "dump_mw": 2215.2587141897393,
+        "rt_floor_fraction": 0.010416666666666666,
+        "da_floor_fraction": 0.28125
+      },
+      "midday_10_17": {
+        "rt": 392.33746129200955,
+        "da": 96.42857142857143,
+        "demand_mw": 34493.31145407273,
+        "shortage_mw": 1802.7413824107045,
+        "imports_mw": 3861.2149285059895,
+        "dump_mw": 7586.154527591766,
+        "rt_floor_fraction": 0.0,
+        "da_floor_fraction": 0.8571428571428571
+      },
+      "evening_18_23": {
+        "rt": 351.02778213095615,
+        "da": 233.25,
+        "demand_mw": 34276.61801029055,
+        "shortage_mw": 2740.0851623590374,
+        "imports_mw": 0.0,
+        "dump_mw": 0.0,
+        "rt_floor_fraction": 0.0,
+        "da_floor_fraction": 0.0
+      }
+    },
+    "candidate": "sequential_da"
+  },
+  {
+    "fingerprint": "0465b7f95c79f7ff315f2313ce17db9f8ee1f62eb876b471dda8e103ebc4c019",
+    "day": "2026-01-12",
+    "scenario": "normal",
+    "seed": 42,
+    "quantity_multiplier": 30,
+    "npc_enabled": false,
+    "synthetic_not_empirical": true,
+    "seconds": 24.42655369499994,
+    "summary": {
+      "all": {
+        "rt": 225.0,
+        "da": 232.8125,
+        "demand_mw": 36490.18736679183,
+        "shortage_mw": 0.0,
+        "imports_mw": 302.0959657244409,
+        "dump_mw": 0.0,
+        "rt_floor_fraction": 0.16666666666666666,
+        "da_floor_fraction": 0.10416666666666667
+      },
+      "midday_10_17": {
+        "rt": 133.57142857142858,
+        "da": 160.35714285714286,
+        "demand_mw": 37612.48653089393,
+        "shortage_mw": 0.0,
+        "imports_mw": 0.0,
+        "dump_mw": 0.0,
+        "rt_floor_fraction": 0.5714285714285714,
+        "da_floor_fraction": 0.35714285714285715
+      },
+      "evening_18_23": {
+        "rt": 303.0,
+        "da": 303.0,
+        "demand_mw": 37339.55883562338,
+        "shortage_mw": 0.0,
+        "imports_mw": 610.3924707238418,
+        "dump_mw": 0.0,
+        "rt_floor_fraction": 0.0,
+        "da_floor_fraction": 0.0
+      }
+    },
+    "candidate": "combined"
+  },
+  {
+    "fingerprint": "0465b7f95c79f7ff315f2313ce17db9f8ee1f62eb876b471dda8e103ebc4c019",
+    "day": "2026-08-12",
+    "scenario": "normal",
+    "seed": 42,
+    "quantity_multiplier": 30,
+    "npc_enabled": false,
+    "synthetic_not_empirical": true,
+    "seconds": 19.094891211000004,
+    "summary": {
+      "all": {
+        "rt": 209.34412140773532,
+        "da": 189.39792197916665,
+        "demand_mw": 37060.14299018859,
+        "shortage_mw": 0.0,
+        "imports_mw": 197.3154937842949,
+        "dump_mw": 1006.4318630648248,
+        "rt_floor_fraction": 0.16666666666666666,
+        "da_floor_fraction": 0.21875
+      },
+      "midday_10_17": {
+        "rt": 90.78698768366394,
+        "da": 96.15001821428572,
+        "demand_mw": 38218.336848504994,
+        "shortage_mw": 0.0,
+        "imports_mw": 0.0,
+        "dump_mw": 3448.5451090645506,
+        "rt_floor_fraction": 0.32142857142857145,
+        "da_floor_fraction": 0.5714285714285714
+      },
+      "evening_18_23": {
+        "rt": 309.75,
+        "da": 335.25,
+        "demand_mw": 37915.828135252894,
+        "shortage_mw": 0.0,
+        "imports_mw": 651.3115847684942,
+        "dump_mw": 0.0,
+        "rt_floor_fraction": 0.0,
+        "da_floor_fraction": 0.0
+      }
+    },
+    "candidate": "combined"
+  },
+  {
+    "fingerprint": "0465b7f95c79f7ff315f2313ce17db9f8ee1f62eb876b471dda8e103ebc4c019",
+    "day": "2026-10-12",
+    "scenario": "cloudy",
+    "seed": 42,
+    "quantity_multiplier": 30,
+    "npc_enabled": false,
+    "synthetic_not_empirical": true,
+    "seconds": 47.39300404300002,
+    "summary": {
+      "all": {
+        "rt": 203.4375,
+        "da": 170.625,
+        "demand_mw": 33469.05644105182,
+        "shortage_mw": 42.72327963471279,
+        "imports_mw": 112.67599214499266,
+        "dump_mw": 95.26256380732259,
+        "rt_floor_fraction": 0.08333333333333333,
+        "da_floor_fraction": 0.28125
+      },
+      "midday_10_17": {
+        "rt": 208.03571428571428,
+        "da": 96.42857142857143,
+        "demand_mw": 34493.31145407273,
+        "shortage_mw": 146.47981589044386,
+        "imports_mw": 278.62113065438825,
+        "dump_mw": 326.6145044822489,
+        "rt_floor_fraction": 0.10714285714285714,
+        "da_floor_fraction": 0.8571428571428571
+      },
+      "evening_18_23": {
+        "rt": 233.25,
+        "da": 233.25,
+        "demand_mw": 34276.61801029055,
+        "shortage_mw": 0.0,
+        "imports_mw": 106.35857460345547,
+        "dump_mw": 0.0,
+        "rt_floor_fraction": 0.0,
+        "da_floor_fraction": 0.0
+      }
+    },
+    "candidate": "combined"
+  },
+  {
+    "fingerprint": "0465b7f95c79f7ff315f2313ce17db9f8ee1f62eb876b471dda8e103ebc4c019",
+    "day": "2026-10-12",
+    "scenario": "light_load",
+    "seed": 42,
+    "quantity_multiplier": 30,
+    "npc_enabled": false,
+    "synthetic_not_empirical": true,
+    "seconds": 20.15773077400013,
+    "summary": {
+      "all": {
+        "rt": 142.55208333333334,
+        "da": 141.09375,
+        "demand_mw": 21702.140536071467,
+        "shortage_mw": 0.0,
+        "imports_mw": 6.761645304373943,
+        "dump_mw": 1361.7803213570076,
+        "rt_floor_fraction": 0.4791666666666667,
+        "da_floor_fraction": 0.46875
+      },
+      "midday_10_17": {
+        "rt": 93.21428571428571,
+        "da": 80.0,
+        "demand_mw": 20965.036207929876,
+        "shortage_mw": 0.0,
+        "imports_mw": 23.18278390071066,
+        "dump_mw": 4668.961101795454,
+        "rt_floor_fraction": 0.9642857142857143,
+        "da_floor_fraction": 1.0
+      },
+      "evening_18_23": {
+        "rt": 195.0,
+        "da": 195.0,
+        "demand_mw": 22989.37167009055,
+        "shortage_mw": 0.0,
+        "imports_mw": 0.0,
+        "dump_mw": 0.0,
+        "rt_floor_fraction": 0.0,
+        "da_floor_fraction": 0.0
+      }
+    },
+    "candidate": "combined"
+  },
+  {
+    "fingerprint": "0465b7f95c79f7ff315f2313ce17db9f8ee1f62eb876b471dda8e103ebc4c019",
+    "day": "2026-10-12",
+    "scenario": "normal",
+    "seed": 42,
+    "quantity_multiplier": 30,
+    "npc_enabled": false,
+    "synthetic_not_empirical": true,
+    "seconds": 24.66960286099993,
+    "summary": {
+      "all": {
+        "rt": 173.54166666666666,
+        "da": 170.625,
+        "demand_mw": 33465.526126364166,
+        "shortage_mw": 0.0,
+        "imports_mw": 21.70951682288217,
+        "dump_mw": 74.0349571023499,
+        "rt_floor_fraction": 0.3020833333333333,
+        "da_floor_fraction": 0.28125
+      },
+      "midday_10_17": {
+        "rt": 105.53571428571429,
+        "da": 96.42857142857143,
+        "demand_mw": 34493.31145407273,
+        "shortage_mw": 0.0,
+        "imports_mw": 9.487848460597888,
+        "dump_mw": 253.83413863662827,
+        "rt_floor_fraction": 0.8571428571428571,
+        "da_floor_fraction": 0.8571428571428571
+      },
+      "evening_18_23": {
+        "rt": 220.5,
+        "da": 233.25,
+        "demand_mw": 34276.61801029055,
+        "shortage_mw": 0.0,
+        "imports_mw": 27.936056679679883,
+        "dump_mw": 0.0,
+        "rt_floor_fraction": 0.0,
+        "da_floor_fraction": 0.0
+      }
+    },
+    "candidate": "combined"
+  },
+  {
+    "fingerprint": "0465b7f95c79f7ff315f2313ce17db9f8ee1f62eb876b471dda8e103ebc4c019",
+    "day": "2026-10-12",
+    "scenario": "tight",
+    "seed": 42,
+    "quantity_multiplier": 30,
+    "npc_enabled": false,
+    "synthetic_not_empirical": true,
+    "seconds": 35.44696124799998,
+    "summary": {
+      "all": {
+        "rt": 343.4314504883087,
+        "da": 170.625,
+        "demand_mw": 33472.50169413901,
+        "shortage_mw": 2360.4106446608184,
+        "imports_mw": 1151.9537816392906,
+        "dump_mw": 2215.2587141897393,
+        "rt_floor_fraction": 0.010416666666666666,
+        "da_floor_fraction": 0.28125
+      },
+      "midday_10_17": {
+        "rt": 392.33746129200955,
+        "da": 96.42857142857143,
+        "demand_mw": 34493.31145407273,
+        "shortage_mw": 1802.7413824107045,
+        "imports_mw": 3861.2149285059895,
+        "dump_mw": 7586.154527591766,
+        "rt_floor_fraction": 0.0,
+        "da_floor_fraction": 0.8571428571428571
+      },
+      "evening_18_23": {
+        "rt": 351.02778213095615,
+        "da": 233.25,
+        "demand_mw": 34276.61801029055,
+        "shortage_mw": 2740.0851623590374,
+        "imports_mw": 0.0,
+        "dump_mw": 0.0,
+        "rt_floor_fraction": 0.0,
+        "da_floor_fraction": 0.0
+      }
+    },
+    "candidate": "combined"
+  }
+]

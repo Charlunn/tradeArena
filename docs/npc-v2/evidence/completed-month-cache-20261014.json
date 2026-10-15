@@ -1,0 +1,56 @@
+{
+  "engine_fingerprint": "ee8658230db588435daeef11f7c9ea4367502c6c44bb9aafdf7f2da03db2a87b",
+  "participants": 1350,
+  "points": 2976,
+  "orders": 344361,
+  "trades": 239503,
+  "events_sha256": "556137d3aa00121fd0cccfdc8b7e04cec1cbe7e6ff08f05a66756f4b60fffd57",
+  "states_sha256": "f57a8ba2843b2f629c89986fd3c57967cf0af912c65b0e0f1373b670b88f111f",
+  "statements": {
+    "load_cement_002": {
+      "closed_day_original_yuan": 319539.16,
+      "closed_day_adjustment_yuan": -361.36,
+      "closed_day_statement_yuan": 319177.8,
+      "scope": "whole_training_range",
+      "months": [
+        {
+          "month": "2026-10",
+          "closed_day_count": 31,
+          "closed_day_original_yuan": 319539.16,
+          "closed_day_adjustment_yuan": -361.36,
+          "closed_day_statement_yuan": 319177.8,
+          "calendar_month_finalized": true
+        }
+      ],
+      "rounding_scope": "immutable_daily_cents_plus_daily_adjustments_and_month_scoped_unbilled_half_up",
+      "bridge_scope": "display_only_not_an_economic_adjustment"
+    },
+    "gen_hydro_001": {
+      "closed_day_original_yuan": -5919692.68,
+      "closed_day_adjustment_yuan": 0.0,
+      "closed_day_statement_yuan": -5919692.68,
+      "scope": "whole_training_range",
+      "months": [
+        {
+          "month": "2026-10",
+          "closed_day_count": 31,
+          "closed_day_original_yuan": -5919692.68,
+          "closed_day_adjustment_yuan": 0.0,
+          "closed_day_statement_yuan": -5919692.68,
+          "calendar_month_finalized": true
+        }
+      ],
+      "rounding_scope": "immutable_daily_cents_plus_daily_adjustments_and_month_scoped_unbilled_half_up",
+      "bridge_scope": "display_only_not_an_economic_adjustment"
+    }
+  },
+  "run_save_seconds": 703.015365796,
+  "run_end_rss_kib": 1616000,
+  "status": "full_month_checkpoint_event_state_and_statement_passed",
+  "cache_ready_elapsed": 1172.3167216710008,
+  "cache_bytes": 780151494,
+  "cached_restore_and_verify_seconds": 75.3672635260009,
+  "restore_rss_kib": 2308456,
+  "peak_rss_kib": 2512520,
+  "total_seconds": 1248.6007948260012
+}

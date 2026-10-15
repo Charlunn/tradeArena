@@ -118,6 +118,106 @@ class SyntheticContractBook:
         """Explicitly synthetic records, in stable actor/day order."""
         return self._records
 
+    def checkpoint_metadata(self):
+        """Fixed data-only opening-book schema; derived trade indexes are omitted."""
+        return {"schema": 1, "seed": self.seed,
+                "month_start": self.month_start.isoformat(),
+                "month_end": self.month_end.isoformat(),
+                "coverage_cap": self.coverage_cap, "centre_price": self.centre_price,
+                "min_price": self.min_price, "max_price": self.max_price,
+                "counterparty": self.counterparty}
+
+    @classmethod
+    def from_opening_records(cls, roster, metadata, records):
+        """Restore explicit opening inputs without consulting a current forecast.
+
+        This is a data codec, not proof that records came from an authentic
+        command log. Its caller must bind a service-owned derived checkpoint to
+        the authoritative archive. No module/class name or executable payload
+        is accepted. Record order and full float precision are retained.
+        """
+        required = {"schema", "seed", "month_start", "month_end", "coverage_cap",
+                    "centre_price", "min_price", "max_price", "counterparty"}
+        if (not isinstance(metadata, dict) or set(metadata) != required or
+                type(metadata["schema"]) is not int or metadata["schema"] != 1):
+            raise ValueError("invalid opening checkpoint metadata")
+        if type(metadata["seed"]) is not int or not 0 <= metadata["seed"] <= 2**32 - 1:
+            raise ValueError("invalid opening checkpoint seed")
+        for key in ("coverage_cap", "centre_price", "min_price", "max_price"):
+            if type(metadata[key]) not in (int, float) or not math.isfinite(metadata[key]):
+                raise ValueError("invalid opening checkpoint number")
+        if not (0 <= metadata["coverage_cap"] <= 1 and
+                0 <= metadata["min_price"] <= metadata["centre_price"] <= metadata["max_price"]):
+            raise ValueError("invalid opening checkpoint bounds")
+        start, end = date.fromisoformat(metadata["month_start"]), date.fromisoformat(metadata["month_end"])
+        if not 0 <= (end - start).days <= 397:
+            raise ValueError("invalid opening checkpoint horizon")
+        counterparty = metadata["counterparty"]
+        if not isinstance(counterparty, str) or not 1 <= len(counterparty) <= 128:
+            raise ValueError("invalid opening counterparty")
+        book = cls.__new__(cls)
+        book.roster = tuple(_Actor(p.id, p.kind, p.archetype) for p in roster)
+        book._all_actors = FrozenDict({p.id: p for p in book.roster})
+        if len(book._all_actors) != len(book.roster) or counterparty in book._all_actors:
+            raise ValueError("invalid opening actor identities")
+        book._actors = FrozenDict({p.id: p for p in book.roster if p.kind != "retail_customer"})
+        book.seed, book.month_start, book.month_end = metadata["seed"], start, end
+        book.coverage_cap, book.centre_price = float(metadata["coverage_cap"]), float(metadata["centre_price"])
+        book.min_price, book.max_price = float(metadata["min_price"]), float(metadata["max_price"])
+        book.counterparty = counterparty
+        book._terms, book._cash = defaultdict(lambda: [0.0]*24), defaultdict(lambda: [0.0]*24)
+        saved, seen = [], set()
+        expected = {(p.id, day) for p in book.roster if p.kind == "generator" or p.kind in _BUYERS
+                    for day in range(start.toordinal(), end.toordinal()+1)}
+        for record in records:
+            if not isinstance(record, dict):
+                raise ValueError("invalid opening record")
+            actor = book._actors.get(record.get("actor_id"))
+            day = date.fromisoformat(record["delivery_day"])
+            key = (record.get("actor_id"), day.toordinal())
+            if actor is None or key not in expected or key in seen:
+                raise ValueError("duplicate or unexpected opening record")
+            buyer = actor.kind in _BUYERS
+            if (record.get("id") != f"opening:{actor.id}:{day.isoformat()}" or
+                    record.get("calendar_month") != day.strftime("%Y-%m") or
+                    record.get("buyer_id") != (actor.id if buyer else counterparty) or
+                    record.get("seller_id") != (counterparty if buyer else actor.id) or
+                    record.get("state") != "confirmed_synthetic" or record.get("synthetic_input") is not True):
+                raise ValueError("invalid opening record identity")
+            quantities, prices = record["quantity_mwh"], record["price_yuan_per_kwh"]
+            if not isinstance(quantities, (list, tuple)) or not isinstance(prices, (list, tuple)) or len(quantities) != 24 or len(prices) != 24:
+                raise ValueError("opening record requires 24 periods")
+            for hour, (quantity, price) in enumerate(zip(quantities, prices)):
+                if (type(quantity) not in (int, float) or not math.isfinite(quantity) or quantity < 0 or
+                        type(price) not in (int, float) or not math.isfinite(price) or
+                        not book.min_price <= price <= book.max_price):
+                    raise ValueError("invalid opening record quantity or price")
+                signed = quantity if buyer else -quantity
+                cash = signed * price * 1000
+                if not math.isfinite(cash):
+                    raise ValueError("opening record cash overflow")
+                book._terms[(actor.id, day)][hour] += signed
+                book._cash[(actor.id, day)][hour] += cash
+                book._terms[(counterparty, day)][hour] -= signed
+                book._cash[(counterparty, day)][hour] -= cash
+            seen.add(key)
+            saved.append(_freeze(record))
+        if seen != expected:
+            raise ValueError("incomplete opening checkpoint")
+        if any(not math.isfinite(value) for table in (book._terms, book._cash)
+               for values in table.values() for value in values):
+            raise ValueError("opening checkpoint aggregate overflow")
+        book._records = tuple(saved)
+        book._terms = FrozenDict({key: tuple(value) for key, value in book._terms.items()})
+        book._cash = FrozenDict({key: tuple(value) for key, value in book._cash.items()})
+        book._trade_prefix_count, book._seen_trade_ids = 0, set()
+        book._aggregate, book._invalid_samples = defaultdict(lambda: [0.0, 0.0, 0]), defaultdict(int)
+        book._add_opening_samples()
+        book._opening_aggregate = FrozenDict({key: tuple(value) for key, value in book._aggregate.items()})
+        book._opening_invalid_samples = FrozenDict(dict(book._invalid_samples))
+        book._manifest = _freeze(book._opening_manifest())
+        return book
+
     @property
     def manifest(self):
         """Finite opening counterparty bounds for inclusion in a teacher export."""
@@ -135,14 +235,25 @@ class SyntheticContractBook:
         return clone
 
     def _build(self):
+        # These terms depend on actor/hour/seed, never delivery date.
+        fixed_terms={}
+        for actor_id,actor in self._actors.items():
+            if actor.kind!='generator' and actor.kind not in _BUYERS:continue
+            frac=_COVERAGE_STEPS[_id_hash(self.seed,actor_id+':coverage') % len(_COVERAGE_STEPS)]*self.coverage_cap
+            prices=[]
+            for hour in range(24):
+                digest=_id_hash(self.seed,f'{actor_id}:{hour}:price')
+                offset=((digest % 20001)/10000.0-1.0)*0.04
+                prices.append(min(self.max_price,max(self.min_price,self.centre_price+offset)))
+            fixed_terms[actor_id]=(frac,tuple(prices))
         day = self.month_start
         while day <= self.month_end:
             for actor_id, actor in self._actors.items():
                 if actor.kind == "generator":
-                    frac = _COVERAGE_STEPS[_id_hash(self.seed, actor_id + ":coverage") % len(_COVERAGE_STEPS)] * self.coverage_cap
+                    frac = fixed_terms[actor_id][0]
                     role = "seller"
                 elif actor.kind in _BUYERS:
-                    frac = _COVERAGE_STEPS[_id_hash(self.seed, actor_id + ":coverage") % len(_COVERAGE_STEPS)] * self.coverage_cap
+                    frac = fixed_terms[actor_id][0]
                     role = "buyer"
                 else:
                     continue
@@ -152,11 +263,7 @@ class SyntheticContractBook:
                     if not math.isfinite(forecast) or forecast < 0:
                         raise ValueError("opening forecast must be finite, unsigned MWh")
                     quantity = forecast * frac
-                    digest = _id_hash(self.seed, f"{actor_id}:{hour}:price")
-                    # Deterministic price in [min,max], clustered within four cents
-                    # of centre whenever the configured interval permits it.
-                    offset = ((digest % 20001) / 10000.0 - 1.0) * 0.04
-                    price = min(self.max_price, max(self.min_price, self.centre_price + offset))
+                    price = fixed_terms[actor_id][1][hour]
                     quantities.append(quantity)
                     prices.append(price)
                     signed = quantity if role == "buyer" else -quantity

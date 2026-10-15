@@ -1,0 +1,35 @@
+{
+  "engine_fingerprint": "cb6ba213ac1ff4f2d425d78ebe66b6df3212ab57e6493e8c03a371e1fd0ad97d",
+  "participants": 1350,
+  "point": 41,
+  "total_orders": 4273,
+  "total_trades": 1885,
+  "own_orders": [
+    {
+      "id": 4273,
+      "status": "cancelled",
+      "quantity_mwh": 90.0
+    }
+  ],
+  "own_actions": 2,
+  "human_factory_plans": {},
+  "production_decisions": {
+    "avoid_peak": 20,
+    "normal": 34
+  },
+  "orders_by_delivery": {
+    "2026-10-31": 2149,
+    "2026-10-30": 2124
+  },
+  "restore_seconds": 10.730456506999872,
+  "ui_observed": [
+    "admin login/start",
+    "manual step 40->41",
+    "two delivery tabs populated",
+    "member login/own seat",
+    "90 MWh buy at80 then cancel",
+    "quota700->699->698",
+    "available buy159.677->69.677->159.677"
+  ],
+  "note": "Prepared fixture outside UI; visible workflows exercised through cloud Chrome. Not blind-user or full-month UI acceptance."
+}

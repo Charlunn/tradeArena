@@ -1,0 +1,3 @@
+# Candidate tested environment. Keep these versions with its saved room data.
+numpy==2.2.4
+scipy==1.15.3
