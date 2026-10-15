@@ -32,6 +32,7 @@ jobs:
           python tests/check_live_edges.py
           python tests/check_arrival_copy.py
           python tests/check_breakdown_cache.py
+          python tests/check_opening_forecast_cache.py
           python tests/check_live_http.py
           python tests/check_preseason_http.py
       - name: Verify live browser semantics
