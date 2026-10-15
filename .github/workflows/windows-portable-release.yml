@@ -21,9 +21,9 @@ jobs:
       - name: Build pinned offline package
         shell: pwsh
         run: |
-          python scripts/build_windows_portable.py --version 0.1.0-rc.6 --vendor-dir "$env:RUNNER_TEMP/vendors" --output "$env:RUNNER_TEMP/tradeArena-0.1.0-rc.6-Windows-x64-portable.zip"
+          python scripts/build_windows_portable.py --version 0.2.0-rc.1 --vendor-dir "$env:RUNNER_TEMP/vendors" --output "$env:RUNNER_TEMP/tradeArena-0.2.0-rc.1-Windows-x64-portable.zip"
           if ($LASTEXITCODE -ne 0) { throw "Build failed" }
-          Expand-Archive "$env:RUNNER_TEMP/tradeArena-0.1.0-rc.6-Windows-x64-portable.zip" "$env:RUNNER_TEMP/verify with spaces/训练包"
+          Expand-Archive "$env:RUNNER_TEMP/tradeArena-0.2.0-rc.1-Windows-x64-portable.zip" "$env:RUNNER_TEMP/verify with spaces/训练包"
       - name: Verify native Windows runtime and HTTP startup
         shell: pwsh
         run: |
@@ -83,5 +83,5 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create v0.1.0-rc.6 --repo "${{ github.repository }}" --target "$env:GITHUB_SHA" --prerelease --title 'tradeArena 0.1.0-rc.6 Windows免安装候选' --notes-file release/GITHUB-RELEASE-NOTES.md "$env:RUNNER_TEMP/tradeArena-0.1.0-rc.6-Windows-x64-portable.zip" "$env:RUNNER_TEMP/tradeArena-0.1.0-rc.6-Windows-x64-portable.zip.sha256"
+          gh release create v0.2.0-rc.1 --repo "${{ github.repository }}" --target "$env:GITHUB_SHA" --prerelease --title 'tradeArena 0.2.0-rc.1 Windows免安装候选' --notes-file release/GITHUB-RELEASE-NOTES.md "$env:RUNNER_TEMP/tradeArena-0.2.0-rc.1-Windows-x64-portable.zip" "$env:RUNNER_TEMP/tradeArena-0.2.0-rc.1-Windows-x64-portable.zip.sha256"
           if ($LASTEXITCODE -ne 0) { throw "Release publishing failed; do not overwrite an existing release" }
