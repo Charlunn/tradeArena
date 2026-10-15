@@ -922,7 +922,7 @@ class TrainingRoom:
         return placed
 
     def ai_round(self) -> int:
-        if self.uses_enterprise_arrivals:
+        if self.physical_options.get("npc_policy") == "enterprise-reconstruction-v1":
             raise ValueError("NPC attendance follows the shared training clock; advance that clock instead")
         if not self.started or self.finished:
             raise ValueError("room is not trading")

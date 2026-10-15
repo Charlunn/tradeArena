@@ -1173,7 +1173,7 @@ class ArenaHandler(BaseHTTPRequestHandler):
                                      "participants": sum(seat.is_human for seat in room.seats.values()),
                                      "subjects": len(room.seats), "rules_version": room.rules.version,
                                      "scenario": room.physical_options.get("scenario", "normal"), "npc_enabled": room.npc_enabled,
-                                     "npc_mode": "enterprise" if room.uses_enterprise_arrivals else "baseline",
+                                     "npc_mode": "enterprise" if room.physical_options.get("npc_policy") == "enterprise-reconstruction-v1" else "baseline",
                                      "physical_quantity_multiplier": room.roster_settings.get("physical_quantity_multiplier", 1),
                                      "clock": room.clock.snapshot(), "clock_cursor": room.clock_cursor(),
                                      "preseason": {"enabled": room.preseason["enabled"], "phase": room.preseason["phase"]}}
