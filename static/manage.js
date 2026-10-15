@@ -55,6 +55,7 @@
     $('manage-tick').disabled=running;
     $('manage-day').disabled=running;
     if(trainingBusy||trainingOperation?.read())clockButtons.forEach(id=>$(id).disabled=true);
+    if(room.preseason?.enabled&&room.preseason.phase!=='cleared')$('start-room').disabled=true;
     trainingOperation?.draw();
   }
   const memberFeedback = (text, kind='') => { if(isLeaving())return; const node=$('member-feedback'); node.textContent=text; node.className=`form-feedback ${kind}`; };
@@ -112,7 +113,7 @@
     $('room-actions').hidden=!room;
     $('management-training-controls').hidden=!room?.started||room.finished;
     $('enter-room').hidden=!room;
-    $('bulk-assign').hidden=!room||room.started;
+    $('bulk-assign').hidden=!room||room.started||(room.preseason?.enabled&&room.preseason.phase!=='preparation');
     const kinds=[...new Set((overview.seats||[]).filter(s=>s.available).map(s=>s.kind))];
     const selectedKind=$('bulk-kind').value;
     const kindNames={generator:'发电主体',industrial:'工业用户',retailer:'售电公司',vpp:'虚拟电厂'};
@@ -171,7 +172,7 @@
     $('training-next').textContent=overview.seat?`我的任务身份：${({generator:'发电企业 · 卖出',industrial:'用电企业 · 买入',retailer:'售电公司 · 为客户组合买入',vpp:'虚拟电厂 · 双向'})[overview.seat.kind]||overview.seat.name||'已分配主体'}。${overview.room?.finished?'本局已结束，可进入企业工作台查看账单与复盘。':overview.room?.started?'进入融合交易，选择交割日与小时进行申报。':'主体已就绪；企业工作台可对照计划与合同，交割后产生账单；交易台等待组织者开赛。'}`:'先确认任务身份与主体，再进入同一房间交易。';
     $('member-workbench-entry').hidden=!(overview.room_session&&overview.room?.id);
     if(overview.room_session&&overview.room?.id)$('member-workbench').href='/enterprise?'+new URLSearchParams({room:overview.room.id});
-    $('self-panel').hidden=!(overview.account.mode==='self'&&!overview.seat&&overview.room&&!overview.room.started);
+    $('self-panel').hidden=!(overview.account.mode==='self'&&!overview.seat&&overview.room&&!overview.room.started&&(!overview.room.preseason?.enabled||overview.room.preseason.phase==='preparation'));
     $('waiting-panel').hidden=!!overview.seat||!$('self-panel').hidden;
     $('waiting-title').textContent=!overview.room?'等待组织者建房':overview.room.started?'本局已开赛，尚无主体':'等待组织者指定主体';
     $('waiting-help').textContent=!overview.room?'房间创建后会自动更新。':overview.room.started?'本局无法补选主体，请联系组织者安排下一局。':'主体分配后会自动显示入口，无需反复登录。';
@@ -194,6 +195,8 @@
       const fresh=await api('/api/manage/overview'+(selectedRoom&&selectedRoom!=='missing'?'?room_id='+encodeURIComponent(selectedRoom):''));
       if(isLeaving())return false;
       overview=fresh;
+      $('preseason-entry').hidden=!overview.room?.preseason?.enabled;
+      $('preseason-entry').href='/preseason?room='+encodeURIComponent(overview.room?.id||'');
       restoreFailed=false;
       window.TrainingStatus.render(overview.room);
       $('restore-panel').hidden=true;
@@ -243,7 +246,7 @@
   }
   $('room-range').onchange=syncCreateFields;$('start-day').onchange=syncCreateFields;
   let roomCreating=false;
-  $('create-room').onsubmit=async e=>{e.preventDefault();if(isLeaving()||roomCreating||!$('create-room').reportValidity())return;roomCreating=true;const submit=$('create-room').querySelector('[type=submit]');submit.disabled=true;try{const clock={mode:$('clock-mode').value,...($('clock-mode').value==='timed'?{trading_seconds:Number($('clock-trading-seconds').value),delivery_seconds_per_step:Number($('clock-delivery-seconds').value)}:{})};const result=await api('/api/manage/room',{start_day:$('start-day').value,seed:Number($('seed').value),clock,horizon_days:$('room-range').value==='single'?1:null,...($('room-range').value==='custom'?{training_end_day:$('room-end-day').value}:{}),npc_mode:$('room-npc').value==='enterprise'?'enterprise':'baseline',physical_quantity_multiplier:Number($('room-quantity-scale').value),physical_options:{scenario:$('room-scenario').value,npc_enabled:$('room-npc').value!=='false'}});const route=new URL(location.href);route.searchParams.delete('world');route.searchParams.set('room',result.room.id);history.replaceState(null,'',route);message('培训房间已创建，请分配主体后开赛。');await load(true);}catch(error){message(friendlyError(error.message),true);}finally{roomCreating=false;if(!isLeaving())submit.disabled=false;}};
+  $('create-room').onsubmit=async e=>{e.preventDefault();if(isLeaving()||roomCreating||!$('create-room').reportValidity())return;roomCreating=true;const submit=$('create-room').querySelector('[type=submit]');submit.disabled=true;try{const clock={mode:$('clock-mode').value,...($('clock-mode').value==='timed'?{trading_seconds:Number($('clock-trading-seconds').value),delivery_seconds_per_step:Number($('clock-delivery-seconds').value)}:{})};const result=await api('/api/manage/room',{start_day:$('start-day').value,seed:Number($('seed').value),clock,horizon_days:$('room-range').value==='single'?1:null,...($('room-range').value==='custom'?{training_end_day:$('room-end-day').value}:{}),npc_mode:$('room-npc').value==='enterprise'?'enterprise':'baseline',physical_quantity_multiplier:Number($('room-quantity-scale').value),physical_options:{preseason_auction:$('room-preseason').value==='true',scenario:$('room-scenario').value,npc_enabled:$('room-npc').value!=='false'}});const route=new URL(location.href);route.searchParams.delete('world');route.searchParams.set('room',result.room.id);history.replaceState(null,'',route);message('培训房间已创建，请分配主体后开赛。');await load(true);}catch(error){message(friendlyError(error.message),true);}finally{roomCreating=false;if(!isLeaving())submit.disabled=false;}};
   $('start-room').onclick=()=>runTrainingAction(()=>roomAction('start',{}),'正在提交开赛…','比赛已开始，成员可进入交易房间。');
   async function roomAction(action,body,retrying=false){
     if(isLeaving())throw new Error('正在退出登录，本页操作已停止。');

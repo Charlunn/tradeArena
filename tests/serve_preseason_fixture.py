@@ -1,0 +1,27 @@
+"""Disposable synthetic room for real HTTP/browser acceptance only."""
+import argparse
+from datetime import date
+from pathlib import Path
+import sys
+from tempfile import TemporaryDirectory
+ROOT=Path(__file__).resolve().parents[1];sys.path.insert(0,str(ROOT))
+from arena.management import Management
+from arena.room import TrainingRoom,token_hash
+from arena.config import load_rules_for_date
+from tests.unified_fixture import WorldAPITestCase
+import arena.server as server
+p=argparse.ArgumentParser();p.add_argument('--port',type=int,default=18784);args=p.parse_args()
+with TemporaryDirectory(prefix='preseason-ui-') as td:
+ root=Path(td);management=Management(root/'management.json');data=management.read()
+ for user in ['organizer','buyer','seller']:
+  management.create_account(data,user,'fixture-password-123',user,'super_admin' if user=='organizer' else 'member','assigned')
+ rid='fixture00001';data['room_id']=rid;day=date(2026,10,1)
+ room=TrainingRoom(load_rules_for_date(day),day,73,token_hash(management.room_token(data,rid,'organizer')),token_hash('fixture-invite'),
+   roster_saved=WorldAPITestCase.small_roster(),training_end_day=date(2026,10,3),physical_options={'preseason_auction':True,'npc_enabled':False})
+ room.managed=True;room.room_id=rid
+ for user,actor in [('buyer','load_cement_002'),('seller','gen_hydro_001')]:
+  data['accounts'][user].update(room_id=rid,seat_id=actor)
+  room.assign_seat(actor,user,token_hash(management.room_token(data,rid,user)))
+ management.save(data);server.save_room(rid,room,directory=root/'rooms')
+ sys.argv=['arena.server','--host','127.0.0.1','--port',str(args.port),'--home','room','--data-dir',str(root)]
+ server.main()
