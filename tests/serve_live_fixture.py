@@ -16,11 +16,11 @@ if args.npc:
  import time,threading,json
  def measured(name,fn):
   def call(*a,**kw):
-   started=time.perf_counter()
+   started=time.perf_counter();cpu_started=time.thread_time()
    try:return fn(*a,**kw)
    finally:
     elapsed=time.perf_counter()-started
-    if elapsed>=.05:print('STAGE '+json.dumps({'name':name,'seconds':round(elapsed,4),'thread':threading.current_thread().name,'at':round(time.time(),3)}),flush=True)
+    if elapsed>=.05:print('STAGE '+json.dumps({'name':name,'seconds':round(elapsed,4),'thread_cpu_seconds':round(time.thread_time()-cpu_started,4),'thread':threading.current_thread().name,'at':round(time.time(),3)}),flush=True)
   return call
  import arena.day_ahead as day_ahead
  import arena.npc_arrival_adapter as arrivals
@@ -30,6 +30,18 @@ if args.npc:
  TrainingRoom.trace=measured('trace',TrainingRoom.trace)
  server._prepare_export_records=measured('prepare_exports',server._prepare_export_records)
  server.DecisionStore.append=measured('decision_index_append',server.DecisionStore.append)
+ import sqlite3
+ class TimedConnection(sqlite3.Connection):
+  def __exit__(self,*a):
+   return measured('sqlite_commit_or_rollback',super().__exit__)(*a)
+  def executemany(self,*a,**kw):
+   return measured('sqlite_executemany',super().executemany)(*a,**kw)
+ original_connect=sqlite3.connect
+ def timed_connect(*a,**kw):
+  kw.setdefault('factory',TimedConnection)
+  return original_connect(*a,**kw)
+ sqlite3.connect=timed_connect
+
  server.json.dump=measured('json_dump',server.json.dump)
  server.deepcopy=measured('deepcopy',server.deepcopy)
  server.save_room=measured('save_room',server.save_room)
