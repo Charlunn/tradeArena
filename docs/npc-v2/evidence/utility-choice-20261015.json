@@ -1,0 +1,537 @@
+{
+  "engine_fingerprint": "ecdf80442dfa352b893b3a1d8c9fd4c66cb1b24fb8396d1250bbbc0d8d77fa01",
+  "status": "six_current_runtime_pure_selector_cases_passed",
+  "scope": "Deterministic price and load; hypothetical certain full execution of each proposed new hedge. This is a simplified pure-utility scenario, not an executed NPC market run or an explanation of any zero-order actor in the full-month run.",
+  "limitations": [
+    "Spot price and load each have one certain scenario; this is not the live three-scenario NPC forecast.",
+    "Candidate hedge cost assumes full execution at the quoted price. No fill-probability, queue, or counterparty model is evaluated.",
+    "Zero existing contracts and zero working orders are deliberate inputs; the fallback contract reference is explicitly the scenario spot price.",
+    "The synthetic contract-price planning bounds are 0 to 1 yuan/kWh; exact inputs below are not claimed to be a complete live-room configuration.",
+    "A zero choice proves only that the selector can reject an uneconomic proposed hedge in this simplified case. Monthly zero-order reasons were not recorded and cannot be inferred from these cases."
+  ],
+  "functions": [
+    "arena.npc_utility.choose_hedge",
+    "arena.npc_utility.score_hedge",
+    "arena.npc_utility.upper_tail_mean",
+    "arena.settlement.volume_difference_point"
+  ],
+  "input_units": {
+    "meters_mwh": "signed MWh per quarter-hour; four quarters total 300 MWh magnitude",
+    "quantity_limit_mwh": "one-hour new-order MWh",
+    "quote_price": "yuan/kWh",
+    "scenario_prices_yuan_per_kwh": "yuan/kWh",
+    "contract_values_yuan": "signed yuan per quarter-hour",
+    "output_costs": "yuan per hour"
+  },
+  "spot_rule_selection_day": "2026-10-01",
+  "spot_rules_snapshot": {
+    "version": "qinghai-spot-v6.0-2025-10-trial+2026-10-01-400",
+    "title": "青海电力现货市场规则汇编（V6.0 结算试运行稿）",
+    "source": "C:/Users/Lenovo/Desktop/青海电力现货市场规则汇编（V6.0 结算试运行稿）.pdf",
+    "source_sha256": "3a1c56a66a3c3a70df54f01319c686eb18e6eb061616e58d6a8256ebdf4314ff",
+    "extracted_pages": "rules/qinghai-spot-v6.0-pages.jsonl",
+    "extraction_note": "All 189 PDF pages are indexed. Mathematical expressions may be degraded by text extraction; use the PDF for formula verification.",
+    "source_date": "2025-10",
+    "price_unit": "yuan_per_kwh",
+    "energy_unit": "MWh",
+    "settlement": {
+      "initial_mode": "volume_difference",
+      "future_mode": "price_difference",
+      "interval_minutes": 15,
+      "realtime_only": true,
+      "day_ahead_settles": false,
+      "generator_price": "realtime_node",
+      "user_price": "generation_weighted_realtime_uniform",
+      "storage_price": "realtime_node",
+      "daily_calculation_monthly_payment": true,
+      "meter_collect_offset_days": 2,
+      "meter_push_offset_days": 3,
+      "daily_calculation_offset_days": 4,
+      "daily_statement_offset_days": 5,
+      "monthly_meter_workday": 5,
+      "monthly_statement_workday": 7,
+      "monthly_final_workday": 10,
+      "source_pages": [
+        87,
+        88,
+        100,
+        101,
+        102,
+        103,
+        104,
+        105,
+        106,
+        114,
+        115,
+        116
+      ]
+    },
+    "participation": {
+      "thermal": "quantity_and_price",
+      "ordinary_wind_and_solar": "quantity_and_price",
+      "special_renewable_with_forecast": "quantity_only_priority_price_taker_conditional",
+      "renewable_without_forecast": "price_taker_without_bid",
+      "storage": "monthly_choice_quantity_only_or_quantity_and_price",
+      "vpp": "monthly_choice_quantity_only_or_quantity_and_price_conditional",
+      "retailer_wholesale_grid_proxy": "price_taker_without_bid",
+      "hydro": "priority_dispatch_boundary_for_provincial_spot",
+      "interprovincial_purchase": "tie_line_boundary_not_provincial_bidder",
+      "source_pages": [
+        36,
+        37,
+        38,
+        52
+      ]
+    },
+    "bidding": {
+      "renewable_forecast_due_previous_day": "07:00",
+      "bid_due_previous_day": "10:00",
+      "max_offer_segments": 5,
+      "minimum_power_step_mw": 1,
+      "minimum_price_step_yuan_per_mwh": 10,
+      "thermal_min_segment_share_of_adjustable_range": 0.1,
+      "renewable_min_segment_share_of_rated_power": 0.1,
+      "offers_monotone_nondecreasing": true,
+      "missing_bid_uses_registered_default": true,
+      "realtime_interval_minutes": 15,
+      "realtime_lookahead_minutes": 120,
+      "realtime_compute_lead_minutes": 15,
+      "tie_bid_priority": [
+        "renewable",
+        "new_market_entity",
+        "thermal"
+      ],
+      "source_pages": [
+        53,
+        54,
+        55,
+        60,
+        67,
+        72,
+        73
+      ]
+    },
+    "recovery": {
+      "generator_over": {
+        "k": 0.2,
+        "lambda": 0.8
+      },
+      "generator_under": {
+        "k": 0.2,
+        "lambda": 0.8
+      },
+      "user_over": {
+        "k": 0.2,
+        "lambda": 0.8
+      },
+      "user_under": {
+        "k": 0.2,
+        "lambda": 0.8
+      },
+      "invalid_contract_price_fallback": "same_type_same_day_interval_average_for_generator_or_user_monthly_interval_average",
+      "exemptions": [
+        "renewable_sustainable_development_mechanism_energy",
+        "paired_storage_energy",
+        "independent_storage_energy",
+        "paired_renewable_during_storage_discharge"
+      ],
+      "source_pages": [
+        131,
+        132,
+        133,
+        134,
+        135,
+        136
+      ]
+    },
+    "external_parameters": {
+      "spot_bid_and_clearing_price_limits": "set_by_separate_authority_parameter_notice_not_numeric_in_v6",
+      "thermal_cost_curve": "unit_specific_regulatory_approved",
+      "expost_market_power_trigger_multipliers": "separate_government_parameter",
+      "generator_compensation_window_days": "separate_government_parameter",
+      "source_pages": [
+        43,
+        85,
+        146,
+        147
+      ]
+    },
+    "implementation": {
+      "active": [
+        "15_minute_settlement",
+        "volume_difference",
+        "generator_and_user_recovery_formulas",
+        "daily_point_statement"
+      ],
+      "catalogued_pending_inputs": [
+        "SCUC_SCED_nodal_LMP",
+        "day_ahead_bidding_and_default_bids",
+        "special_renewable_and_VPP_activation",
+        "interprovincial_settlement",
+        "monthly_meter_corrections",
+        "recovery_distribution",
+        "cost_compensation",
+        "market_power_intervention",
+        "circuit_breaker"
+      ],
+      "approximation": "Synthetic provincial price is used as the node price until nodal SCED and line data are available. Recovery is calculated per subject without cross-subject monthly redistribution."
+    },
+    "parameter_overlay": {
+      "document": "青发改价格函〔2026〕400号",
+      "source": "C:/Users/Lenovo/Desktop/关于调整青海电力现货市场连续结算试运行期间部分市场参数的函.pdf",
+      "effective_from": "2026-10-01",
+      "source_page": 1
+    }
+  },
+  "source_sha256": {
+    "arena/npc_utility.py": "06f405206ad31245ef7cbea6e6e15478f55c18ccadf7ecfa99a78ddd3dce9a8c",
+    "arena/settlement.py": "7edc8e0026326f77629d2e17332cba6b5e5ff47e849440d71888e9732690a4cb",
+    "arena/spot_rules.py": "77915826210405da52fc0d3e6a010382511169e385bbe58d7435646d1c472c9a"
+  },
+  "actions_remaining": 700,
+  "case_count": 6,
+  "cases": [
+    {
+      "case": 1,
+      "label": "buy_user_spot_80_quote_100",
+      "input": {
+        "observation": {
+          "side": "buy",
+          "subject_type": "user",
+          "contracts_mwh": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "contract_values_yuan": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scenarios": [
+            {
+              "probability": 1.0,
+              "meters_mwh": [
+                75,
+                75,
+                75,
+                75
+              ],
+              "prices_yuan_per_kwh": [
+                0.08,
+                0.08,
+                0.08,
+                0.08
+              ]
+            }
+          ],
+          "quote_price": 0.1,
+          "quantity_limit_mwh": 300.0,
+          "working_same_side_mwh": 0.0,
+          "risk_aversion": 0.5,
+          "tail_probability": 0.2,
+          "minimum_quantity_mwh": 0.001,
+          "fallback_reference_price": 0.08,
+          "min_contract_price": 0,
+          "max_contract_price": 1.0
+        },
+        "actions_remaining": 700
+      },
+      "output": {
+        "quantity_mwh": 0.0,
+        "expected_cost_yuan": 24000.0,
+        "tail_cost_yuan": 24000.0,
+        "objective_yuan": 24000.0,
+        "reason": "no_economic_improvement"
+      },
+      "checked_expected_quantity_mwh": 0.0
+    },
+    {
+      "case": 2,
+      "label": "buy_user_spot_650_quote_284",
+      "input": {
+        "observation": {
+          "side": "buy",
+          "subject_type": "user",
+          "contracts_mwh": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "contract_values_yuan": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scenarios": [
+            {
+              "probability": 1.0,
+              "meters_mwh": [
+                75,
+                75,
+                75,
+                75
+              ],
+              "prices_yuan_per_kwh": [
+                0.65,
+                0.65,
+                0.65,
+                0.65
+              ]
+            }
+          ],
+          "quote_price": 0.284,
+          "quantity_limit_mwh": 300.0,
+          "working_same_side_mwh": 0.0,
+          "risk_aversion": 0.5,
+          "tail_probability": 0.2,
+          "minimum_quantity_mwh": 0.001,
+          "fallback_reference_price": 0.65,
+          "min_contract_price": 0,
+          "max_contract_price": 1.0
+        },
+        "actions_remaining": 700
+      },
+      "output": {
+        "quantity_mwh": 300.0,
+        "expected_cost_yuan": 85199.99999999999,
+        "tail_cost_yuan": 85199.99999999997,
+        "objective_yuan": 85199.99999999999,
+        "reason": "hypothetical_fill"
+      },
+      "checked_expected_quantity_mwh": 300.0
+    },
+    {
+      "case": 3,
+      "label": "sell_generator_spot_80_quote_100",
+      "input": {
+        "observation": {
+          "side": "sell",
+          "subject_type": "generator",
+          "contracts_mwh": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "contract_values_yuan": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scenarios": [
+            {
+              "probability": 1.0,
+              "meters_mwh": [
+                -75,
+                -75,
+                -75,
+                -75
+              ],
+              "prices_yuan_per_kwh": [
+                0.08,
+                0.08,
+                0.08,
+                0.08
+              ]
+            }
+          ],
+          "quote_price": 0.1,
+          "quantity_limit_mwh": 300.0,
+          "working_same_side_mwh": 0.0,
+          "risk_aversion": 0.5,
+          "tail_probability": 0.2,
+          "minimum_quantity_mwh": 0.001,
+          "fallback_reference_price": 0.08,
+          "min_contract_price": 0,
+          "max_contract_price": 1.0
+        },
+        "actions_remaining": 700
+      },
+      "output": {
+        "quantity_mwh": 300.0,
+        "expected_cost_yuan": -30000.0,
+        "tail_cost_yuan": -30000.0,
+        "objective_yuan": -30000.0,
+        "reason": "hypothetical_fill"
+      },
+      "checked_expected_quantity_mwh": 300.0
+    },
+    {
+      "case": 4,
+      "label": "sell_generator_spot_650_quote_284",
+      "input": {
+        "observation": {
+          "side": "sell",
+          "subject_type": "generator",
+          "contracts_mwh": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "contract_values_yuan": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scenarios": [
+            {
+              "probability": 1.0,
+              "meters_mwh": [
+                -75,
+                -75,
+                -75,
+                -75
+              ],
+              "prices_yuan_per_kwh": [
+                0.65,
+                0.65,
+                0.65,
+                0.65
+              ]
+            }
+          ],
+          "quote_price": 0.284,
+          "quantity_limit_mwh": 300.0,
+          "working_same_side_mwh": 0.0,
+          "risk_aversion": 0.5,
+          "tail_probability": 0.2,
+          "minimum_quantity_mwh": 0.001,
+          "fallback_reference_price": 0.65,
+          "min_contract_price": 0,
+          "max_contract_price": 1.0
+        },
+        "actions_remaining": 700
+      },
+      "output": {
+        "quantity_mwh": 0.0,
+        "expected_cost_yuan": -195000.0,
+        "tail_cost_yuan": -195000.0,
+        "objective_yuan": -195000.0,
+        "reason": "no_economic_improvement"
+      },
+      "checked_expected_quantity_mwh": 0.0
+    },
+    {
+      "case": 5,
+      "label": "sell_exempt_generator_spot_80_quote_100",
+      "input": {
+        "observation": {
+          "side": "sell",
+          "subject_type": "exempt_generator",
+          "contracts_mwh": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "contract_values_yuan": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scenarios": [
+            {
+              "probability": 1.0,
+              "meters_mwh": [
+                -75,
+                -75,
+                -75,
+                -75
+              ],
+              "prices_yuan_per_kwh": [
+                0.08,
+                0.08,
+                0.08,
+                0.08
+              ]
+            }
+          ],
+          "quote_price": 0.1,
+          "quantity_limit_mwh": 300.0,
+          "working_same_side_mwh": 0.0,
+          "risk_aversion": 0.5,
+          "tail_probability": 0.2,
+          "minimum_quantity_mwh": 0.001,
+          "fallback_reference_price": 0.08,
+          "min_contract_price": 0,
+          "max_contract_price": 1.0
+        },
+        "actions_remaining": 700
+      },
+      "output": {
+        "quantity_mwh": 300.0,
+        "expected_cost_yuan": -30000.0,
+        "tail_cost_yuan": -30000.0,
+        "objective_yuan": -30000.0,
+        "reason": "hypothetical_fill"
+      },
+      "checked_expected_quantity_mwh": 300.0
+    },
+    {
+      "case": 6,
+      "label": "sell_exempt_generator_spot_650_quote_284",
+      "input": {
+        "observation": {
+          "side": "sell",
+          "subject_type": "exempt_generator",
+          "contracts_mwh": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "contract_values_yuan": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scenarios": [
+            {
+              "probability": 1.0,
+              "meters_mwh": [
+                -75,
+                -75,
+                -75,
+                -75
+              ],
+              "prices_yuan_per_kwh": [
+                0.65,
+                0.65,
+                0.65,
+                0.65
+              ]
+            }
+          ],
+          "quote_price": 0.284,
+          "quantity_limit_mwh": 300.0,
+          "working_same_side_mwh": 0.0,
+          "risk_aversion": 0.5,
+          "tail_probability": 0.2,
+          "minimum_quantity_mwh": 0.001,
+          "fallback_reference_price": 0.65,
+          "min_contract_price": 0,
+          "max_contract_price": 1.0
+        },
+        "actions_remaining": 700
+      },
+      "output": {
+        "quantity_mwh": 0.0,
+        "expected_cost_yuan": -195000.0,
+        "tail_cost_yuan": -195000.0,
+        "objective_yuan": -195000.0,
+        "reason": "no_economic_improvement"
+      },
+      "checked_expected_quantity_mwh": 0.0
+    }
+  ]
+}
