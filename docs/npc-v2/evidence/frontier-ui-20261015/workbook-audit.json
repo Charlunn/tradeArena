@@ -1,0 +1,10 @@
+{
+  "date": "2026-10-03",
+  "rows": 96,
+  "unique_periods": 96,
+  "original_cash_sum": "-5780312.417849546256",
+  "displayed_original_sum": "-5780312.42",
+  "sum_matches_ui": true,
+  "final_amount_blank_before_month_end": true,
+  "sha256": "9da800743c053a10fc8df749d3eebb8bdfe261cc1c950967c0045f242fcfc1e7"
+}
