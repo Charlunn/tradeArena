@@ -36,4 +36,16 @@ class DayAheadOperatingStateTests(unittest.TestCase):
         self.assertTrue(all(x['maximum']==0 for x in captured[:4]))
         self.assertEqual(r.physical.generator_state['gen_thermal_001']['repair_step'],4)
 
+    def test_known_battery_plan_is_included_and_inventory_remains_private(self):
+        r=tiny_room(horizon_days=1);r.physical.set_battery_plan('vpp_001',1.)
+        before=deepcopy(r.physical.batteries);demands=[]
+        def capture(specs,demand,injections,lines):
+            demands.append(sum(demand.values()))
+            return dc_dispatch(specs,demand,injections,lines)
+        with patch('arena.day_ahead.dc_dispatch',side_effect=capture):clear_day(r,r.start_day)
+        charged=demands[0];demands.clear();r.physical.set_battery_plan('vpp_001',0.)
+        with patch('arena.day_ahead.dc_dispatch',side_effect=capture):clear_day(r,r.start_day)
+        self.assertAlmostEqual(charged-demands[0],1.)
+        self.assertEqual(before,r.physical.batteries)
+
 if __name__=='__main__':unittest.main()

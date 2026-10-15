@@ -39,8 +39,8 @@ class SolarGeometryTests(unittest.TestCase):
         actor=room.participants['gen_solar_001']
         target=day+timedelta(days=2)
         lead=max(0,(target-world.start_day).days*96+18*4-world.step)
-        cloud=.35+(world.cloud-.35)*.96**lead
-        expected=world.assets[actor.id]['capacity_mw']*min(1,solar_shape(target,18.5)*(1-cloud)*world.controls['solar_resource'])
+        # An hour straddling sunset still contains energy before sunset.
+        expected=world.assets[actor.id]['capacity_mw']*sum(min(1,solar_shape(target,18+(i+.5)/4)*(1-(.35+(world.cloud-.35)*.96**(lead+i+1)))*world.controls['solar_resource']) for i in range(4))/4
         self.assertAlmostEqual(world.forecast_hourly(actor,target,18),expected)
 
     def test_leap_day_and_invalid_hour(self):

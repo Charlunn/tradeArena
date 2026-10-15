@@ -140,6 +140,25 @@ class PhysicalWorld:
         key = f'{VERSION}:{self.seed}:{self.step if step is None else step}:{event}'
         return Random(int.from_bytes(sha256(key.encode()).digest()[:8], 'big'))
 
+    def _weather_projection(self, points):
+        """Cached no-innovation drift, not a clipped stochastic expectation.
+
+        Extra day covers own-asset planning at the supported cross-month boundary;
+        public forecast limits remain unchanged. No future random values are used.
+        """
+        if type(points) is not int or not 1 <= points <= MAX_FORECAST_POINTS + 96:
+            raise ValueError('invalid weather projection horizon')
+        key=(self.step,self.cloud,self.wind_factor)
+        if getattr(self,'_weather_projection_key',None)!=key:
+            self._weather_projection_key=key;self._weather_projection_rows=[]
+        rows=self._weather_projection_rows
+        cloud,wind=rows[-1] if rows else (self.cloud,self.wind_factor)
+        while len(rows)<points:
+            following=max(0.,min(.95,.35+.96*(cloud-.35)))
+            wind=max(.02,min(.95,.4+.97*(wind-.4)+.3*(following-cloud)))
+            cloud=following;rows.append((cloud,wind))
+        return rows
+
     def forecast(self, points=96):
         if type(points) is not int or not 1 <= points <= MAX_FORECAST_POINTS: raise ValueError('invalid forecast horizon')
         key = (self.step, points)
@@ -152,14 +171,14 @@ class PhysicalWorld:
                 return deepcopy({**previous, 'points': previous['points'][:points]})
         if key not in self._forecast_vintages:
             rows = []
+            drift=self._weather_projection(points)
             for lead in range(1,points+1):
                 hour = ((self.step+lead-1)%96+.5)/4
-                cloud = .35+(self.cloud-.35)*.96**lead
-                wind = .4+(self.wind_factor-.4)*.97**lead
+                cloud,wind = drift[lead-1]
                 rows.append({'step':self.step+lead-1,
                              'solar_factor':solar_shape(self.start_day+timedelta(days=(self.step+lead-1)//96),hour)*(1-cloud)*self.controls['solar_resource'],
                              'wind_factor':wind*self.controls['wind_resource']})
-            self._forecast_vintages = {key: {'issued_step':self.step,'kind':'uncalibrated_conditional_mean','points':rows}}
+            self._forecast_vintages = {key: {'issued_step':self.step,'kind':'uncalibrated_noiseless_weather_drift','points':rows}}
             # Vintages referenced by published decision snapshots remain in those
             # immutable snapshots. Bound the working cache for long training.
             if len(self._forecast_vintages)>32: del self._forecast_vintages[next(iter(self._forecast_vintages))]
@@ -175,11 +194,20 @@ class PhysicalWorld:
         if not a: return 0.
         absolute = (day-self.start_day).days*96+hour*4
         lead = max(0,absolute-self.step)
-        if participant.archetype == 'solar':
-            cloud = .35+(self.cloud-.35)*.96**lead
-            fraction = solar_shape(day,hour+.5)*(1-cloud)*self.controls['solar_resource']
-        elif participant.archetype == 'wind':
-            fraction = (.4+(self.wind_factor-.4)*.97**lead)*self.controls['wind_resource']
+        if participant.archetype in {'solar','wind'}:
+            # Quarter-hour forecast and own hourly energy use the same issuance.
+            if lead+4<=MAX_FORECAST_POINTS+96:
+                drift=self._weather_projection(lead+4)[lead:lead+4]
+            else:
+                # Opening-contract calendars may extend beyond public forecasts.
+                # Use an explicit climatological planning baseline, never allocate
+                # an unbounded projection or imply a published weather forecast.
+                drift=[(.35,.4)]*4
+            if participant.archetype=='solar':
+                fraction=sum(min(1.,max(0.,solar_shape(day,hour+(i+.5)/4)*
+                    (1-drift[i][0])*self.controls['solar_resource'])) for i in range(4))/4
+            else:
+                fraction=sum(min(1.,max(0.,drift[i][1]*self.controls['wind_resource'])) for i in range(4))/4
         elif participant.archetype == 'hydro': fraction = min(1.,.55*self.controls['hydro_inflow'])
         else: fraction = .75
         return a['capacity_mw'] * min(1.,max(0.,fraction))

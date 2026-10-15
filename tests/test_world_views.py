@@ -111,7 +111,7 @@ class WorldViewTests(WorldAPITestCase):
         self.start(rid)
         _, initial = self.world(rid, account=self.alice, view="public")
         issued = initial["forecast"]
-        self.assertEqual(issued["kind"], "uncalibrated_conditional_mean")
+        self.assertEqual(issued["kind"], "uncalibrated_noiseless_weather_drift")
         start_step = initial["public_world"]["step"]
         self.assertEqual(start_step, 40)
         before_rows = deepcopy(room.physical.rows)

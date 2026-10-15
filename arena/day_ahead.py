@@ -23,6 +23,7 @@ def clear_day(room, day):
             load[hour][model.profile['zone']] += model.forecast_hourly(day, hour)
     # Detached boundary states: never step the actual world or draw future faults.
     states = deepcopy(world.generator_state)
+    batteries = deepcopy(world.batteries)
     assets = {k:a for k,a in world.assets.items()
               if a['kind'] in {'solar','wind','hydro','thermal'}}
     lines = deepcopy(world.lines)
@@ -37,12 +38,19 @@ def clear_day(room, day):
         background={'west':1.6,'central':2.+max(0.,sin(pi*(hour-16)/8))*1.2,'east':1.5}
         for node in NODES:
             demand[node] += background[node]*world.scale*world.controls['load_factor']
+        injections=dict.fromkeys(NODES,0.); charge={}; discharge={}
+        for owner,b in batteries.items():
+            plan=world.battery_plans.get(owner,0.)
+            charge[owner]=min(max(plan,0.),(b['capacity_mwh']-b['stored_mwh'])/(world.dt*b['efficiency']))
+            discharge[owner]=min(max(-plan,0.),b['stored_mwh']*b['efficiency']/world.dt)
+            node=world.assets['battery:'+owner]['node']
+            demand[node]+=charge[owner];injections[node]+=discharge[owner]
         specs=[]; water_available={}
         renewable=sum(a['capacity_mw']*(weather['solar_factor'] if a['kind']=='solar'
                        else weather['wind_factor']) for a in assets.values()
                        if a['kind'] in {'solar','wind'})
         thermal_total=sum(a['capacity_mw'] for a in assets.values() if a['kind']=='thermal')
-        residual=max(0.,sum(demand.values()))
+        residual=max(0.,sum(demand.values())-sum(injections.values()))
         for key,a in assets.items():
             kind=a['kind']; state=states[key]; conf=world.fleet[kind]; share=a['share']
             cap=a['capacity_mw']*room.generation_plans.get((key,day),1.)
@@ -77,7 +85,15 @@ def clear_day(room, day):
                 cost=world.controls['coal_cost_yuan_per_mwh']
             specs.append({'id':key,'node':a['node'],'minimum':minimum,'maximum':max(minimum,maximum),'cost':cost})
         specs.append({'id':'external','node':'central','minimum':0.,'maximum':world.assets['physical_import']['capacity_mw'],'cost':450.})
-        result=dc_dispatch(specs,demand,dict.fromkeys(NODES,0.),lines)
+        result=dc_dispatch(specs,demand,injections,lines)
+        for owner,b in batteries.items():
+            node=world.assets['battery:'+owner]['node']
+            served_fraction=1-result['unserved_mw'][node]/demand[node] if demand[node] else 1.
+            used_fraction=1-result['injection_spill_mw'][node]/injections[node] if injections[node] else 1.
+            b['stored_mwh']+=charge[owner]*served_fraction*world.dt*b['efficiency']-discharge[owner]*used_fraction*world.dt/b['efficiency']
+            if not -1e-8<=b['stored_mwh']<=b['capacity_mwh']+1e-8:
+                raise RuntimeError('day-ahead battery inventory violation')
+            b['stored_mwh']=min(b['capacity_mwh'],max(0.,b['stored_mwh']))
         for key,state in states.items():
             mw=result['asset_generation_mw'][key];state['previous_mw']=mw
             if key in water_available:
@@ -103,4 +119,4 @@ def clear_day(room, day):
             'issued_step':vintage['issued_step'],'weather_reference':deepcopy(vintage),
             'max_balance_residual_mw':max_residual,
             'max_line_excess_mw':max_line_excess,
-            'model_note':'教学日前预测供需逐点DC出清；沿用发行时机组状态、水量、启停和爬坡约束；不预知未来故障，不含最优机组组合与储能优化。不等于官方日前市场。'}
+            'model_note':'教学日前预测供需逐点DC出清；沿用发行时机组状态、水量、启停和爬坡约束；不预知未来故障，沿用已知储能计划但不含最优机组组合与储能优化。不等于官方日前市场。'}
