@@ -242,7 +242,7 @@
       const series=ratio?[{label:ahead?'日前供需比':'供需比（已供电量/需求电量）',color:'#1890ff',values:ratios}]:[{label:ahead?'日前出清功率（MW）':'主体净上网功率（MW）',color:'#344e5a',values:quantities},{label:ahead?'日前出清均价（元/MWh）':'出清均价（元/MWh）',color:'#e33',values:Array.from({length:96},(_,i)=>prices[i]==null?null:Number(prices[i])*1000)}];
       cols=['时段',...Array.from({length:96},(_,i)=>point(i+1))];rows=series.map(v=>[v.label,...v.values.map(n=>n==null?'—':number(n,3))]);
       content=sourceChart(series,pages[current][1],ratio)+table(cols,rows).replace('class="query-table"','class="query-table spot-data-table"');
-      hint=publicError?`公开数据读取失败：${publicError}`:ahead?'教学日前静态DC出清：当日零点发布整日96点，未来日期未发布。价格来自预测供需与线路约束，不是实际价格倒填；未覆盖机组启停、跨点爬坡及储能优化。':'总量使用模型主体净上网功率，供需比使用净上网电量/请求需求电量；仅展示已实现并公开的时点，空值不按零处理。';
+      hint=publicError?`公开数据读取失败：${publicError}`:ahead?'教学日前逐点DC出清：当日零点发布整日96点，未来日期未发布。采用发行时已知机组、水量与储能计划，计入启停和爬坡约束；不预知未来故障，未进行最优机组组合与储能调度。':'总量使用模型主体净上网功率，供需比使用净上网电量/请求需求电量；仅展示已实现并公开的时点，空值不按零处理。';
     } else if (['auction','auctionResults'].includes(current)) {
       if (!auction) { loadAuction(); frame('<p class="query-empty">正在读取集中竞价…</p>'); return; }
       hint=(auction.rule_label || '集中竞价仿真训练')+'；申报后等待组织者统一出清，不按连续盘口立即成交。';

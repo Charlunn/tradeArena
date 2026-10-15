@@ -44,6 +44,6 @@ def snapshot(room, room_id, month=None):
             'market':{'confirmed_volume_mwh':round(total,3),'confirmed_mean_yuan_per_mwh':round(mean,2) if mean is not None else None},
             'weather':{'cloud_percent':round(room.physical.cloud*100,1),'wind_factor':round(room.physical.wind_factor,3)} if room.started else None,
             'notices':public_notices[-3:],
-            'method':'教学日前静态DC预测供需出清 · 实时为已实现统一负荷加权价',
-            'limitations':'日前未含完整机组启停、跨点爬坡及储能优化；不是官方市场结果。',
+            'method':'教学日前逐点DC预测供需出清 · 实时为已实现统一负荷加权价',
+            'limitations':'日前沿用已知机组状态、爬坡和储能计划，未进行最优机组组合与储能调度；不是官方市场结果。',
             'publication':'实时仅已出清15分钟点；日前跨入当日才发布整日96点；未发布留空。'}
