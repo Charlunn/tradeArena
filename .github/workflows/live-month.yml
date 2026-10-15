@@ -2,7 +2,7 @@ name: Packaged-runtime full month verification
 on:
   push:
     branches: [feature/live-market-readiness]
-    paths: [tests/verify_live_month.py, .github/workflows/live-month.yml]
+    paths: [tests/verify_live_month.py, .github/workflows/live-month.yml, arena/npc_arrivals.py]
   workflow_dispatch:
 permissions:
   contents: read

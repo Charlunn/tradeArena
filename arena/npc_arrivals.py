@@ -60,6 +60,27 @@ class Arrival:
     kind: str = field(compare=False)
     payload_json: str = field(compare=False)
 
+    def __deepcopy__(self, memo):
+        # Values are immutable; the queue heap/index/cursor still copy normally.
+        expected = {"at": int, "tie": str, "event_id": str, "actor_id": str,
+                    "kind": str, "payload_json": str}
+        if (type(self) is Arrival and self.__dict__.keys() == expected.keys()
+                and all(type(getattr(self, key)) is cls for key, cls in expected.items())):
+            memo[id(self)] = self
+            return self
+        # Do not accidentally share subclasses or future mutable extensions.
+        from copy import deepcopy
+        result = object.__new__(type(self))
+        memo[id(self)] = result
+        for key, value in self.__dict__.items():
+            object.__setattr__(result, key, deepcopy(value, memo))
+        for cls in type(self).__mro__:
+            slots = getattr(cls, "__slots__", ())
+            for key in (slots,) if isinstance(slots, str) else slots:
+                if key not in {"__dict__", "__weakref__"} and hasattr(self, key):
+                    object.__setattr__(result, key, deepcopy(getattr(self, key), memo))
+        return result
+
     def payload(self):
         return json.loads(self.payload_json)
 
