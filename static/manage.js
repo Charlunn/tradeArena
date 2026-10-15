@@ -90,12 +90,13 @@
     $('role-label').textContent=isSuper?'超级管理员':'管理员';
     $('administrator-section').hidden=!isSuper;
     $('admin-section-link').hidden=!isSuper;
-    const structure=JSON.stringify([overview.account.role,overview.administrators,overview.members,overview.seats,overview.room?.id,overview.room?.started,overview.room?.finished]);
+    const structure=JSON.stringify([overview.account.role,overview.administrators,overview.members,overview.seats,overview.room?.id,overview.room?.started,overview.room?.finished,overview.room?.preseason?.phase]);
     const structureChanged=structure!==adminStructure;
     if(isSuper&&structureChanged){
       $('administrators-body').innerHTML=overview.administrators.map(item=>`<tr data-user="${safe(item.username)}"><td>${safe(item.username)}</td><td>${safe(item.name)}</td><td>${item.role==='super_admin'?'超级管理员':'管理员'}</td><td>${item.enabled===false?'已停用':'正常'}</td><td><button type="button" class="reset-account">重置密码</button>${item.role==='super_admin'?'':`<button type="button" class="toggle-account">${item.enabled===false?'启用':'停用'}</button>`}</td></tr>`).join('');
     }
     const room=overview.room;
+    const assignmentLocked=!!room?.started||!!(room?.preseason?.enabled&&room.preseason.phase!=="preparation");
     const ready=overview.members.filter(m=>m.enabled!==false&&m.room_id===room?.id&&m.seat_id).length;
     const waiting=overview.members.filter(m=>m.enabled!==false&&m.room_id===room?.id&&!m.seat_id).length;
     $('training-next').hidden=false;
@@ -112,7 +113,7 @@
     if(workspaceEntry&&room?.finished){workspaceEntry.textContent='同题练习 / 原局复盘（'+room.id+'）';if($('create-room').previousElementSibling!==workspaceEntry)$('create-room').before(workspaceEntry);}else if(workspaceEntry)workspaceEntry.textContent='世界管理';
     $('room-actions').hidden=!room;
     $('management-training-controls').hidden=!room?.started||room.finished;
-    $('enter-room').hidden=!room;
+    $('enter-room').hidden=!room||(room.preseason?.enabled&&room.preseason.phase!=='cleared');
     $('bulk-assign').hidden=!room||room.started||(room.preseason?.enabled&&room.preseason.phase!=='preparation');
     const kinds=[...new Set((overview.seats||[]).filter(s=>s.available).map(s=>s.kind))];
     const selectedKind=$('bulk-kind').value;
@@ -125,7 +126,7 @@
     const drafts=new Map([...$('members-body').querySelectorAll('tr[data-user]')].map(row=>[row.dataset.user,{checked:row.querySelector('.bulk-member')?.checked,kind:row.querySelector('.assign-kind')?.value,search:row.querySelector('.assign-search')?.value,seat:row.querySelector('.assign-select')?.value,focus:row.contains(document.activeElement)?document.activeElement.className:null,selection:document.activeElement.selectionStart}]));
     $('members-body').innerHTML=overview.members.length?overview.members.map(member=>{
       const seat=overview.seats.find(s=>s.id===member.seat_id);
-      const canChange=room&&!room.started&&!member.seat_id&&member.enabled!==false;
+      const canChange=room&&!assignmentLocked&&!member.seat_id&&member.enabled!==false;
       const accountActions=isSuper?`<button type="button" class="reset-account">重置密码</button><button type="button" class="toggle-account">${member.enabled===false?'启用':'停用'}</button>`:'';
       return `<tr data-user="${safe(member.username)}"><td data-label="选择"><input class="bulk-member" type="checkbox" aria-label="选择 ${safe(member.username)}" ${canChange?'':'disabled'}></td><td data-label="成员账号">${safe(member.username)}</td><td data-label="姓名">${safe(member.name)}</td><td data-label="主体分配方式">${member.seat_id?safe(member.mode==='self'?'成员自选':'管理方指定'):`<select class="mode-select" ${canChange?'':'disabled'}><option value="assigned" ${member.mode==='assigned'?'selected':''}>管理方指定</option><option value="self" ${member.mode==='self'?'selected':''}>成员自选</option></select>`}</td><td data-label="对应主体">${seat?safe(seat.name):member.mode==='self'?'待成员选择':'待指定'}</td><td data-label="状态">${member.enabled===false?'已停用':'正常'}</td><td data-label="操作">${canChange?`<div class="assignment-controls"><select class="assign-kind" aria-label="${safe(member.username)} 的任务身份"><option value="">全部身份</option><option value="generator">发电企业</option><option value="industrial">用电企业</option><option value="retailer">售电公司</option><option value="vpp">虚拟电厂</option></select><input class="assign-search" placeholder="名称或编号" aria-label="搜索 ${safe(member.username)} 的主体"><select class="assign-select" aria-label="${safe(member.username)} 的交易主体">${seatOptions()}</select><button type="button" class="assign">指定</button><span class="selected-subject" aria-live="polite"></span></div>`:''}${accountActions||(!canChange?'—':'')}</td></tr>`;
     }).join(''):'<tr><td colspan="7">暂无成员。创建账号后即可安排交易主体。</td></tr>';
@@ -176,7 +177,7 @@
     $('waiting-panel').hidden=!!overview.seat||!$('self-panel').hidden;
     $('waiting-title').textContent=!overview.room?'等待组织者建房':overview.room.started?'本局已开赛，尚无主体':'等待组织者指定主体';
     $('waiting-help').textContent=!overview.room?'房间创建后会自动更新。':overview.room.started?'本局无法补选主体，请联系组织者安排下一局。':'主体分配后会自动显示入口，无需反复登录。';
-    $('member-enter').hidden=!overview.room_session;
+    $('member-enter').hidden=!overview.room_session||(overview.room?.preseason?.enabled&&overview.room.preseason.phase!=='cleared');
     if(!$('self-panel').hidden){const chosen=$('self-seat').value;if(document.activeElement!==$('self-seat')){$('self-seat').innerHTML=seatOptions($('seat-search').value.trim(),'', $('self-direction').value,$('self-kind').value);$('self-seat').value=chosen;if(chosen&&!$('self-seat').value)message('刚才选择的主体已不可用，请重新选择空闲主体。');} updateSelfDescription(); }
   }
   function load(fresh=false) {
@@ -207,6 +208,7 @@
       if(['admin','super_admin'].includes(overview.account.role))renderAdmin();else renderMember();
       if(overview.room?.clock_cursor)trainingOperation?.reconcile(overview.room.clock_cursor,pendingAtRead);
       if(overview.room)renderClock(overview.room);
+      if(overview.room?.preseason?.enabled&&overview.room.preseason.phase!=='cleared'){$('training-next').hidden=false;$('training-next').textContent=overview.room.preseason.phase==='preparation'?'本场启用了开赛前集中竞价：先分配主体，再由组织者开放密封申报。':'集中竞价申报中：请从上方入口填写量价或选择不申报；统一截止出清后才能进入融合交易。';}
       if($('message').textContent==='正在加载比赛状态…')message('');
     } catch(error) {
       if(isLeaving())return false;

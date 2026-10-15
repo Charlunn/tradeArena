@@ -1,0 +1,13 @@
+{
+  "finished": true,
+  "physical_points": 672,
+  "months": [
+    "2026-10",
+    "2026-11"
+  ],
+  "matched_mwh": 200.0,
+  "fusion_trades": 47,
+  "elapsed_seconds": 15.584357705000002,
+  "replay_exact": true,
+  "scope": "seven-day seven-subject real engine plus authoritative replay; not1350 month UI"
+}
