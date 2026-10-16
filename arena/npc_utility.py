@@ -100,11 +100,20 @@ def score_hedge(obs: HedgeObservation, quantity_mwh: float, spot_rules) -> Hedge
     A pending settlement reference yields an explicit unscorable result.
     """
     _validate(obs)
+    _validate_recovery(spot_rules)
+    return _score_validated(obs, quantity_mwh, spot_rules)
+
+
+def _validate_recovery(spot_rules):
     if spot_rules:
         for key in ("user_over", "user_under", "generator_over", "generator_under"):
             item = spot_rules["recovery"][key]
             if any(not isfinite(item[name]) or not 0 <= item[name] <= 1 for name in ("k", "lambda")):
                 raise ValueError("invalid recovery parameters")
+
+
+def _score_validated(obs, quantity_mwh, spot_rules):
+    """One observation-local evaluation; input validation belongs to the caller."""
     limit = max(0.0, obs.quantity_limit_mwh - obs.working_same_side_mwh)
     if not isfinite(quantity_mwh) or not 0 <= quantity_mwh <= limit + 1e-9:
         raise ValueError("quantity exceeds unreserved planning limit")
@@ -113,18 +122,21 @@ def score_hedge(obs: HedgeObservation, quantity_mwh: float, spot_rules) -> Hedge
     fallback = ({"price_yuan_per_kwh": obs.fallback_reference_price}
                 if obs.fallback_reference_price is not None else None)
     costs = []
+    point_results = {}  # Per-call only: never share participant observations.
     for scenario in obs.scenarios:
         points = []
         for i in range(4):
             value = obs.contract_values_yuan[i] + delta * obs.quote_price * 1000
             if not isfinite(value):
                 raise ValueError("nonfinite hypothetical contract value")
-            row = volume_difference_point(
-                scenario.meters_mwh[i], obs.contracts_mwh[i] + delta,
-                value,
-                scenario.prices_yuan_per_kwh[i], spot_rules, obs.subject_type,
-                fallback_reference=fallback, min_contract_price=obs.min_contract_price,
-                max_contract_price=obs.max_contract_price)
+            key = (scenario.meters_mwh[i], obs.contracts_mwh[i] + delta,
+                   value, scenario.prices_yuan_per_kwh[i])
+            row = point_results.get(key)
+            if row is None:
+                row = volume_difference_point(*key, spot_rules, obs.subject_type,
+                    fallback_reference=fallback, min_contract_price=obs.min_contract_price,
+                    max_contract_price=obs.max_contract_price)
+                point_results[key] = row
             if row["recovery_pending"]:
                 return HedgeChoice(quantity_mwh, None, None, None, "missing_reference")
             if not isfinite(row["total_yuan"]):
@@ -147,7 +159,8 @@ def choose_hedge(obs: HedgeObservation, spot_rules, *, actions_remaining: int) -
     multi-day action-budget allocation and retries belong to the room adapter.
     """
     _validate(obs)
-    baseline = score_hedge(obs, 0.0, spot_rules)
+    _validate_recovery(spot_rules)
+    baseline = _score_validated(obs, 0.0, spot_rules)
     if type(actions_remaining) is not int or actions_remaining < 0:
         raise ValueError("invalid action budget")
     if actions_remaining == 0:
@@ -176,7 +189,7 @@ def choose_hedge(obs: HedgeObservation, spot_rules, *, actions_remaining: int) -
     choices = [baseline]
     for quantity in sorted(candidates):
         if quantity >= obs.minimum_quantity_mwh:
-            choice = score_hedge(obs, quantity, spot_rules)
+            choice = _score_validated(obs, quantity, spot_rules)
             if choice.objective_yuan is not None:
                 choices.append(choice)
     best = min(choices, key=lambda c: (c.objective_yuan, c.quantity_mwh))

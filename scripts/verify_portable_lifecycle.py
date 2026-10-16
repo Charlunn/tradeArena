@@ -109,11 +109,22 @@ def main():
                         request('/api/manage/assign', {'username':'package_member', 'seat_id':seat_id})
                         request('/api/manage/start', {'room_id':room_id})
                         overview = request('/api/manage/overview')
+                        assert overview['room']['clock']['mode'] == 'timed'
+                        assert overview['room']['clock']['phase'] == 'preparation'
+                        management_token = token
+                        token = overview['room_session']['token']
+                        try:
+                            request(f'/api/rooms/{room_id}/clock-pause', {})
+                        finally:
+                            token = management_token
+                        overview = request('/api/manage/overview')
                     assert overview['room']['started'] is True
-                    assert overview['room']['current_point'] == 40
+                    assert overview['room']['current_point'] == 36
+                    assert overview['room']['clock']['phase'] == 'preparation'
+                    assert overview['room']['clock']['running'] is False
                     display=request('/api/display?room_id='+room_id)
-                    assert display['committed_step']==40
-                    assert sum(v is not None for d in display['days'] for v in d['realtime'])==40
+                    assert display['committed_step']==36
+                    assert sum(v is not None for d in display['days'] for v in d['realtime'])==36
                     # Current package-created rooms publish exactly today's DA.
                     assert sum(v is not None for d in display['days'] for v in d['day_ahead'])==96
                     assert not {'seed','actors','own','orders','organizer'}.intersection(display)

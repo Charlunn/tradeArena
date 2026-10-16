@@ -37,6 +37,7 @@ from .training_clock import TrainingClock
 from .arrival_ingress import IngressGate, AdmissionExpired
 from .arrival_runtime import capture_frame, is_due
 from .npc_arrivals import POINT, CLOSE
+from .live_events import LiveEvents
 from . import request_receipts
 from .spot_rules import load_spot_rules_for_date
 from .roster import roster_snapshot
@@ -50,6 +51,7 @@ MATCHES: dict[str, GameSession] = {}
 ROOM_DATA = ROOT / "data" / "rooms"
 ROOMS: dict[str, TrainingRoom] = {}
 ROOM_LOCK = RLock()
+LIVE_EVENTS = LiveEvents()
 ARRIVAL_GATE = IngressGate()
 ARRIVAL_REQUEST = ContextVar("arrival_request", default=None)
 ARRIVAL_RESERVED = {}
@@ -249,6 +251,8 @@ def capture_training_export(room_id: str, room: TrainingRoom) -> TrainingExportS
     immutable committed records and contract-book opening data can be shared.
     """
     with ROOM_LOCK, MANAGEMENT_LOCK:
+        if room.preseason["enabled"] and not room.finished:
+            raise PermissionError("集中竞价房间全场审计记录须终场后导出")
         started = monotonic()
         _prepare_export_records(room)
         room.contract_book  # Materialize before copying its economic caches.
@@ -260,7 +264,7 @@ def capture_training_export(room_id: str, room: TrainingRoom) -> TrainingExportS
             "opening_contract_counterparty", "_opening_contract_cache", "_contract_book",
             "finalized_months", "_final_settlements", "settlement_adjustments", "monthly_adjustment_ledger",
             "settlement_policy", "settlements", "public_spot", "day_ahead_results", "current_point",
-            "started", "finished", "_contract_slots", "_contract_index_revision")
+            "started", "finished", "preseason", "_contract_slots", "_contract_index_revision")
         projection = {key: getattr(room, key) for key in names}
         projection["commands"] = [{key: command[key] for key in command
             if key not in {"token_digest", "name"}} for command in room.commands]
@@ -365,6 +369,8 @@ def write_training_archive(room_id: str, room: TrainingRoom | TrainingExportSnap
     """Write a compressed training bundle without loading all decisions in RAM."""
     snapshot = room if isinstance(room, TrainingExportSnapshot) else capture_training_export(room_id, room)
     room = snapshot.room
+    if room.preseason["enabled"] and not room.finished:
+        raise PermissionError("集中竞价房间全场审计记录须终场后导出")
     trade_ids_by_order: dict[int, list[int]] = {}
     for trade in room.market.trades:
         trade_ids_by_order.setdefault(trade.buy_order_id, []).append(trade.id)
@@ -589,6 +595,9 @@ def _room_from_archive(payload):
                         payload.get("spot_rules", {}),
                         training_end_day=date.fromisoformat(payload["training_end_day"]) if payload.get("training_end_day") else None,
                         horizon_days=payload.get("horizon_days"),
+                        clock_options={key: payload["clock"][key] for key in
+                            ("mode", "trading_seconds", "delivery_seconds_per_step", "preparation_seconds", "auto_continue")
+                            if key in payload.get("clock", {})},
                         physical_options=payload.get("physical_options"))
 
 
@@ -650,6 +659,17 @@ def load_room(room_id: str, *, directory: Path | None = None,
                         command["period"], command["price"], command["quantity_mwh"])
         elif kind == "submit_batch":
             room.submit_batch(command["seat_id"], command["orders"])
+        elif kind == "preseason_open":
+            from .preseason import replay_open
+            replay_open(room, command)
+        elif kind == "preseason_submit":
+            from .preseason import submit as preseason_submit
+            preseason_submit(room, command["actor"], command["rows"], command["request_id"], command["expected_revision"])
+        elif kind == "preseason_clear":
+            from .preseason_clearing import ALGORITHM
+            if command.get("algorithm") != ALGORITHM:raise ValueError("unknown preseason clearing algorithm")
+            from .preseason import close_bidding
+            close_bidding(room)
         elif kind == "auction_submit":
             room.auction_submit(command["seat_id"], command["orders"])
         elif kind == "auction_cancel":
@@ -732,10 +752,13 @@ def _freeze_room_clock(room, error):
     with ARRIVAL_GATE.lock:
         room.clock.pause()
         room.clock.error = room.clock.error or type(error).__name__
+    # Operational stop only: invalidate the view without publishing failed economics.
+    if getattr(room, "room_id", None):
+        LIVE_EVENTS.publish(room.room_id)
 
 
 def _clock_candidate(room: TrainingRoom, room_id: str, operation, *,
-                     freeze_on_operation_error: bool = True) -> TrainingRoom:
+                     freeze_on_operation_error: bool = True, freeze_on_save_error: bool = True) -> TrainingRoom:
     """Persist a clock operation on a private copy before publishing its state."""
     try:
         candidate = deepcopy(room)
@@ -751,7 +774,8 @@ def _clock_candidate(room: TrainingRoom, room_id: str, operation, *,
     try:
         save_room(room_id, candidate)
     except Exception as error:
-        _freeze_room_clock(room, error)
+        if freeze_on_save_error:
+            _freeze_room_clock(room, error)
         raise RoomCommitError(type(error).__name__) from error
     # Ordinary declarations must keep consuming the current information window.
     # Reanchoring every committed order previously reset elapsed time and let
@@ -765,9 +789,16 @@ def _clock_candidate(room: TrainingRoom, room_id: str, operation, *,
         candidate.clock.published()
     # Preserve object identity for request handlers and other readers while
     # replacing every economic and clock field with the committed candidate.
+    old_auction = getattr(room, "preseason", {})
+    new_auction = getattr(candidate, "preseason", {})
+    sealed_private = (old_auction.get("enabled") and
+                      old_auction.get("phase") == new_auction.get("phase") == "bidding")
     with ARRIVAL_GATE.lock:
         room.__dict__.clear()
         room.__dict__.update(candidate.__dict__)
+    # Even bid-change counts/timing stay private during sealed submission.
+    if not sealed_private:
+        LIVE_EVENTS.publish(room_id)
     return room
 
 
@@ -804,11 +835,15 @@ def _advance_clock_once(room: TrainingRoom, room_id: str) -> TrainingRoom:
     """Consume and atomically persist one tick through the existing tick path."""
     if room.clock.error:
         raise ValueError("clock stopped after an error; inspect the saved room")
-    if not room.started or room.finished or room.clock.phase not in {"trading", "delivery"}:
+    if not room.started or room.finished or room.clock.phase not in {"preparation", "trading", "delivery"}:
         raise ValueError("room clock is not in an active phase")
 
     def advance(candidate):
-        candidate.advance_tick()
+        if candidate.clock.phase == "preparation":
+            while candidate.current_point < 40:
+                candidate.advance_tick()
+        else:
+            candidate.advance_tick()
         candidate.clock.reset_interval()
 
     return _clock_candidate(room, room_id, advance)
@@ -848,6 +883,18 @@ def _start_room_clock(room: TrainingRoom, room_id: str, observation: dict) -> Tr
                          "market_event_index_after": len(candidate.market.events)})
 
     return _clock_candidate(room, room_id, begin, freeze_on_operation_error=False)
+
+
+def validate_trade_admission(room, action):
+    if action not in {"orders", "orders-batch", "cancel", "cancel-period"}:
+        return
+    ticket = ARRIVAL_REQUEST.get()
+    if ticket is not None:
+        ARRIVAL_GATE.claim(ticket)
+        if not ticket.frame or ticket.frame[4] != "trading":
+            raise AdmissionExpired("申报到达时尚未开盘或已切换阶段，本次未执行；开盘后请重新确认申报")
+        if ticket.frame[0] != room.trading_day.isoformat():
+            raise AdmissionExpired("申报所属交易日已结束，本次未执行")
 
 
 def arrival_metadata():
@@ -926,6 +973,13 @@ def _drain_arrival_clock(room_id, room):
 def _drain_room_clock(room_id: str, room: TrainingRoom) -> bool:
     if room.uses_enterprise_arrivals:
         return _drain_arrival_clock(room_id, room)
+    with ARRIVAL_GATE.lock:
+        pending = ARRIVAL_GATE.first(room_id)
+        own = ARRIVAL_REQUEST.get()
+        if own is pending and own is not None:
+            ARRIVAL_GATE.claim(own)
+        if ARRIVAL_GATE.blocks_clock(room_id, room.trading_day.isoformat(), room.current_point):
+            return False
     if room.clock.due():
         _advance_clock_once(room, room_id)
         return True
@@ -954,6 +1008,8 @@ class ArenaHandler(BaseHTTPRequestHandler):
     home_page = "index.html"
 
     def handle_one_request(self):
+        self._pending_json = None
+        self._defer_json = True
         self._response_started = False
         self._transport_failed = False
         self._transport_error = None
@@ -966,6 +1022,14 @@ class ArenaHandler(BaseHTTPRequestHandler):
                 self._transport_failure(error)
             else:
                 raise
+        finally:
+            # do_GET/do_POST have left every economic/management lock. Slow
+            # sockets must not retain room locks or admitted trading tickets.
+            self._defer_json = False
+            pending = self._pending_json
+            self._pending_json = None
+            if pending is not None and not self._response_started:
+                self._emit_json(*pending)
 
     def send_response(self, code, message=None):
         if getattr(self, "_response_started", False):
@@ -999,9 +1063,15 @@ class ArenaHandler(BaseHTTPRequestHandler):
 
     def _json(self, status: int, payload: dict, *, retry_after: int | None = None) -> None:
         self._release_arrival()
-        if getattr(self, "_response_started", False):
+        if getattr(self, "_response_started", False) or getattr(self, "_pending_json", None) is not None:
             return
         data = json.dumps(payload, ensure_ascii=False, allow_nan=False).encode("utf-8")
+        if getattr(self, "_defer_json", False):
+            self._pending_json = (status, data, retry_after)
+            return
+        self._emit_json(status, data, retry_after)
+
+    def _emit_json(self, status, data, retry_after):
         self.send_response(status)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Cache-Control", "no-store")
@@ -1097,10 +1167,79 @@ class ArenaHandler(BaseHTTPRequestHandler):
                         return
         raise PermissionError("账号无权进入当前培训房间")
 
+    def _room_events(self, parts, management=False):
+        # Authentication uses headers, never URL tokens. No room/network lock
+        # survives a wait or a socket write. Reconnect always requires snapshot.
+        room_id = parts[2]
+        token = self._access_token()
+        def authorize(nonblocking=False):
+            if not ROOM_LOCK.acquire(blocking=not nonblocking):
+                return False
+            acquired_management = False
+            try:
+                acquired_management = MANAGEMENT_LOCK.acquire(blocking=not nonblocking)
+                if not acquired_management:
+                    return False
+                if management:
+                    data = MANAGEMENT.read()
+                    account = MANAGEMENT.authenticate(data, token)
+                    from .world_api import resolve
+                    return resolve(sys.modules[__name__], room_id, account, data)
+                room = self._room(parts)
+                room.authenticate(token)
+                self._check_managed_room(room_id, token)
+                return room
+            finally:
+                if acquired_management:MANAGEMENT_LOCK.release()
+                ROOM_LOCK.release()
+        authorize()
+        if not LIVE_EVENTS.acquire(room_id):
+            self._json(429, {"error": "实时连接数量已满，请稍后重连"}, retry_after=2)
+            return
+        try:
+            self.connection.settimeout(15)
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Accel-Buffering", "no")
+            self.send_header("Connection", "close")
+            self.end_headers()
+            self.close_connection = True
+            previous = LIVE_EVENTS.cursor(room_id)
+            if not self._write(f'id: {previous}\nevent: resync\ndata: {{}}\n\n'.encode()):
+                return
+            self.wfile.flush()
+            while not CLOCK_STOP.is_set():
+                current = LIVE_EVENTS.wait(room_id, previous)
+                if current != previous and not authorize(nonblocking=True):
+                    if not self._write(b': waiting-for-committed-view\n\n'):
+                        return
+                    self.wfile.flush()
+                    CLOCK_STOP.wait(.25)
+                    continue
+                packet = (f'id: {current}\nevent: changed\ndata: {{}}\n\n'
+                          if current != previous else ': heartbeat\n\n')
+                if not self._write(packet.encode()):
+                    return
+                self.wfile.flush()
+                previous = current
+        except (OSError, PermissionError, ValueError):
+            # End stream; the next authenticated reconnect returns normal status.
+            self.close_connection = True
+        finally:
+            LIVE_EVENTS.release(room_id)
+
     def do_GET(self) -> None:
         try:
             parts = self._parts()
             query = parse_qs(urlparse(self.path).query)
+            if parts == ["api", "manage", "events"]:
+                rid = query.get("room_id", [""])[0]
+                self._room_events(["api", "rooms", rid, "events"], management=True)
+                return
+            if len(parts) == 4 and parts[:2] == ["api", "rooms"] and parts[3] == "events":
+                self._room_events(parts)
+                return
             if parts == ["api", "display"]:
                 with ROOM_LOCK, MANAGEMENT_LOCK:
                     data = MANAGEMENT.read()
@@ -1119,6 +1258,16 @@ class ArenaHandler(BaseHTTPRequestHandler):
                 return
             if parts == ["api", "manage", "bootstrap"]:
                 self._json(200, {"required": not bool(MANAGEMENT.read()["accounts"])})
+            elif parts == ["api", "manage", "preseason"]:
+                with ROOM_LOCK, MANAGEMENT_LOCK:
+                    data = MANAGEMENT.read()
+                    account = MANAGEMENT.authenticate(data, self._access_token())
+                    rid = query.get("room_id", [account.get("room_id") if account["role"] == "member" else data["room_id"]])[0]
+                    from .world_api import resolve, identity
+                    room = resolve(sys.modules[__name__], rid, account, data)
+                    _, actor = identity(room, rid, account, data)
+                    from .preseason import snapshot as preseason_snapshot
+                    self._json(200, preseason_snapshot(room, actor, account["role"] in {"admin", "super_admin"}))
             elif parts == ["api", "manage", "overview"]:
                 with ROOM_LOCK, MANAGEMENT_LOCK:
                     data = MANAGEMENT.read()
@@ -1147,9 +1296,10 @@ class ArenaHandler(BaseHTTPRequestHandler):
                                      "participants": sum(seat.is_human for seat in room.seats.values()),
                                      "subjects": len(room.seats), "rules_version": room.rules.version,
                                      "scenario": room.physical_options.get("scenario", "normal"), "npc_enabled": room.npc_enabled,
-                                     "npc_mode": "enterprise" if room.uses_enterprise_arrivals else "baseline",
+                                     "npc_mode": "enterprise" if room.physical_options.get("npc_policy") == "enterprise-reconstruction-v1" else "baseline",
                                      "physical_quantity_multiplier": room.roster_settings.get("physical_quantity_multiplier", 1),
-                                     "clock": room.clock.snapshot(), "clock_cursor": room.clock_cursor()}
+                                     "clock": room.clock.snapshot(), "clock_cursor": room.clock_cursor(),
+                                     "preseason": {"enabled": room.preseason["enabled"], "phase": room.preseason["phase"]}}
                     payload = {"account": MANAGEMENT.public_account(account), "room": room_info,
                                "seat": None, "room_session": None}
                     if account["role"] in {"admin", "super_admin"}:
@@ -1314,8 +1464,31 @@ class ArenaHandler(BaseHTTPRequestHandler):
             room_id = parts[3]
         with ARRIVAL_GATE.lock:
             room = ROOMS.get(room_id)
-            if room is None or not room.uses_enterprise_arrivals or not room.started or room.finished:
+            if room is None:
                 return
+            action = parts[-1]
+            if parts[:2] == ["api", "rooms"]:
+                allowed = {"start", "advance", "tick", "ai-round", "auction-clear", "clock-pause", "clock-resume", "clock-step", "clock-end-trading", "orders", "orders-batch", "cancel", "cancel-period", "production-plan", "generation-plan", "curtail", "auction-submit", "auction-cancel"}
+                if action not in allowed:
+                    return
+                token = self._access_token()
+                is_host, seat_id = room.authenticate(token)
+                self._check_managed_room(room_id, token)
+                host_only = {"start", "advance", "tick", "ai-round", "auction-clear", "clock-pause", "clock-resume", "clock-step", "clock-end-trading"}
+                if action in host_only and not is_host or action not in host_only and seat_id is None:
+                    raise PermissionError("当前身份无权执行该操作")
+            else:
+                allowed = {"start", "advance", "ai-round", "clock-pause", "clock-resume", "clock-step", "clock-end-trading", "orders", "cancel", "plan"}
+                if action not in allowed:
+                    return
+                data = MANAGEMENT.read()
+                account = MANAGEMENT.authenticate(data, self._access_token())
+                from .world_api import identity
+                _, seat_id = identity(room, room_id, account, data)
+                if action in {"orders", "cancel", "plan"}:
+                    if seat_id is None:raise PermissionError("请选择本人主体")
+                elif account["role"] not in {"admin", "super_admin"}:
+                    raise PermissionError("只有组织者可以控制时钟")
             ticket = ARRIVAL_GATE.admit(room_id,
                 lambda now: capture_frame(room, now, ARRIVAL_RESERVED.get(room_id)))
         self._ingress_ticket = ticket
@@ -1350,7 +1523,7 @@ class ArenaHandler(BaseHTTPRequestHandler):
                 room = TrainingRoom(rules, start_day, seed,
                                     token_hash(host_token), token_hash(invite_code),
                                     body.get("scenario_controls"),
-                                    clock_options=body.get("clock"),
+                                    clock_options=body.get("clock", {"mode":"timed", "preparation_seconds":60, "auto_continue":True}),
                                     horizon_days=body.get("horizon_days"),
                                     training_end_day=date.fromisoformat(body["training_end_day"]) if body.get("training_end_day") else None,
                                     physical_options=body.get("physical_options"))
@@ -1519,6 +1692,7 @@ class ArenaHandler(BaseHTTPRequestHandler):
             if prior_receipt is not None:
                 return 200, deepcopy({**room.snapshot(token), "request_receipt": prior_receipt,
                                       "request_replayed": True})
+            validate_trade_admission(room, action)
             _drain_room_clock(room_id, room)
             if action in {"advance", "tick", "clock-step", "clock-end-trading"}:
                 check_progress_cursor(room, body)
@@ -1732,7 +1906,7 @@ class ArenaHandler(BaseHTTPRequestHandler):
                 if body.get("horizon_days") == 1 and end is None and rules.trading_weekdays_only and start_day.weekday() >= 5:
                     raise ValueError("单交割日训练的起始交易日不能是休市日")
                 options = body.get("physical_options", {})
-                if not isinstance(options, dict) or set(options) - {"scenario", "npc_enabled"}:
+                if not isinstance(options, dict) or set(options) - {"scenario", "npc_enabled", "preseason_auction"}:
                     raise ValueError("合成情景设置无效")
                 from .world_api import SCENARIOS
                 if not isinstance(options.get("scenario", "normal"), str) or options.get("scenario", "normal") not in SCENARIOS:
@@ -1756,7 +1930,7 @@ class ArenaHandler(BaseHTTPRequestHandler):
                 host_token = MANAGEMENT.room_token(data, room_id, account["username"])
                 room = TrainingRoom(load_rules_for_date(start_day), start_day, seed,
                                     token_hash(host_token), token_hash(token_urlsafe(24)),
-                                    clock_options=body.get("clock"),
+                                    clock_options=body.get("clock", {"mode":"timed", "preparation_seconds":60, "auto_continue":True}),
                                     horizon_days=body.get("horizon_days"),
                                     training_end_day=date.fromisoformat(body["training_end_day"]) if body.get("training_end_day") else None,
                                     physical_options=options,
@@ -1792,6 +1966,23 @@ class ArenaHandler(BaseHTTPRequestHandler):
                 else:
                     room.start()
                 self._json(200, {"started": True})
+                return
+            if action in {"preseason-open", "preseason-submit", "preseason-clear"}:
+                if body.get("room_id") != room_id:
+                    raise ValueError("房间已变化，请刷新后确认")
+                from .preseason import open_bidding, submit as submit_preseason, close_bidding, snapshot as preseason_snapshot
+                from .world_api import identity
+                _, actor = identity(room, room_id, account, data)
+                if action != "preseason-submit":
+                    MANAGEMENT.authenticate(data, token, admin=True)
+                elif actor is None:
+                    raise PermissionError("请使用本场已分配主体的成员账号申报")
+                def operation(candidate):
+                    if action == "preseason-open":open_bidding(candidate)
+                    elif action == "preseason-clear":close_bidding(candidate)
+                    else:submit_preseason(candidate, actor, body.get("rows"), body.get("request_id"), body.get("expected_revision"))
+                _clock_candidate(room, room_id, operation, freeze_on_operation_error=False, freeze_on_save_error=False)
+                self._json(200, preseason_snapshot(room, actor, account["role"] in {"admin", "super_admin"}))
                 return
             if action == "permission":
                 MANAGEMENT.authenticate(data, token, admin=True)
@@ -1943,6 +2134,10 @@ class ArenaHandler(BaseHTTPRequestHandler):
             ("static", "display.css"): ("display.css", "text/css; charset=utf-8"),
             ("static", "display.js"): ("display.js", "text/javascript; charset=utf-8"),
             ("manage",): ("manage.html", "text/html; charset=utf-8"),
+            ("preseason",): ("preseason.html", "text/html; charset=utf-8"),
+            ("static", "preseason.js"): ("preseason.js", "text/javascript; charset=utf-8"),
+            ("static", "preseason.css"): ("preseason.css", "text/css; charset=utf-8"),
+            ("static", "preseason-workbook.js"): ("preseason-workbook.js", "text/javascript; charset=utf-8"),
             ("login",): ("login.html", "text/html; charset=utf-8"),
             ("world",): ("world.html", "text/html; charset=utf-8"),
             ("world", "trade"): ("world-trade.html", "text/html; charset=utf-8"),
@@ -1961,6 +2156,7 @@ class ArenaHandler(BaseHTTPRequestHandler):
             ("static", "simulation-v2.js"): ("simulation-v2.js", "text/javascript; charset=utf-8"),
             ("static", "room.css"): ("room.css", "text/css; charset=utf-8"),
             ("static", "room-business.css"): ("room-business.css", "text/css; charset=utf-8"),
+            ("static", "room-live.js"): ("room-live.js", "text/javascript; charset=utf-8"),
             ("static", "room.js"): ("room.js", "text/javascript; charset=utf-8"),
             ("static", "room-pages.js"): ("room-pages.js", "text/javascript; charset=utf-8"),
             ("static", "manage.css"): ("manage.css", "text/css; charset=utf-8"),

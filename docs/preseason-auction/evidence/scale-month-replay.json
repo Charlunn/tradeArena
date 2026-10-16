@@ -1,0 +1,13 @@
+{
+  "exact": true,
+  "seconds": 3331.827515896999,
+  "hashes": {
+    "preseason": "2797caf97a8a8e28e82672f22c9906739412c560a0b2d6966eb072750ff16bd3",
+    "opening": "96eaf5652fe2235227f3f189fbe454f6979b0044e3ae588cce822cc292a12d05",
+    "market": "b89de6c3700f09bf11132a256a688f9a483380182ac40909e725f561d7d875a4",
+    "day_ahead": "55680ec2839218440393570c9083ec24d176dbbc38f82a14cbf2a1590db8f6cc",
+    "ledger": "d61ad0f8d162c61900e797d95df4a4048cd586325ccd973bdf0c7ec18888cfdc"
+  },
+  "engine_fingerprint": "85563464d4afba570d0139926ea4e37c4ce10765ad1036cf7a8d2386ab8dd741",
+  "peak_rss_kib": 5831876
+}

@@ -1,0 +1,38 @@
+name: Packaged-runtime full month verification
+on:
+  push:
+    branches: [feature/live-market-readiness]
+    paths: [tests/verify_live_month.py, .github/workflows/live-month.yml, arena/npc_arrivals.py]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  month:
+    runs-on: windows-latest
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13.5'
+      - name: Install exact portable dependencies
+        run: python -m pip install numpy==2.2.4 scipy==1.15.3
+      - name: Verify whole month and authoritative replay
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force output/live-month-windows | Out-Null
+          python -u tests/verify_live_month.py 2>&1 | Tee-Object output/live-month-windows/run.log
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Preserve verification evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: live-month-packaged-runtime
+          path: |
+            output/live-month-windows/runtime.json
+            output/live-month-windows/simulation.json
+            output/live-month-windows/replay.json
+            output/live-month-windows/mismatch.json
+            output/live-month-windows/run.log

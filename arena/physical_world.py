@@ -222,7 +222,16 @@ class PhysicalWorld:
         m = self.production[key]
         signature = (key,day,curtail,m.plans.get(day),m.recovery_targets.get(day),len(m.curtailments))
         if signature not in self._production_cache:
-            self._production_cache[signature] = m.actual_breakdown(day, apply_curtail=curtail)
+            # Signature-specific derived arrays are read-only; sharing frozen values
+            # avoids copying every factory's full-day profile on each order.
+            # With no curtailment on this date, both views are exactly the same.
+            # Keep both full signatures so a later event/plan invalidates them.
+            equivalent = not any(event.day == day for event in m.curtailments)
+            other = (key,day,not curtail,m.plans.get(day),m.recovery_targets.get(day),len(m.curtailments))
+            if equivalent and other in self._production_cache:
+                self._production_cache[signature] = self._production_cache[other]
+            else:
+                self._production_cache[signature] = immutable_record(m.actual_breakdown(day, apply_curtail=curtail))
         return self._production_cache[signature]
 
     def propose(self, day, point, generation_plans):
