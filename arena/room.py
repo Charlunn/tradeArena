@@ -513,9 +513,21 @@ class TrainingRoom:
 
     def _initial_contract_forecast(self, seat_id, day, hour):
         subject = self.participants[seat_id]
-        if subject.kind == "generator":
-            return self._forecast(seat_id, day, hour)
         cache=getattr(self,'_opening_baseline_cache',None)
+        if cache is not None and cache.get('day') != day:
+            cache.clear();cache.update(day=day,curves={},generators={})
+        if subject.kind == "generator":
+            asset = self.physical.assets.get(seat_id)
+            if cache is None or subject.profile_id or asset is None:
+                return self._forecast(seat_id, day, hour)
+            # During this synchronous construction the world issuance/controls
+            # are fixed. Generic generator forecasts depend only on archetype,
+            # capacity and hour; apply each actor's private plan afterwards.
+            signature = (subject.archetype,asset['capacity_mw'],hour)
+            forecasts = cache['generators']
+            if signature not in forecasts:
+                forecasts[signature] = self.physical.forecast_hourly(subject,day,hour)
+            return round(forecasts[signature] * self.generation_plans.get((seat_id,day),1.),4)
         def baseline(client):
             if cache is None:
                 return self.production[client].baseline_hourly(day,hour)

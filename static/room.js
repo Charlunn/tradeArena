@@ -696,6 +696,8 @@ async function restoreRoomSession() {
   if(isLeaving())return;
   const managementToken=sessionStorage.getItem('arena-management-token');
   if (!managementToken) { location.replace('/login'); return; }
+  // Public rule metadata is independent of authenticated room resolution.
+  const metadataRead=api('/api/meta',undefined,null).catch(()=>null);
   try {
     let session;
     try { session=JSON.parse(localStorage.getItem(STORAGE)||'null'); } catch {}
@@ -729,7 +731,7 @@ async function restoreRoomSession() {
     if (!session?.id || !session?.token) { location.replace('/manage?room=missing'); return; }
     if(requestedRoom&&session.id!==requestedRoom){notice('当前账号没有该训练房间的交易席位。',true);return;}
     saveSession(session);
-    try { state.meta=await api('/api/meta'); } catch { state.meta=null; }
+    state.meta=await metadataRead;
     await refresh();
     state.stopLive?.();
     state.stopLive=window.connectRoomLive({session:state.session,refresh,blocked:()=>isLeaving()||state.busy,
