@@ -66,7 +66,7 @@ with TemporaryDirectory(prefix='live-ui-') as td:
   room.assign_seat(actor,user,token_hash(management.room_token(data,rid,user)))
  
  if args.selection:
-  for username in ['chooser1','chooser2']:
+  for username in ['chooser1','chooser2','chooser3']:
    management.create_account(data,username,'fixture-password-123',username,'member','self')
    data['accounts'][username]['room_id']=rid
  management.save(data);server.save_room(rid,room,directory=root/'rooms')

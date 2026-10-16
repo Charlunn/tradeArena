@@ -124,18 +124,19 @@
     if(room){$('room-id').textContent=room.id;$('room-state').textContent=room.finished?'已结束':room.started?'进行中':'待开赛';$('room-details').textContent=`训练范围 ${room.start_day} 至 ${room.training_end_day||room.month_end} · 情景 ${{normal:'正常供需',cloudy:'多云新能源',outage:'火电检修/故障',congested:'线路受限',tight:'故障与线路受限',light_load:'低负荷'}[room.scenario]||'未记录'} · NPC ${room.npc_enabled===false?'关闭':room.npc_mode==='enterprise'?'企业计划（试验）':'基础策略'} · 合成规模 ${room.physical_quantity_multiplier||1} 倍 · 当前第 ${room.current_point}/96 点 · 已认领 ${room.participants} 人 · 合成主体 ${room.subjects} 个 · 规则 ${room.rules_version}`;$('start-room').hidden=room.started||room.finished;renderClock(room);}
     if(structureChanged){
     if(assignPreview.length){clearAssignPreview();message('成员或主体状态已更新，请重新生成批量分配预览。');}
-    const drafts=new Map([...$('members-body').querySelectorAll('tr[data-user]')].map(row=>[row.dataset.user,{checked:row.querySelector('.bulk-member')?.checked,kind:row.querySelector('.assign-kind')?.value,search:row.querySelector('.assign-search')?.value,seat:row.querySelector('.assign-select')?.value,focus:row.contains(document.activeElement)?document.activeElement.className:null,selection:document.activeElement.selectionStart}]));
+    const drafts=new Map([...$('members-body').querySelectorAll('tr[data-user]')].map(row=>[row.dataset.user,{checked:row.querySelector('.bulk-member')?.checked,kind:row.querySelector('.assign-kind')?.value,category:row.querySelector('.assign-category')?.value,size:row.querySelector('.assign-size')?.value,focus:row.contains(document.activeElement)?document.activeElement.className:null,selection:document.activeElement.selectionStart}]));
     $('members-body').innerHTML=overview.members.length?overview.members.map(member=>{
       const seat=overview.seats.find(s=>s.id===member.seat_id);
       const canChange=room&&!assignmentLocked&&!member.seat_id&&member.enabled!==false;
       const accountActions=isSuper?`<button type="button" class="reset-account">重置密码</button><button type="button" class="toggle-account">${member.enabled===false?'启用':'停用'}</button>`:'';
-      return `<tr data-user="${safe(member.username)}"><td data-label="选择"><input class="bulk-member" type="checkbox" aria-label="选择 ${safe(member.username)}" ${canChange?'':'disabled'}></td><td data-label="成员账号">${safe(member.username)}</td><td data-label="姓名">${safe(member.name)}</td><td data-label="主体分配方式">${member.seat_id?safe(member.mode==='self'?'成员自选':'管理方指定'):`<select class="mode-select" ${canChange?'':'disabled'}><option value="assigned" ${member.mode==='assigned'?'selected':''}>管理方指定</option><option value="self" ${member.mode==='self'?'selected':''}>成员自选</option></select>`}</td><td data-label="对应主体">${seat?safe(seat.name):member.mode==='self'?'待成员选择':'待指定'}</td><td data-label="状态">${member.enabled===false?'已停用':'正常'}</td><td data-label="操作">${canChange?`<div class="assignment-controls"><select class="assign-kind" aria-label="${safe(member.username)} 的任务身份"><option value="">全部身份</option><option value="generator">发电企业</option><option value="industrial">用电企业</option><option value="retailer">售电公司</option><option value="vpp">虚拟电厂</option></select><input class="assign-search" placeholder="名称或编号" aria-label="搜索 ${safe(member.username)} 的主体"><select class="assign-select" aria-label="${safe(member.username)} 的交易主体">${seatOptions()}</select><button type="button" class="assign">指定</button><span class="selected-subject" aria-live="polite"></span></div>`:''}${accountActions||(!canChange?'—':'')}</td></tr>`;
+      return `<tr data-user="${safe(member.username)}"><td data-label="选择"><input class="bulk-member" type="checkbox" aria-label="选择 ${safe(member.username)}" ${canChange?'':'disabled'}></td><td data-label="成员账号">${safe(member.username)}</td><td data-label="姓名">${safe(member.name)}</td><td data-label="主体分配方式">${member.seat_id?safe(member.mode==='self'?'成员自选':'管理方指定'):`<select class="mode-select" ${canChange?'':'disabled'}><option value="assigned" ${member.mode==='assigned'?'selected':''}>管理方指定</option><option value="self" ${member.mode==='self'?'selected':''}>成员自选</option></select>`}</td><td data-label="对应主体">${seat?safe(seat.name):member.mode==='self'?'待成员选择':'待指定'}</td><td data-label="状态">${member.enabled===false?'已停用':'正常'}</td><td data-label="操作">${canChange?`<div class="assignment-controls"><select class="assign-kind" aria-label="${safe(member.username)} 的任务身份"><option value="">全部身份</option><option value="generator">发电企业</option><option value="industrial">用电企业</option><option value="retailer">售电公司</option><option value="vpp">虚拟电厂</option></select><select class="assign-category" aria-label="${safe(member.username)} 的类型或行业"><option value="">请选择类型或行业</option></select><select class="assign-size" aria-label="${safe(member.username)} 的规模"><option value="">请选择规模</option></select><button type="button" class="assign">按条件分配</button><span class="selected-subject" aria-live="polite"></span></div>`:''}${accountActions||(!canChange?'—':'')}</td></tr>`;
     }).join(''):'<tr><td colspan="7">暂无成员。创建账号后即可安排交易主体。</td></tr>';
     for(const row of $('members-body').querySelectorAll('tr[data-user]')){
       const draft=adminDraftRoom===room?.id?drafts.get(row.dataset.user):null;if(!draft)continue;
       const box=row.querySelector('.bulk-member');if(box&&!box.disabled)box.checked=!!draft.checked;
-      const kind=row.querySelector('.assign-kind'),search=row.querySelector('.assign-search'),select=row.querySelector('.assign-select');
-      if(kind&&search&&select){kind.value=draft.kind||'';search.value=draft.search||'';const valid=overview.seats.some(s=>s.id===draft.seat&&s.available);select.innerHTML=seatOptions(search.value.trim(),valid?draft.seat:'','',kind.value);select.value=valid?draft.seat:'';row.querySelector('.selected-subject').textContent=select.value&&select.selectedOptions[0]?'当前选择：'+select.selectedOptions[0].textContent:draft.seat?'原选主体已不可用，请重新选择。':'';}
+      const kind=row.querySelector('.assign-kind');
+      if(kind){kind.value=draft.kind||'';refreshAdminCategories(row,draft.category,draft.size);}
+
       if(draft.focus){const focus=[...row.querySelectorAll('input,select')].find(el=>el.className===draft.focus&&!el.disabled);if(focus){focus.focus({preventScroll:true});if(focus.type==='text'&&draft.selection!=null)focus.setSelectionRange(draft.selection,draft.selection);}}
     }
     adminDraftRoom=room?.id;
@@ -348,8 +349,28 @@
     catch(error){message(error.message);if(!isLeaving())e.target.disabled=false;}
   };
   $('members-body').onchange=async e=>{if(!e.target.matches('.mode-select'))return;const tr=e.target.closest('tr');try{await api('/api/manage/permission',{username:tr.dataset.user,mode:e.target.value});message('主体权限已更新。');await load();}catch(error){message(error.message);await load();}};
-  $('members-body').oninput=e=>{if(e.target.matches('.assign-search,.assign-kind')){const row=e.target.closest('tr');row.querySelector('.assign-select').innerHTML=seatOptions(row.querySelector('.assign-search').value.trim(),'','',row.querySelector('.assign-kind').value);row.querySelector('.selected-subject').textContent='';}};
-  $('members-body').onclick=async e=>{if(e.target.matches('.reset-account,.toggle-account')){await accountAction(e);return;}if(!e.target.matches('.assign'))return;const tr=e.target.closest('tr'),seat_id=tr.querySelector('.assign-select').value;if(!seat_id){message('请先选择主体。');return;}try{await api('/api/manage/assign',{username:tr.dataset.user,seat_id});message('主体已分配。');await load();}catch(error){message(error.message);}};
+  function refreshAdminCategories(row,categoryValue='',sizeValue=''){
+    const kind=row.querySelector('.assign-kind').value,category=row.querySelector('.assign-category'),size=row.querySelector('.assign-size');
+    const seats=(overview.seats||[]).filter(s=>s.available&&s.kind===kind),groups=new Map(seats.map(s=>[s.archetype,s.category_name||s.archetype]));
+    category.innerHTML='<option value="">请选择类型或行业</option>'+[...groups].map(([key,label])=>`<option value="${safe(key)}">${safe(label)}</option>`).join('');category.value=groups.has(categoryValue)?categoryValue:'';
+    const candidates=seats.filter(s=>s.archetype===category.value),sizes=['大型','中大型','中型','小型'].filter(v=>candidates.some(s=>s.size===v));
+    size.innerHTML='<option value="">请选择规模</option>'+sizes.map(v=>`<option value="${safe(v)}">${safe(v)} · ${candidates.filter(s=>s.size===v).length} 个</option>`).join('');size.value=sizes.includes(sizeValue)?sizeValue:'';
+    row.querySelector('.selected-subject').textContent=size.value?'确认后系统分配一个符合条件的空闲主体':'';
+  }
+  $('members-body').addEventListener('change',e=>{
+    if(e.target.matches('.assign-kind,.assign-category,.assign-size')){
+      const row=e.target.closest('tr');refreshAdminCategories(row,e.target.matches('.assign-kind')?'':row.querySelector('.assign-category').value,e.target.matches('.assign-size')?row.querySelector('.assign-size').value:'');
+    }
+  });
+  $('members-body').onclick=async e=>{
+    if(e.target.matches('.reset-account,.toggle-account')){await accountAction(e);return;}
+    if(!e.target.matches('.assign')||e.target.disabled)return;
+    const tr=e.target.closest('tr'),criteria={kind:tr.querySelector('.assign-kind').value,archetype:tr.querySelector('.assign-category').value,size:tr.querySelector('.assign-size').value};
+    if(Object.values(criteria).some(v=>!v)){message('请选择身份、类型或行业及规模。');return;}
+    e.target.disabled=true;
+    try{await api('/api/manage/assign',{username:tr.dataset.user,criteria});message('主体已分配。');await load();}
+    catch(error){message(error.message+'；请核对当前分配状态。');await load();e.target.disabled=false;}
+  };
   const annotationValues={strategy_intent:[['hedge','套保'],['rebalance','调整持仓'],['liquidity','提供流动性'],['speculate','投机'],['unknown','无法判断']],decision_quality:[['sound','合理'],['questionable','需复核'],['poor','明显欠妥'],['uncertain','无法判断']],market_regime:[['scarce','供给偏紧'],['balanced','大体平衡'],['surplus','供给偏松'],['uncertain','无法判断']],anomaly:[['yes','异常'],['no','正常'],['uncertain','无法判断']]};
   function renderAnnotationValues(){$('annotation-value').innerHTML=annotationValues[$('annotation-key').value].map(([value,label])=>`<option value="${value}">${label}</option>`).join('');}
   $('annotation-key').onchange=renderAnnotationValues;renderAnnotationValues();
