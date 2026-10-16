@@ -111,9 +111,13 @@ class ArrivalQueue:
     def __deepcopy__(self, memo):
         # The admission index maps immutable event IDs to immutable digests.
         # Copy its container directly; keep general deepcopy for extensions.
-        from copy import deepcopy
+        from copy import deepcopy, _reconstruct
+        if type(self) is not ArrivalQueue:
+            reduced = self.__reduce_ex__(4)
+            return self if isinstance(reduced, str) else _reconstruct(self, memo, *reduced)
         result = object.__new__(type(self))
         memo[id(self)] = result
+        memo[id(self.__dict__)] = result.__dict__
         for key, value in self.__dict__.items():
             if (key == "_seen" and type(value) is dict and
                     all(type(k) is str and type(v) is str for k, v in value.items())):

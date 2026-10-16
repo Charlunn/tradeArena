@@ -42,3 +42,14 @@ sub=QueueSlot(73,date(2026,10,1));sub._QueueSlot__state=[]
 copied=deepcopy(sub);copied._QueueSlot__state.append(1)
 assert sub._QueueSlot__state==[]
 print({'queue_copy_isolation':True,'aliases':True,'mutable_fallback':True,'private_slots':True})
+
+q.state=q.__dict__
+copied=deepcopy(q)
+assert copied.state is copied.__dict__
+class StateQueue(ArrivalQueue):
+ def __getstate__(self):
+  return {**self.__dict__,'transformed':True}
+ def __setstate__(self,state):
+  self.__dict__.update(state)
+sub=StateQueue(1,date(2026,10,1));assert deepcopy(sub).transformed is True
+print({'attribute_dictionary_alias':True,'subclass_reduction':True})
