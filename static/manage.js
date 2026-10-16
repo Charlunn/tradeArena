@@ -79,8 +79,8 @@
     const aliases={buy:'买方 买入 购电',sell:'卖方 卖出 发电',both:'买方 卖方 买入 卖出 双向'};
     const seats=(overview.seats||[]).filter(s=>s.available || s.id===current);
     const matches=seats.filter(s=>(!kind||s.kind===kind)&&(!direction||s.side===direction||s.side==='both')&&(!query || `${s.id} ${s.name} ${s.kind} ${kindNames[s.kind]||''} ${aliases[s.side]||''}`.toLowerCase().includes(query.toLowerCase())));
-    const limited=matches.slice(0,100);
-    const hint=matches.length>100?`<option disabled>显示前100个 / 共${matches.length}个；先选任务身份，再搜索名称或编号</option>`:'';
+    const limited=matches;
+    const hint='';
     return '<option value="">选择主体</option>'+hint+limited.map(s=>`<option value="${safe(s.id)}">${safe(s.name)} · ${safe(kindNames[s.kind]||s.kind)} · ${safe(directionNames[s.side]||'')} · ${safe(s.id)}</option>`).join('');
   }
   function renderAdmin() {
@@ -179,7 +179,7 @@
     $('waiting-title').textContent=!overview.room?'等待组织者建房':overview.room.started?'本局已开赛，尚无主体':'等待组织者指定主体';
     $('waiting-help').textContent=!overview.room?'房间创建后会自动更新。':overview.room.started?'本局无法补选主体，请联系组织者安排下一局。':'主体分配后会自动显示入口，无需反复登录。';
     $('member-enter').hidden=!overview.room_session||(overview.room?.preseason?.enabled&&overview.room.preseason.phase!=='cleared');
-    if(!$('self-panel').hidden){const chosen=$('self-seat').value;if(document.activeElement!==$('self-seat')){$('self-seat').innerHTML=seatOptions($('seat-search').value.trim(),'', $('self-direction').value,$('self-kind').value);$('self-seat').value=chosen;if(chosen&&!$('self-seat').value)message('刚才选择的主体已不可用，请重新选择空闲主体。');} updateSelfDescription(); }
+    if(!$('self-panel').hidden)refreshSelfCategories();
   }
   function load(fresh=false) {
     if(isLeaving())return Promise.resolve(false);
@@ -396,14 +396,34 @@
     }else{$('annotation-target').textContent=`决策 ${selectedDecisionId}`;$('annotation-form').hidden=false;$('annotation-form').scrollIntoView({block:'nearest'});}
   };
   $('annotation-form').onsubmit=async e=>{e.preventDefault();if(!selectedDecisionId)return;try{await api('/api/manage/annotate-decision',{room_id:$('decision-room').value,decision_id:selectedDecisionId,label_key:$('annotation-key').value,label_value:$('annotation-value').value,confidence:Number($('annotation-confidence').value),rationale:$('annotation-rationale').value.trim()});message('人工标注已保存。');$('annotation-rationale').value='';await loadDecisionReport();}catch(error){message(error.message);}};
-  function updateSelfDescription(){const option=$('self-seat').selectedOptions?.[0];if($('self-selection'))$('self-selection').textContent=$('self-seat').value?'当前选择：'+option.textContent:'';}
-  $('self-seat').onchange=updateSelfDescription;
+  function refreshSelfCategories(){
+    const seats=(overview?.seats||[]).filter(s=>s.available),kind=$('self-kind').value;
+    const category=$('self-archetype'),size=$('self-size'),previousCategory=category.value,previousSize=size.value;
+    const kinds=seats.filter(s=>s.kind===kind),groups=new Map();
+    kinds.forEach(s=>groups.set(s.archetype,s.category_name||s.archetype));
+    category.innerHTML='<option value="">请选择类型或行业</option>'+[...groups].map(([key,label])=>`<option value="${safe(key)}">${safe(label)}</option>`).join('');
+    category.value=groups.has(previousCategory)?previousCategory:'';category.disabled=!kind;
+    const matching=kinds.filter(s=>s.archetype===category.value),sizes=['大型','中大型','中型','小型'].filter(v=>matching.some(s=>s.size===v));
+    size.innerHTML='<option value="">请选择规模</option>'+sizes.map(v=>`<option value="${safe(v)}">${safe(v)} · 可分配 ${matching.filter(s=>s.size===v).length} 个</option>`).join('');
+    size.value=sizes.includes(previousSize)?previousSize:'';size.disabled=!category.value;
+    const count=matching.filter(s=>s.size===size.value).length;
+    $('claim-seat').disabled=claimingSubject||!count;
+    $('self-selection').textContent=count?`符合条件的空闲主体共 ${count} 个，确认后由系统分配一个；本场不可更换。`:kind&&!groups.size?'该身份暂无可分配主体，请选择其他身份。':'请选择身份、类型或行业及规模。';
+  }
   $('members-body').addEventListener('change',event=>{if(event.target.matches('.assign-select')){const option=event.target.selectedOptions?.[0];event.target.closest('.assignment-controls').querySelector('.selected-subject').textContent=event.target.value?'当前选择：'+option.textContent:'';}});
-  const refreshSelfSeats=()=>{$('self-seat').innerHTML=seatOptions($('seat-search').value.trim(),'', $('self-direction').value,$('self-kind').value);updateSelfDescription();};
-  $('seat-search').oninput=refreshSelfSeats;
-  $('self-direction').onchange=refreshSelfSeats;
-  $('self-kind').onchange=refreshSelfSeats;
-  $('claim-seat').onclick=async()=>{const seat_id=$('self-seat').value;if(!seat_id){message('请先选择主体。');return;}try{await api('/api/manage/claim',{seat_id});message('主体已确认。');await load();}catch(error){message(error.message);}};
+  $('self-kind').onchange=()=>{$('self-archetype').value='';$('self-size').value='';refreshSelfCategories();};
+  $('self-archetype').onchange=()=>{$('self-size').value='';refreshSelfCategories();};
+  $('self-size').onchange=refreshSelfCategories;
+  let claimingSubject=false;
+  $('claim-seat').onclick=async()=>{
+    if(claimingSubject)return;
+    const criteria={kind:$('self-kind').value,archetype:$('self-archetype').value,size:$('self-size').value};
+    if(Object.values(criteria).some(v=>!v)){message('请先选择身份、类型或行业及规模。');return;}
+    claimingSubject=true;$('claim-seat').disabled=true;
+    try{const result=await api('/api/manage/claim',{criteria});message('已分配：'+result.seat.name);await load();}
+    catch(error){message(error.message+'；请先核对当前主体状态。');await load();}
+    finally{claimingSubject=false;if(!$('self-panel').hidden)refreshSelfCategories();}
+  };
   const usableStart=value=>{const day=new Date(value+'T00:00:00Z');while([0,6].includes(day.getUTCDay()))day.setUTCDate(day.getUTCDate()+1);return day.toISOString().slice(0,10);};
   let createDateEdited=false;$('start-day').addEventListener('input',()=>{createDateEdited=true;});
   const now=new Date();$('start-day').value=usableStart(now.toISOString().slice(0,10));syncCreateFields();

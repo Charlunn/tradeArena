@@ -40,6 +40,7 @@ from .npc_arrivals import POINT, CLOSE
 from .live_events import LiveEvents
 from . import request_receipts
 from .spot_rules import load_spot_rules_for_date
+from .subject_selection import describe as describe_subject, allocate as allocate_subject
 from .roster import roster_snapshot
 from .presets import month_preset, monthly_presets, scenario_controls as preset_controls
 
@@ -1316,7 +1317,7 @@ class ArenaHandler(BaseHTTPRequestHandler):
                             payload["administrators"] = [MANAGEMENT.public_account(item)
                                 for item in data["accounts"].values() if item["role"] in {"admin", "super_admin"}]
                         payload["seats"] = [{"id": s.id, "name": s.name, "kind": s.kind,
-                                             "side": s.side, "available": s.claimable and not s.is_human}
+                                             **describe_subject(s), "side": s.side, "available": s.claimable and not s.is_human}
                                             for s in room.seats.values() if s.claimable] if room else []
                     elif room:
                         from .world_api import identity
@@ -1336,7 +1337,7 @@ class ArenaHandler(BaseHTTPRequestHandler):
                             payload["room_session"] = {"id": room_id, "token": room_token, "host": False}
                         elif account["mode"] == "self" and not room.started:
                             payload["seats"] = [{"id": s.id, "name": s.name, "kind": s.kind,
-                                                 "side": s.side, "available": True} for s in room.seats.values()
+                                                 **describe_subject(s), "side": s.side, "available": True} for s in room.seats.values()
                                                 if s.claimable and not s.is_human]
                     self._json(200, payload)
             elif parts in (["api", "manage", "rooms"], ["api", "manage", "decision-report"],
@@ -2049,7 +2050,8 @@ class ArenaHandler(BaseHTTPRequestHandler):
                         raise PermissionError("此账号没有自选主体权限")
                 if member["seat_id"]:
                     raise ValueError("成员已有主体")
-                seat_id = body["seat_id"]
+                seat_id = (allocate_subject(room, body["criteria"], member["username"])
+                           if "criteria" in body else body["seat_id"])
                 seat_token = MANAGEMENT.room_token(data, room_id, member["username"])
                 room.assign_seat(seat_id, member["name"], token_hash(seat_token))
                 room.trace(seat_id, "organizer" if action == "assign" else "human",
