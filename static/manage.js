@@ -351,8 +351,8 @@
     if(e.target.id!=='confirm-bulk-assign'||!assignPreview.length)return;
     if(new Set(assignPreview.map(row=>row.seat_id)).size!==assignPreview.length){message('同一个主体不能分配给多个成员。');return;}
     e.target.disabled=true;
-    try{const result=await api('/api/manage/assign-bulk',{assignments:assignPreview});clearAssignPreview();message(`已为 ${result.count} 个成员分配主体。`);await load();}
-    catch(error){message(error.message);if(!isLeaving())e.target.disabled=false;}
+    try{const result=await api('/api/manage/assign-bulk',{room_id:overview.room.id,assignments:assignPreview});clearAssignPreview();message(`已为 ${result.count} 个成员分配主体。`);await load(true);}
+    catch(error){clearAssignPreview();message(error.message+'；请重新核对空闲主体后生成预览。');await load(true);}
   };
   $('members-body').onchange=async e=>{if(!e.target.matches('.mode-select'))return;const tr=e.target.closest('tr');try{await api('/api/manage/permission',{username:tr.dataset.user,mode:e.target.value});message('主体权限已更新。');await load();}catch(error){message(error.message);await load();}};
   function refreshAdminCategories(row,categoryValue='',sizeValue=''){
@@ -374,8 +374,8 @@
     const tr=e.target.closest('tr'),criteria={kind:tr.querySelector('.assign-kind').value,archetype:tr.querySelector('.assign-category').value,size:tr.querySelector('.assign-size').value};
     if(Object.values(criteria).some(v=>!v)){message('请选择身份、类型或行业及规模。');return;}
     e.target.disabled=true;
-    try{await api('/api/manage/assign',{username:tr.dataset.user,criteria});message('主体已分配。');await load();}
-    catch(error){message(error.message+'；请核对当前分配状态。');await load();e.target.disabled=false;}
+    try{await api('/api/manage/assign',{room_id:overview.room.id,username:tr.dataset.user,criteria});message('主体已分配。');await load(true);}
+    catch(error){message(error.message+'；请核对当前分配状态。');await load(true);e.target.disabled=false;}
   };
   const annotationValues={strategy_intent:[['hedge','套保'],['rebalance','调整持仓'],['liquidity','提供流动性'],['speculate','投机'],['unknown','无法判断']],decision_quality:[['sound','合理'],['questionable','需复核'],['poor','明显欠妥'],['uncertain','无法判断']],market_regime:[['scarce','供给偏紧'],['balanced','大体平衡'],['surplus','供给偏松'],['uncertain','无法判断']],anomaly:[['yes','异常'],['no','正常'],['uncertain','无法判断']]};
   function renderAnnotationValues(){$('annotation-value').innerHTML=annotationValues[$('annotation-key').value].map(([value,label])=>`<option value="${value}">${label}</option>`).join('');}
@@ -447,8 +447,8 @@
     const criteria={kind:$('self-kind').value,archetype:$('self-archetype').value,size:$('self-size').value};
     if(Object.values(criteria).some(v=>!v)){message('请先选择身份、类型或行业及规模。');return;}
     claimingSubject=true;$('claim-seat').disabled=true;
-    try{const result=await api('/api/manage/claim',{criteria});message('已分配：'+result.seat.name);await load();}
-    catch(error){message(error.message+'；请先核对当前主体状态。');await load();}
+    try{const result=await api('/api/manage/claim',{room_id:overview.room.id,criteria});message('已分配：'+result.seat.name);await load(true);}
+    catch(error){message(error.message+'；请先核对当前主体状态。');await load(true);}
     finally{claimingSubject=false;if(!$('self-panel').hidden)refreshSelfCategories();}
   };
   const usableStart=value=>{const day=new Date(value+'T00:00:00Z');while([0,6].includes(day.getUTCDay()))day.setUTCDate(day.getUTCDate()+1);return day.toISOString().slice(0,10);};

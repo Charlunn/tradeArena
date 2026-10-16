@@ -1952,6 +1952,10 @@ class ArenaHandler(BaseHTTPRequestHandler):
             if not data["room_id"]:
                 raise ValueError("请先创建培训房间")
             room_id = data["room_id"]
+            if action in {"assign", "claim", "assign-bulk"} and body.get("room_id", room_id) != room_id:
+                raise ValueError("当前房间已切换，请刷新确认比赛后重新选择主体")
+            if action == "claim" and account.get("room_id") != room_id:
+                raise PermissionError("此账号不属于当前房间，请联系组织者确认比赛")
             room = self._room(["api", "rooms", room_id])
             if action == "start":
                 MANAGEMENT.authenticate(data, token, admin=True)
