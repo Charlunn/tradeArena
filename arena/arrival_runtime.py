@@ -11,7 +11,10 @@ def capture_frame(room, now, reserved=None):
     waiting for persistence cannot backdate them in front of it.
     """
     if not room.uses_enterprise_arrivals or not room.started or room.finished:
-        return ()
+        phase = room.clock.phase
+        if phase == "trading" and room.clock.running and room.clock._remaining(now) <= 0:
+            phase = "transition"
+        return (room.trading_day.isoformat(), room.current_point, 0, "", phase)
     day = room.trading_day.isoformat()
     point = room.current_point
     if room.clock.phase != "trading" or not 40 <= point < 60:
@@ -38,5 +41,5 @@ def capture_frame(room, now, reserved=None):
 
 def is_due(clock, now):
     """Read only: never consume a deadline before the admission gate allows it."""
-    return (clock.running and clock.phase in {"trading", "delivery"} and
+    return (clock.running and clock.phase in {"preparation", "trading", "delivery"} and
             clock._remaining(now) <= 0)

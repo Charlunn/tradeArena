@@ -35,9 +35,20 @@ with tempfile.TemporaryFile(mode='w+b') as log:
   assert status==200,state
   post=lambda action,body,user='organizer':request('/api/manage/'+action,{'room_id':'fixture00001',**body},tokens[user])
   assert post('preseason-open',{})[0]==200
+  observer=urlopen(Request(f'http://127.0.0.1:{PORT}/api/manage/events?room_id=fixture00001',headers={'Authorization':'Bearer '+tokens['seller']}),timeout=12)
+  while observer.readline()!=b'\n':pass
   row={'product_id':'2026-10:12','quantity_mwh':3,'price_yuan_per_mwh':200}
   for u,p in [('buyer',200),('seller',100)]:
    assert post('preseason-submit',{'rows':[{**row,'price_yuan_per_mwh':p}],'request_id':'first-'+u,'expected_revision':0},u)[0]==200
+  # No room-wide revision signal may reveal another sealed bid's activity.
+  frame=[]
+  while True:
+   line=observer.readline()
+   if line==b'\n':break
+   frame.append(line)
+  assert b'event: changed\n' not in frame,frame
+  assert any(line.startswith(b': heartbeat') for line in frame),frame
+  observer.close()
   assert post('preseason-submit',{'rows':[{**row,'quantity_mwh':99999999}],'request_id':'invalid-buyer','expected_revision':1},'buyer')[0]==400
   status,state=request('/api/manage/preseason?room_id=fixture00001&actor_id=gen_hydro_001&organizer=true',token=tokens['buyer'])
   assert state['organizer'] is False and state['own_bids']['2026-10:12']['price_ticks']==200000
