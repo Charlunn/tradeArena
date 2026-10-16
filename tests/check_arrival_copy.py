@@ -29,3 +29,27 @@ extra=PrivateSlot(1,'tie','event','actor','attention','{}')
 object.__setattr__(extra,'_PrivateSlot__cache',[])
 copy=deepcopy(extra);copy._PrivateSlot__cache.append(1);assert extra._PrivateSlot__cache==[]
 print({'passed':True,'events':4000,'copy_seconds':optimized,'baseline_seconds':normal})
+
+q.alias=q._seen
+copied=deepcopy(q)
+assert copied.alias is copied._seen and copied._seen is not q._seen
+q._seen['mutable-test']=[]
+copied=deepcopy(q);copied._seen['mutable-test'].append(1)
+assert q._seen['mutable-test']==[]
+class QueueSlot(ArrivalQueue):
+ __slots__=('__state',)
+sub=QueueSlot(73,date(2026,10,1));sub._QueueSlot__state=[]
+copied=deepcopy(sub);copied._QueueSlot__state.append(1)
+assert sub._QueueSlot__state==[]
+print({'queue_copy_isolation':True,'aliases':True,'mutable_fallback':True,'private_slots':True})
+
+q.state=q.__dict__
+copied=deepcopy(q)
+assert copied.state is copied.__dict__
+class StateQueue(ArrivalQueue):
+ def __getstate__(self):
+  return {**self.__dict__,'transformed':True}
+ def __setstate__(self,state):
+  self.__dict__.update(state)
+sub=StateQueue(1,date(2026,10,1));assert deepcopy(sub).transformed is True
+print({'attribute_dictionary_alias':True,'subclass_reduction':True})
