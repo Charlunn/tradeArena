@@ -275,6 +275,8 @@ class TrainingRoom:
         self.record_decisions = False
         self.pending_decisions: list[dict] = []
         self.clock = TrainingClock.from_options(clock_options)
+        from .preseason import initialize as initialize_preseason
+        initialize_preseason(self)
 
     def sync_clock(self) -> None:
         """Align the operational clock with the replayable economic cursor."""
@@ -409,8 +411,8 @@ class TrainingRoom:
     def assign_seat(self, seat_id: str, name: str, token_digest: str,
                     telemetry_mode: str = "delayed") -> None:
         """Internal assignment after management authorization or trusted replay."""
-        if self.started:
-            raise ValueError("room has already started")
+        if self.started or (self.preseason["enabled"] and self.preseason["phase"] != "preparation"):
+            raise ValueError("集中竞价开始或正式开赛后不能更换主体")
         if seat_id not in self.seats:
             raise ValueError("unknown room seat")
         seat = self.seats[seat_id]
@@ -431,6 +433,8 @@ class TrainingRoom:
                               "token_digest": token_digest, "telemetry_mode": telemetry_mode})
 
     def start(self) -> None:
+        if self.preseason["enabled"] and self.preseason["phase"] != "cleared":
+            raise ValueError("请先完成集中竞价，允许零申报出清后进入融合")
         if self.started:
             raise ValueError("room has already started")
         self.started = True
@@ -525,6 +529,9 @@ class TrainingRoom:
 
     @property
     def contract_book(self):
+        if self._contract_book is None and self.preseason["enabled"]:
+            from .preseason import opening_book
+            self._contract_book = opening_book(self)
         if self._contract_book is None:
             first = self.start_day.replace(day=1)
             end = self.training_end_day
@@ -915,7 +922,7 @@ class TrainingRoom:
         return placed
 
     def ai_round(self) -> int:
-        if self.uses_enterprise_arrivals:
+        if self.physical_options.get("npc_policy") == "enterprise-reconstruction-v1":
             raise ValueError("NPC attendance follows the shared training clock; advance that clock instead")
         if not self.started or self.finished:
             raise ValueError("room is not trading")
@@ -1629,20 +1636,20 @@ class TrainingRoom:
                 "opening_contract_counterparty":self.opening_contract_counterparty,
                 "training_end_day":self.training_end_day.isoformat(),
                 "own_settlement_adjustments":plain_records(self.settlement_adjustments.get(seat_id,[])),
-                "own_initial_contracts":[deepcopy(r) for r in self.contract_book.records if r["actor_id"]==seat_id],
+                "own_initial_contracts":[deepcopy(r) for r in self.contract_book.records if r["actor_id"]==seat_id and (not self.preseason["enabled"] or any(r["quantity_mwh"]))],
                 "financial_status":{"phase":"pending_reference" if financial_pending else "final" if self.financial_finalized else "provisional",
                     "pending_reference_points":financial_pending,
                     "known_amount_only":bool(financial_pending),"calendar_month_finalized":self.financial_finalized,
                     "months":months,
                     "reference_policy":"confirmed_gross_directional_quantity_weighted_v1",
                     "rounding_policy":"fsum_binary_components_then_decimal_half_up_cents",
-                    "initial_contracts":"confirmed_synthetic_initial_portfolio_not_observed_distribution"}}
+                    "initial_contracts":"paired_preseason_allocations" if self.preseason["enabled"] else "confirmed_synthetic_initial_portfolio_not_observed_distribution"}}
         if organizer:
             output.update(physical_state={"step":self.physical.step,"generation":deepcopy(self.physical.generator_state),
                                           "production":deepcopy(self.physical.production_state),"batteries":deepcopy(self.physical.batteries)},
                           record_counts={"physical_rows":len(self.physical.rows),"interval_ledger":len(self.interval_ledger)})
             output.update(initial_contracts={"manifest":self.contract_book.manifest,
-                          "record_count":len(self.contract_book.records)},
+                          "record_count":sum(any(r["quantity_mwh"]) for r in self.contract_book.records) if self.preseason["enabled"] else len(self.contract_book.records)},
                           settlement_adjustments={"actor_count":len(self.settlement_adjustments),
                               "record_count":sum(len(v) for v in self.settlement_adjustments.values())},
                           monthly_adjustment_ledger=deepcopy(self.monthly_adjustment_ledger[-4:]))
@@ -1674,6 +1681,8 @@ class TrainingRoom:
         is_host, _ = self.authenticate(token)
         if not is_host:
             raise PermissionError("only the organizer can export the full room")
+        if self.preseason["enabled"] and not self.finished:
+            raise PermissionError("集中竞价房间全场审计记录须终场后导出")
         return {"rules": asdict(self.rules), "spot_rules": self.spot_rules,
                 "start_day": self.start_day.isoformat(),
                 "month_preset": self.month_preset,

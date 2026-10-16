@@ -249,6 +249,8 @@ def capture_training_export(room_id: str, room: TrainingRoom) -> TrainingExportS
     immutable committed records and contract-book opening data can be shared.
     """
     with ROOM_LOCK, MANAGEMENT_LOCK:
+        if room.preseason["enabled"] and not room.finished:
+            raise PermissionError("集中竞价房间全场审计记录须终场后导出")
         started = monotonic()
         _prepare_export_records(room)
         room.contract_book  # Materialize before copying its economic caches.
@@ -260,7 +262,7 @@ def capture_training_export(room_id: str, room: TrainingRoom) -> TrainingExportS
             "opening_contract_counterparty", "_opening_contract_cache", "_contract_book",
             "finalized_months", "_final_settlements", "settlement_adjustments", "monthly_adjustment_ledger",
             "settlement_policy", "settlements", "public_spot", "day_ahead_results", "current_point",
-            "started", "finished", "_contract_slots", "_contract_index_revision")
+            "started", "finished", "preseason", "_contract_slots", "_contract_index_revision")
         projection = {key: getattr(room, key) for key in names}
         projection["commands"] = [{key: command[key] for key in command
             if key not in {"token_digest", "name"}} for command in room.commands]
@@ -365,6 +367,8 @@ def write_training_archive(room_id: str, room: TrainingRoom | TrainingExportSnap
     """Write a compressed training bundle without loading all decisions in RAM."""
     snapshot = room if isinstance(room, TrainingExportSnapshot) else capture_training_export(room_id, room)
     room = snapshot.room
+    if room.preseason["enabled"] and not room.finished:
+        raise PermissionError("集中竞价房间全场审计记录须终场后导出")
     trade_ids_by_order: dict[int, list[int]] = {}
     for trade in room.market.trades:
         trade_ids_by_order.setdefault(trade.buy_order_id, []).append(trade.id)
@@ -650,6 +654,17 @@ def load_room(room_id: str, *, directory: Path | None = None,
                         command["period"], command["price"], command["quantity_mwh"])
         elif kind == "submit_batch":
             room.submit_batch(command["seat_id"], command["orders"])
+        elif kind == "preseason_open":
+            from .preseason import replay_open
+            replay_open(room, command)
+        elif kind == "preseason_submit":
+            from .preseason import submit as preseason_submit
+            preseason_submit(room, command["actor"], command["rows"], command["request_id"], command["expected_revision"])
+        elif kind == "preseason_clear":
+            from .preseason_clearing import ALGORITHM
+            if command.get("algorithm") != ALGORITHM:raise ValueError("unknown preseason clearing algorithm")
+            from .preseason import close_bidding
+            close_bidding(room)
         elif kind == "auction_submit":
             room.auction_submit(command["seat_id"], command["orders"])
         elif kind == "auction_cancel":
@@ -735,7 +750,7 @@ def _freeze_room_clock(room, error):
 
 
 def _clock_candidate(room: TrainingRoom, room_id: str, operation, *,
-                     freeze_on_operation_error: bool = True) -> TrainingRoom:
+                     freeze_on_operation_error: bool = True, freeze_on_save_error: bool = True) -> TrainingRoom:
     """Persist a clock operation on a private copy before publishing its state."""
     try:
         candidate = deepcopy(room)
@@ -751,7 +766,8 @@ def _clock_candidate(room: TrainingRoom, room_id: str, operation, *,
     try:
         save_room(room_id, candidate)
     except Exception as error:
-        _freeze_room_clock(room, error)
+        if freeze_on_save_error:
+            _freeze_room_clock(room, error)
         raise RoomCommitError(type(error).__name__) from error
     # Ordinary declarations must keep consuming the current information window.
     # Reanchoring every committed order previously reset elapsed time and let
@@ -1119,6 +1135,16 @@ class ArenaHandler(BaseHTTPRequestHandler):
                 return
             if parts == ["api", "manage", "bootstrap"]:
                 self._json(200, {"required": not bool(MANAGEMENT.read()["accounts"])})
+            elif parts == ["api", "manage", "preseason"]:
+                with ROOM_LOCK, MANAGEMENT_LOCK:
+                    data = MANAGEMENT.read()
+                    account = MANAGEMENT.authenticate(data, self._access_token())
+                    rid = query.get("room_id", [account.get("room_id") if account["role"] == "member" else data["room_id"]])[0]
+                    from .world_api import resolve, identity
+                    room = resolve(sys.modules[__name__], rid, account, data)
+                    _, actor = identity(room, rid, account, data)
+                    from .preseason import snapshot as preseason_snapshot
+                    self._json(200, preseason_snapshot(room, actor, account["role"] in {"admin", "super_admin"}))
             elif parts == ["api", "manage", "overview"]:
                 with ROOM_LOCK, MANAGEMENT_LOCK:
                     data = MANAGEMENT.read()
@@ -1147,9 +1173,10 @@ class ArenaHandler(BaseHTTPRequestHandler):
                                      "participants": sum(seat.is_human for seat in room.seats.values()),
                                      "subjects": len(room.seats), "rules_version": room.rules.version,
                                      "scenario": room.physical_options.get("scenario", "normal"), "npc_enabled": room.npc_enabled,
-                                     "npc_mode": "enterprise" if room.uses_enterprise_arrivals else "baseline",
+                                     "npc_mode": "enterprise" if room.physical_options.get("npc_policy") == "enterprise-reconstruction-v1" else "baseline",
                                      "physical_quantity_multiplier": room.roster_settings.get("physical_quantity_multiplier", 1),
-                                     "clock": room.clock.snapshot(), "clock_cursor": room.clock_cursor()}
+                                     "clock": room.clock.snapshot(), "clock_cursor": room.clock_cursor(),
+                                     "preseason": {"enabled": room.preseason["enabled"], "phase": room.preseason["phase"]}}
                     payload = {"account": MANAGEMENT.public_account(account), "room": room_info,
                                "seat": None, "room_session": None}
                     if account["role"] in {"admin", "super_admin"}:
@@ -1732,7 +1759,7 @@ class ArenaHandler(BaseHTTPRequestHandler):
                 if body.get("horizon_days") == 1 and end is None and rules.trading_weekdays_only and start_day.weekday() >= 5:
                     raise ValueError("单交割日训练的起始交易日不能是休市日")
                 options = body.get("physical_options", {})
-                if not isinstance(options, dict) or set(options) - {"scenario", "npc_enabled"}:
+                if not isinstance(options, dict) or set(options) - {"scenario", "npc_enabled", "preseason_auction"}:
                     raise ValueError("合成情景设置无效")
                 from .world_api import SCENARIOS
                 if not isinstance(options.get("scenario", "normal"), str) or options.get("scenario", "normal") not in SCENARIOS:
@@ -1792,6 +1819,23 @@ class ArenaHandler(BaseHTTPRequestHandler):
                 else:
                     room.start()
                 self._json(200, {"started": True})
+                return
+            if action in {"preseason-open", "preseason-submit", "preseason-clear"}:
+                if body.get("room_id") != room_id:
+                    raise ValueError("房间已变化，请刷新后确认")
+                from .preseason import open_bidding, submit as submit_preseason, close_bidding, snapshot as preseason_snapshot
+                from .world_api import identity
+                _, actor = identity(room, room_id, account, data)
+                if action != "preseason-submit":
+                    MANAGEMENT.authenticate(data, token, admin=True)
+                elif actor is None:
+                    raise PermissionError("请使用本场已分配主体的成员账号申报")
+                def operation(candidate):
+                    if action == "preseason-open":open_bidding(candidate)
+                    elif action == "preseason-clear":close_bidding(candidate)
+                    else:submit_preseason(candidate, actor, body.get("rows"), body.get("request_id"), body.get("expected_revision"))
+                _clock_candidate(room, room_id, operation, freeze_on_operation_error=False, freeze_on_save_error=False)
+                self._json(200, preseason_snapshot(room, actor, account["role"] in {"admin", "super_admin"}))
                 return
             if action == "permission":
                 MANAGEMENT.authenticate(data, token, admin=True)
@@ -1943,6 +1987,10 @@ class ArenaHandler(BaseHTTPRequestHandler):
             ("static", "display.css"): ("display.css", "text/css; charset=utf-8"),
             ("static", "display.js"): ("display.js", "text/javascript; charset=utf-8"),
             ("manage",): ("manage.html", "text/html; charset=utf-8"),
+            ("preseason",): ("preseason.html", "text/html; charset=utf-8"),
+            ("static", "preseason.js"): ("preseason.js", "text/javascript; charset=utf-8"),
+            ("static", "preseason.css"): ("preseason.css", "text/css; charset=utf-8"),
+            ("static", "preseason-workbook.js"): ("preseason-workbook.js", "text/javascript; charset=utf-8"),
             ("login",): ("login.html", "text/html; charset=utf-8"),
             ("world",): ("world.html", "text/html; charset=utf-8"),
             ("world", "trade"): ("world-trade.html", "text/html; charset=utf-8"),

@@ -1,0 +1,15 @@
+{
+  "actors": 1350,
+  "seats": 1040,
+  "products": 24,
+  "create_seconds": 0.4674593760028074,
+  "open_seconds": 36.74457642699781,
+  "close_seconds": 22.979971942000702,
+  "peak_rss_kib": 259200,
+  "bid_rows": 11009,
+  "matched_mwh": 3087295.0,
+  "market_trades": 0,
+  "book_records": 32240,
+  "nonzero_records": 28272,
+  "scope": "1350 actor preseason open/close only, no fusion month or browser acceptance"
+}

@@ -465,7 +465,7 @@ class SyntheticContractBook:
             item["fixed_notional_yuan_bound"] += notional
             item["fixed_payment_yuan_bound"] += notional if record["buyer_id"] != self.counterparty else 0.
             item["fixed_receipt_yuan_bound"] += notional if record["seller_id"] != self.counterparty else 0.
-        return {
+        result = {
             "counterparty": self.counterparty,
             "origin": "historical_synthetic_registered_portfolio",
             "trade_method": "uncalibrated_synthetic_input",
@@ -478,3 +478,16 @@ class SyntheticContractBook:
             "months": tuple(monthly.values()),
             "registration_policy": "fixed_at_room_opening_for_each_configured_calendar_month",
         }
+
+        if self._records and self._records[0].get("origin") == "paired_preseason_allocations":
+            for month in monthly.values():
+                month["opening_record_count"]=sum(any(r["quantity_mwh"]) for r in self._records if r["calendar_month"]==month["calendar_month"])
+                month["matched_quantity_mwh"]=month["fixed_gross_mwh_bound"]/2
+                month["counterparty_role"]="zero_net_clearing_intermediary"
+            result.update(origin="paired_preseason_allocations", trade_method="uniform_marginal",
+                matched_quantity_mwh=gross_mwh/2, two_sided_allocation_mwh=gross_mwh,
+                clearing_account="zero_net_settlement_intermediary_not_external_supplier",
+                registration_policy="paired_month_hour_allocations_split_over_announced_dates",
+                reference_sample_unit="actor_day_hour_allocation",
+                opening_record_count=sum(any(q>0 for q in r["quantity_mwh"]) for r in self._records))
+        return result
