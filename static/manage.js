@@ -73,16 +73,6 @@
     localStorage.setItem('elec-trade-arena-room-v1',JSON.stringify(session));
     const params=new URLSearchParams({room:session.id});if(overview?.room?.earliest_delivery)params.set('delivery_day',overview.room.earliest_delivery);params.set('hour','12');location.href='/room?'+params;
   }
-  function seatOptions(query='', current='', direction='', kind='') {
-    const kindNames={generator:'发电主体',industrial:'工业用户',retailer:'售电公司',vpp:'虚拟电厂'};
-    const directionNames={buy:'仅买入',sell:'仅卖出',both:'可买入和卖出'};
-    const aliases={buy:'买方 买入 购电',sell:'卖方 卖出 发电',both:'买方 卖方 买入 卖出 双向'};
-    const seats=(overview.seats||[]).filter(s=>s.available || s.id===current);
-    const matches=seats.filter(s=>(!kind||s.kind===kind)&&(!direction||s.side===direction||s.side==='both')&&(!query || `${s.id} ${s.name} ${s.kind} ${kindNames[s.kind]||''} ${aliases[s.side]||''}`.toLowerCase().includes(query.toLowerCase())));
-    const limited=matches;
-    const hint='';
-    return '<option value="">选择主体</option>'+hint+limited.map(s=>`<option value="${safe(s.id)}">${safe(s.name)} · ${safe(kindNames[s.kind]||s.kind)} · ${safe(directionNames[s.side]||'')} · ${safe(s.id)}</option>`).join('');
-  }
   function renderAdmin() {
     if(isLeaving())return;
     $('admin-panel').hidden=false;
