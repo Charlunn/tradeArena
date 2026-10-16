@@ -111,7 +111,12 @@ def main():
                         overview = request('/api/manage/overview')
                         assert overview['room']['clock']['mode'] == 'timed'
                         assert overview['room']['clock']['phase'] == 'preparation'
-                        request(f'/api/rooms/{room_id}/clock-pause', {})
+                        management_token = token
+                        token = overview['room_session']['token']
+                        try:
+                            request(f'/api/rooms/{room_id}/clock-pause', {})
+                        finally:
+                            token = management_token
                         overview = request('/api/manage/overview')
                     assert overview['room']['started'] is True
                     assert overview['room']['current_point'] == 36
