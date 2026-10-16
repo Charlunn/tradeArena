@@ -120,7 +120,7 @@
     const selectedKind=$('bulk-kind').value;
     const kindNames={generator:'发电主体',industrial:'工业用户',retailer:'售电公司',vpp:'虚拟电厂'};
     if(structureChanged)$('bulk-kind').innerHTML='<option value="">全部类型</option>'+kinds.map(kind=>`<option value="${safe(kind)}">${safe(kindNames[kind]||kind)}</option>`).join('');
-    $('bulk-kind').value=kinds.includes(selectedKind)?selectedKind:'';
+    $('bulk-kind').value=kinds.includes(selectedKind)?selectedKind:'';refreshBulkCategories();
     if(room){$('room-id').textContent=room.id;$('room-state').textContent=room.finished?'已结束':room.started?'进行中':'待开赛';$('room-details').textContent=`训练范围 ${room.start_day} 至 ${room.training_end_day||room.month_end} · 情景 ${{normal:'正常供需',cloudy:'多云新能源',outage:'火电检修/故障',congested:'线路受限',tight:'故障与线路受限',light_load:'低负荷'}[room.scenario]||'未记录'} · NPC ${room.npc_enabled===false?'关闭':room.npc_mode==='enterprise'?'企业计划（试验）':'基础策略'} · 合成规模 ${room.physical_quantity_multiplier||1} 倍 · 当前第 ${room.current_point}/96 点 · 已认领 ${room.participants} 人 · 合成主体 ${room.subjects} 个 · 规则 ${room.rules_version}`;$('start-room').hidden=room.started||room.finished;renderClock(room);}
     if(structureChanged){
     if(assignPreview.length){clearAssignPreview();message('成员或主体状态已更新，请重新生成批量分配预览。');}
@@ -325,22 +325,28 @@
   };
   $('select-all-members').onchange=e=>{document.querySelectorAll('.bulk-member:not(:disabled)').forEach(box=>{box.checked=e.target.checked;});updateSelection();clearAssignPreview();};
   $('members-body').addEventListener('change',e=>{if(e.target.matches('.bulk-member')){updateSelection();clearAssignPreview();}});
-  $('bulk-kind').onchange=clearAssignPreview;
-  $('bulk-seat-filter').oninput=clearAssignPreview;
+  function refreshBulkCategories(){
+    const kind=$('bulk-kind').value,category=$('bulk-category'),size=$('bulk-size'),oldCategory=category.value,oldSize=size.value;
+    const seats=(overview?.seats||[]).filter(s=>s.available&&s.kind===kind),groups=new Map(seats.map(s=>[s.archetype,s.category_name||s.archetype]));
+    category.innerHTML='<option value="">请选择类型或行业</option>'+[...groups].map(([k,v])=>`<option value="${safe(k)}">${safe(v)}</option>`).join('');category.value=groups.has(oldCategory)?oldCategory:'';
+    const matches=seats.filter(s=>s.archetype===category.value),sizes=['大型','中大型','中型','小型'].filter(v=>matches.some(s=>s.size===v));
+    size.innerHTML='<option value="">请选择规模</option>'+sizes.map(v=>`<option value="${safe(v)}">${safe(v)} · ${matches.filter(s=>s.size===v).length} 个</option>`).join('');size.value=sizes.includes(oldSize)?oldSize:'';
+  }
+  $('bulk-kind').onchange=()=>{$('bulk-category').value='';$('bulk-size').value='';refreshBulkCategories();clearAssignPreview();};
+  $('bulk-category').onchange=()=>{$('bulk-size').value='';refreshBulkCategories();clearAssignPreview();};
+  $('bulk-size').onchange=clearAssignPreview;
   $('preview-assign').onclick=()=>{
     const selected=[...document.querySelectorAll('.bulk-member:checked')].map(box=>box.closest('tr').dataset.user);
-    const filter=$('bulk-seat-filter').value.trim().toLowerCase(),kind=$('bulk-kind').value;
-    const seats=(overview.seats||[]).filter(seat=>seat.available&&(!kind||seat.kind===kind)&&(!filter||`${seat.id} ${seat.name}`.toLowerCase().includes(filter)));
+    const kind=$('bulk-kind').value,category=$('bulk-category').value,size=$('bulk-size').value;
+    if(!kind||!category||!size){message('请选择身份、类型或行业及规模。');return;}
+    const seats=(overview.seats||[]).filter(seat=>seat.available&&seat.kind===kind&&seat.archetype===category&&seat.size===size);
     if(!selected.length){message('请先勾选成员。');return;}
     if(selected.length>100){message('每批最多分配 100 个成员。');return;}
     if(seats.length<selected.length){message(`符合条件的空闲主体只有 ${seats.length} 个，少于已选成员 ${selected.length} 人。`);return;}
     assignPreview=selected.map((username,index)=>({username,seat_id:seats[index].id}));
-    const options=seats.slice(0,100).map(seat=>`<option value="${safe(seat.id)}">${safe(seat.name)} · ${safe(seat.id)}</option>`).join('');
     const preview=$('bulk-assign-preview');preview.hidden=false;
-    preview.innerHTML=`<p>请核对以下 ${selected.length} 组成员与主体。可在当前筛选结果的前 100 个主体中调整：</p><div class="bulk-preview-scroll"><table><thead><tr><th>成员</th><th>分配主体</th></tr></thead><tbody>${assignPreview.map((row,index)=>`<tr><td>${safe(row.username)}</td><td><select class="bulk-seat" data-index="${index}">${options}</select></td></tr>`).join('')}</tbody></table></div><button id="confirm-bulk-assign" type="button" class="primary">确认批量分配</button>`;
-    preview.querySelectorAll('.bulk-seat').forEach((select,index)=>{select.value=assignPreview[index].seat_id;});
+    preview.innerHTML=`<p>系统按条件为以下 ${selected.length} 位成员各分配一个空闲主体，请核对：</p><div class="bulk-preview-scroll"><table><thead><tr><th>成员</th><th>分配主体</th></tr></thead><tbody>${assignPreview.map((row,index)=>`<tr><td>${safe(row.username)}</td><td>${safe(seats[index].name)} · ${safe(seats[index].size)}</td></tr>`).join('')}</tbody></table></div><button id="confirm-bulk-assign" type="button" class="primary">确认批量分配</button>`;
   };
-  $('bulk-assign-preview').onchange=e=>{if(e.target.matches('.bulk-seat'))assignPreview[Number(e.target.dataset.index)].seat_id=e.target.value;};
   $('bulk-assign-preview').onclick=async e=>{
     if(e.target.id!=='confirm-bulk-assign'||!assignPreview.length)return;
     if(new Set(assignPreview.map(row=>row.seat_id)).size!==assignPreview.length){message('同一个主体不能分配给多个成员。');return;}
