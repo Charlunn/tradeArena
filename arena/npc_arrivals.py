@@ -108,6 +108,30 @@ class ArrivalQueue:
         self._seen = {}
         self._last_key = None
 
+    def __deepcopy__(self, memo):
+        # The admission index maps immutable event IDs to immutable digests.
+        # Copy its container directly; keep general deepcopy for extensions.
+        from copy import deepcopy
+        result = object.__new__(type(self))
+        memo[id(self)] = result
+        for key, value in self.__dict__.items():
+            if (key == "_seen" and type(value) is dict and
+                    all(type(k) is str and type(v) is str for k, v in value.items())):
+                copied = memo.get(id(value))
+                if copied is None:
+                    copied = value.copy(); memo[id(value)] = copied
+                result.__dict__[key] = copied
+            else:
+                result.__dict__[key] = deepcopy(value, memo)
+        for cls in type(self).__mro__:
+            slots = getattr(cls, "__slots__", ())
+            for key in (slots,) if isinstance(slots, str) else slots:
+                if key.startswith("__") and not key.endswith("__"):
+                    key = "_" + cls.__name__.lstrip("_") + key
+                if key not in {"__dict__", "__weakref__"} and hasattr(self, key):
+                    object.__setattr__(result, key, deepcopy(getattr(self, key), memo))
+        return result
+
     def push(self, at: int, event_id: str, actor_id: str, kind: str, payload=None):
         if type(at) is not int or not 0 <= at < CLOSE:
             raise ValueError("arrival outside trading hours")

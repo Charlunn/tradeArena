@@ -1,7 +1,7 @@
 name: Interaction performance investigation
 on:
   push:
-    branches: [perf/interaction-latency]
+    branches: [perf/interaction-latency, perf/state-copy]
   workflow_dispatch:
 permissions:
   contents: read
