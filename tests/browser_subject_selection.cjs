@@ -11,7 +11,7 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
  for(const [index,username] of ['chooser1','chooser2'].entries()){
   const context=await browser.newContext({viewport:{width:index?390:1440,height:900}}),p=await context.newPage();p.on('pageerror',e=>errors.push(e.message));
   await p.goto(origin+'/login');await p.getByRole('textbox',{name:'训练账号'}).fill(username);await p.locator('input[type=password]').first().fill('fixture-password-123');await p.getByRole('button',{name:/^登\s*录$/}).click();await p.waitForURL('**/manage');
-  await p.getByLabel('我的任务身份').selectOption('generator');await p.getByLabel('发电类型／用电行业').selectOption('solar');await p.getByLabel('主体规模').selectOption('小型');
+  await p.getByLabel('我的任务身份').selectOption('generator');await p.getByLabel('发电类型／用电行业').selectOption('solar');await p.locator('#self-panel').getByLabel('主体规模').selectOption('小型');
   assert.match(await p.locator('#self-selection').innerText(),/空闲主体共 \d+ 个/);
   assert.ok(await p.locator('#self-archetype option').count()<10,'categories must not list hundreds of equivalent identities');
   await p.screenshot({path:path.join(out,index?'mobile-choice.png':'desktop-choice.png'),fullPage:true});pages.push(p);
