@@ -10,7 +10,7 @@ from arena.room import TrainingRoom,token_hash
 from arena.config import load_rules_for_date
 from tests.unified_fixture import WorldAPITestCase
 import arena.server as server
-p=argparse.ArgumentParser();p.add_argument('--port',type=int,default=18785);p.add_argument('--full',action='store_true');p.add_argument('--empty',action='store_true');p.add_argument('--npc',action='store_true');p.add_argument('--days',type=int,default=3);args=p.parse_args()
+p=argparse.ArgumentParser();p.add_argument('--port',type=int,default=18785);p.add_argument('--full',action='store_true');p.add_argument('--selection',action='store_true');p.add_argument('--empty',action='store_true');p.add_argument('--npc',action='store_true');p.add_argument('--days',type=int,default=3);args=p.parse_args()
 # Fixture-only timing: preserve behavior and distinguish CPU work from lock wait.
 if args.npc:
  import time,threading,json
@@ -64,6 +64,11 @@ with TemporaryDirectory(prefix='live-ui-') as td:
  for user,actor in [('buyer','load_cement_002'),('seller','gen_hydro_001'),('buyer2','vpp_001')]:
   data['accounts'][user].update(room_id=rid,seat_id=actor)
   room.assign_seat(actor,user,token_hash(management.room_token(data,rid,user)))
+ 
+ if args.selection:
+  for username in ['chooser1','chooser2']:
+   management.create_account(data,username,'fixture-password-123',username,'member','self')
+   data['accounts'][username]['room_id']=rid
  management.save(data);server.save_room(rid,room,directory=root/'rooms')
  sys.argv=['arena.server','--host','127.0.0.1','--port',str(args.port),'--home','room','--data-dir',str(root)]
  server.main()
