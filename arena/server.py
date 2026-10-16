@@ -259,7 +259,7 @@ def capture_training_export(room_id: str, room: TrainingRoom) -> TrainingExportS
         room.contract_book  # Materialize before copying its economic caches.
         names = ("rules", "spot_rules", "start_day", "seed", "scenario_controls",
             "roster_settings", "month_preset", "training_end_day", "horizon_days",
-            "physical_options", "market", "roster", "participants", "production",
+            "physical_options", "generation_portfolios", "market", "roster", "participants", "production",
             "generation_snapshot", "generation_plans", "generation_weights",
             "_generation_factors_cache", "physical", "interval_ledger",
             "opening_contract_counterparty", "_opening_contract_cache", "_contract_book",

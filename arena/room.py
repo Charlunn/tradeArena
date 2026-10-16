@@ -248,6 +248,11 @@ class TrainingRoom:
                                       generation_snapshot, self.scenario_controls, scale, self.physical_options,
                                       (rules.spot_price_min*1000, rules.spot_price_max*1000),
                                       quantity_multiplier=quantity_multiplier)
+        # Ownership metadata does not create assets or consolidate settlement.
+        from .generation_portfolio import validate_portfolios
+        self.generation_portfolios = validate_portfolios(
+            self.physical_options.get("generation_portfolios", []),
+            self.participants, self.physical.assets)
         self.scenario = _CommittedScenario(self.physical)
         self.interval_ledger = []
         self._contract_slots = {}

@@ -6,7 +6,7 @@ No account receives access merely because this registry contains a unit.
 """
 from dataclasses import dataclass
 from math import fsum, isfinite
-from types import MappingProxyType
+from .contract_book import FrozenDict
 
 TECHNOLOGIES = frozenset({'solar', 'wind', 'hydro', 'thermal'})
 
@@ -24,6 +24,8 @@ def validate_portfolios(records, participants, assets):
     Omitted generation units remain standalone. Each listed unit retains its
     existing participant, nodal meter, contracts and settlement identity.
     """
+    if not isinstance(records, (list, tuple)):
+        raise ValueError("generation portfolios must be a list")
     result = {}
     owned = set()
     for record in records:
@@ -54,7 +56,7 @@ def validate_portfolios(records, participants, assets):
                 raise ValueError('generation unit belongs to multiple portfolios')
             owned.add(unit)
         result[key] = GenerationPortfolio(key, name.strip(), tuple(units))
-    return MappingProxyType(result)
+    return FrozenDict(result)
 
 
 def describe_portfolio(portfolio, participants, assets):
