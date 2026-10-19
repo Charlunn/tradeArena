@@ -16,7 +16,7 @@ with tempfile.TemporaryDirectory() as d:
   except urllib.error.HTTPError as e:return e.code,json.load(e)
  try:
   _,a=call('/api/manage/bootstrap',{'username':'owner','password':'virtual-test-123'});admin=a['token']
-  status,p=call('/api/manage/room',{'start_day':'2026-10-19','seed':42,'clock':{'mode':'manual'}},admin);assert status==201,p
+  status,p=call('/api/manage/room',{'start_day':'2026-10-19','seed':42,'clock':{'mode':'manual'},'physical_options':{'npc_enabled':False}},admin);assert status==201,p
   rid=p['room']['id']
   status,p=call('/api/manage/overview',token=admin);assert status==200,p
   mixed=[x for x in p['seats'] if x.get('archetype')=='mixed'];assert mixed
@@ -38,5 +38,30 @@ with tempfile.TemporaryDirectory() as d:
   for u in units:
    status,p=call('/api/manage/overview?room_id='+rid,token=member,unit=u);assert status==200,p
    status,p=call('/api/rooms/'+rid,token=p['room_session']['token'],unit=u);assert status==200,p;assert p['viewer']['seat_id']==u
+  # The alternate enterprise-workbench claim must return success, not a 403
+  # after durably assigning a multi-unit company.
+  status,p=call('/api/manage/member',{'username':'worldmember','password':'virtual-test-123','name':'企业入口','mode':'self'},admin);assert status==201,p
+  _,p=call('/api/manage/login',{'username':'worldmember','password':'virtual-test-123'});worldmember=p['token']
+  status,p=call('/api/world?view=enterprise&room_id='+rid,token=worldmember);assert status==200,p
+  other=next(x for x in p['actors'] if x.get('archetype')=='mixed' and x['claimable'])
+  status,p=call('/api/world/rooms/'+rid+'/claim?view=enterprise',{'actor':other['id'],'revision':p['room']['revision']},worldmember);assert status==200,p
+  assert p['viewer']['actor'] in other['unit_ids'] and len(p['units'])>=2
+  status,p=call('/api/manage/overview?room_id='+rid,token=member,unit=units[0]);rt=p['room_session']['token']
+  status,p=call('/api/manage/start',{},admin);assert status==200,p
+  order_ids=[]
+  for i,u in enumerate(units):
+   status,snap=call('/api/rooms/'+rid,token=rt,unit=u);assert status==200,snap
+   available=snap['own']['available_sell_mwh'];hour=max(range(24),key=lambda h:available[h]);quantity=round(min(10,available[hour]/2),3);assert quantity>0
+   order={'side':'sell','delivery_day':snap['selected_delivery_day'],'period':hour,'price':.284,'quantity_mwh':quantity,'request_id':'portfolio-order-'+str(i)}
+   status,p=call('/api/rooms/'+rid+'/orders',order,rt,u);assert status==200,p
+   assert p['own']['seat_id']==u and p['own']['actions_used']==1,p
+   ids=[o['id'] for o in p['own']['orders']];assert ids
+   order_ids.append(ids[-1])
+   status,repeat=call('/api/rooms/'+rid+'/orders',order,rt,u);assert status==200,repeat
+   assert repeat['own']['actions_used']==1 and repeat['request_replayed'],repeat
+  status,p=call('/api/rooms/'+rid+'/cancel',{'order_id':order_ids[0],'request_id':'foreign-cancel-0001'},rt,units[1]);assert status in (400,403),p
+  status,p=call('/api/rooms/'+rid,token=rt,unit=units[0]);assert status==200,p
+  assert next(o for o in p['own']['orders'] if o['id']==order_ids[0])['status']=='open'
+  print('PASS separate-unit order ownership, independent action quotas, idempotent requests and cross-unit cancellation rejection')
   print('PASS: category ownership, whole-company claim, every unit room/world reads, foreign rejection, explicit write context, reset revocation and renewed grants')
  finally:http.shutdown()

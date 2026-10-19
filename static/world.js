@@ -134,7 +134,7 @@
       return;
     }
     if(!p.checked)return;if(!clearOrderPending()){renderOrderPending();text('world-pending-feedback','待核查状态未能清理，旧草稿仍锁定。');return;}
-    for(const hour of new Set([p.period,selectedHour]))try{sessionStorage.removeItem(`arena-world-draft:${ctx.username}:${ctx.room}:${hour}`);}catch{}
+    for(const hour of new Set([p.period,selectedHour]))try{sessionStorage.removeItem(`arena-world-draft:${ctx.username}:${ctx.room}:${ctx.actor}:${hour}`);}catch{}
     for(const id of ['world-order-qty','world-order-price'])if($(id))$(id).value='';$('world-order-dialog')?.close();render();message('已结束旧草稿；原申报结果仍需核对。请选择时段开始空白申报。');
   });
   async function act(action,body={},retrying=false){
@@ -406,7 +406,7 @@
       $('world-practice-comparison').innerHTML = `<h3>本人与上一局的同题比较</h3><p>上局 ${safe(comparison.parent_room_id || data.room.parent_room_id)}；本局净付款−上局 ${fmt(comparison.difference_statement_yuan,2)} 元。保留相同初始条件和外部天气故障，策略可以改变实际调度、价格、产出与成本；这是已知题目的练习，不是公平比赛成绩或最优策略证明。付款较低不等于任务完成更好，发电收款不等于经营利润。</p><div class="table-scroll"><table class="world-table"><thead><tr><th>本人指标</th><th>上一局</th><th>本次练习</th></tr></thead><tbody>${metrics.map(([label,key,digits]) => `<tr><td>${safe(label)}</td><td>${fmt(previous[key],digits)}</td><td>${fmt(current[key],digits)}</td></tr>`).join('')}</tbody></table></div>`;
     }
   }
-  function draftKey(){return `arena-world-draft:${data.account.username}:${roomId}:${selectedHour}`;}
+  function draftKey(){return `arena-world-draft:${data.account.username}:${roomId}:${data.own?.actor}:${selectedHour}`;}
   function draft(){try{return JSON.parse(sessionStorage.getItem(draftKey())||'null');}catch(_){return null;}}
   function saveDraft(){if(data?.own?.actor&&$('world-order-qty'))sessionStorage.setItem(draftKey(),JSON.stringify({quantity:$('world-order-qty').value,price:$('world-order-price').value,side:$('world-order-side').value}));}
   on('world-horizon-days','change',()=>{const custom=$('world-horizon-days').value==='custom';hide('world-end-field',!custom);disable('world-end-day',!custom);});

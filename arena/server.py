@@ -531,9 +531,11 @@ def assign_company(room, member, subject_id, digest):
     return subject_id
 
 
-def save_room(room_id: str, room: TrainingRoom, *, directory: Path | None = None) -> None:
+def save_room(room_id: str, room: TrainingRoom, *, directory: Path | None = None, index_decisions: bool = True) -> None:
     _prepare_export_records(room)
     directory = ROOM_DATA if directory is None else directory
+    if directory.resolve() == ROOM_DATA.resolve() and (MANAGEMENT.path.parent / '.assignment-commit' / 'pending.json').exists():
+        raise RoomCommitError('assignment publication pending; retry after recovery')
     directory.mkdir(parents=True, exist_ok=True)
     payload = {"schema_version": 2, "engine_version": ENGINE_VERSION,
                "engine_fingerprint": ENGINE_FINGERPRINT, "rules": asdict(room.rules),
@@ -574,6 +576,8 @@ def save_room(room_id: str, room: TrainingRoom, *, directory: Path | None = None
         except Exception as error:
             print(f"Finished room cache digest deferred: {type(error).__name__}", flush=True)
     pending.replace(target)
+    if not index_decisions:
+        return
     if room.pending_decisions:
         try:
             DecisionStore(directory / "decisions.sqlite3").append(room.pending_decisions)
@@ -1002,7 +1006,12 @@ def _drain_room_clock(room_id: str, room: TrainingRoom) -> bool:
 
 def _clock_worker(data_dir: Path) -> None:
     while not CLOCK_STOP.wait(.25):
-        with ROOM_LOCK:
+        with ROOM_LOCK, MANAGEMENT_LOCK:
+            try:
+                from .assignment_commit import recover
+                recover(sys.modules[__name__])
+            except OSError:
+                continue
             for room_id, room in list(ROOMS.items()):
                 try:
                     _drain_room_clock(room_id, room)
@@ -1480,6 +1489,8 @@ class ArenaHandler(BaseHTTPRequestHandler):
             self._json(403, {"error": str(exc)})
         except (ValueError, MarketError, KeyError, TypeError) as exc:
             self._json(400, {"error": str(exc)})
+        except OSError:
+            self._json(503, {"code": "assignment_recovery_pending", "error": "主体分配正在恢复，请稍后核查；请勿重复分配。"}, retry_after=2)
 
     def _admit_arrival(self, parts):
         room_id = None
@@ -2071,6 +2082,8 @@ class ArenaHandler(BaseHTTPRequestHandler):
                                {"action": "assign", "seat_id": seat_id}, {"accepted": True})
                     member["seat_id"] = seat_id
                     member["room_id"] = room_id
+                    from .enterprise_identity import record_assignment
+                    record_assignment(member, room_id)
                 from .assignment_commit import commit
                 commit(sys.modules[__name__], room_id, room, data)
                 self._json(200, {"count": len(prepared), "members": [
@@ -2099,6 +2112,8 @@ class ArenaHandler(BaseHTTPRequestHandler):
                            {"action": action, "seat_id": seat_id}, {"accepted": True})
                 member["seat_id"] = seat_id
                 member["room_id"] = room_id
+                from .enterprise_identity import record_assignment
+                record_assignment(member, room_id)
                 from .assignment_commit import commit
                 commit(sys.modules[__name__], room_id, room, data)
                 self._json(200, {"member": MANAGEMENT.public_account(member),

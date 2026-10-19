@@ -727,7 +727,7 @@ async function restoreRoomSession() {
     state.username=overview.account.username;
     $('account-name').textContent=overview.account.name;
     $('account-manage').textContent=['admin','super_admin'].includes(overview.account.role)?'管理后台':'账号与席位';
-    window.ArenaUnit.mount(overview.units,overview.active_unit,$('account-name'),()=>state.busy||!!state.pendingAttempt);
+    window.ArenaUnit.mount(overview.units,overview.active_unit,$('trading-unit-anchor'),()=>state.busy||!!state.pendingAttempt);
     session=overview.room_session;
     if (!session?.id || !session?.token) { location.replace('/manage?room=missing'); return; }
     if(requestedRoom&&session.id!==requestedRoom){notice('当前账号没有该训练房间的交易席位。',true);return;}

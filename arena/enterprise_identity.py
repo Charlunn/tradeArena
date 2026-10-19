@@ -12,9 +12,13 @@ def owned_units(room, rid, account, token):
     digest = token_hash(token)
     matched = tuple(s.id for s in room.seats.values()
                     if s.token_digest and compare_digest(s.token_digest, digest))
-    assigned = account.get('seat_id')
-    portfolio_id = account.get('portfolio_id')
-    if account.get('room_id') == rid and portfolio_id:
+    assignment = account.get('room_assignments', {}).get(rid)
+    if assignment is None and account.get('room_id') == rid:
+        assignment = account
+    assignment = assignment or {}
+    assigned = assignment.get('seat_id')
+    portfolio_id = assignment.get('portfolio_id')
+    if portfolio_id:
         portfolio = room.generation_portfolios.get(portfolio_id)
         if (portfolio is None or assigned not in portfolio.unit_ids
                 or any(not room.seats[u].is_human for u in portfolio.unit_ids)):
@@ -30,7 +34,7 @@ def owned_units(room, rid, account, token):
         return portfolio.unit_ids
     if matched:
         return matched
-    if account.get('room_id') == rid and assigned in room.seats and room.seats[assigned].is_human:
+    if assigned in room.seats and room.seats[assigned].is_human:
         return (assigned,)
     return ()
 
@@ -49,3 +53,8 @@ def rotate_units(room, units, token):
     for command in room.commands:
         if command.get('type') == 'join' and command.get('seat_id') in owned:
             command['token_digest'] = digest
+
+
+def record_assignment(account, rid):
+    account.setdefault('room_assignments', {})[rid] = {
+        'seat_id': account['seat_id'], 'portfolio_id': account.get('portfolio_id')}

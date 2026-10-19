@@ -58,7 +58,7 @@ class ManagementWorkflowTest(unittest.TestCase):
                 call("/api/manage/administrator", {"username": "operator", "name": "组织员", "password": "admin-pass-123"}, root)
                 operator = call("/api/manage/login", {"username": "operator", "password": "admin-pass-123"})["token"]
                 call("/api/manage/member", {"username": "trainee", "name": "成员", "password": "member-pass-123"}, operator)
-                room_id = call("/api/manage/room", {"start_day": "2026-10-28", "seed": 13}, root)["room"]["id"]
+                room_id = call("/api/manage/room", {"start_day": "2026-10-28", "seed": 13, "clock": {"mode": "manual"}}, root)["room"]["id"]
                 call("/api/manage/assign", {"username": "trainee", "seat_id": "load_cement_002"}, operator)
                 trainee = call("/api/manage/login", {"username": "trainee", "password": "member-pass-123"})["token"]
                 trainee_room_token = call("/api/manage/overview", token=trainee)["room_session"]["token"]
@@ -148,7 +148,7 @@ class ManagementWorkflowTest(unittest.TestCase):
                 self.assertEqual(duplicate.exception.code, 400)
                 duplicate.exception.close()
                 self.assertNotIn("team004", [row["username"] for row in call("/api/manage/overview", token=admin)["members"]])
-                call("/api/manage/room", {"start_day": "2026-10-28", "seed": 13}, admin)
+                call("/api/manage/room", {"start_day": "2026-10-28", "seed": 13, "clock": {"mode": "manual"}}, admin)
                 assignments = [{"username": "team001", "seat_id": "load_cement_002"},
                                {"username": "team002", "seat_id": "gen_thermal_001"}]
                 with self.assertRaises(HTTPError) as duplicate_seat:
@@ -204,7 +204,7 @@ class ManagementWorkflowTest(unittest.TestCase):
                                             "name": "成员甲", "mode": "assigned"}, admin)
                 call("/api/manage/member", {"username": "member02", "password": "member-pass-2",
                                             "name": "成员乙", "mode": "self"}, admin)
-                room = call("/api/manage/room", {"start_day": "2026-10-28", "seed": 13}, admin)
+                room = call("/api/manage/room", {"start_day": "2026-10-28", "seed": 13, "clock": {"mode": "manual"}}, admin)
                 member1 = call("/api/manage/login", {"username": "member01", "password": "member-pass-1"})["token"]
                 member2 = call("/api/manage/login", {"username": "member02", "password": "member-pass-2"})["token"]
                 with self.assertRaises(HTTPError) as denied:

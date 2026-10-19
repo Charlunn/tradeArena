@@ -159,6 +159,7 @@
     $('role-label').textContent='成员';
     $('member-status').textContent=overview.room?(overview.room.finished?'已结束':overview.room.started?'比赛进行中':'等待开赛'):'等待开房';
     $('member-room-id').textContent=overview.room?.id||'—';
+    if(overview.active_unit&&overview.room?.id){const contextURL=new URL(location.href);contextURL.searchParams.set('room',overview.room.id);history.replaceState(null,'',contextURL);}
     window.ArenaUnit.mount(overview.units,overview.active_unit,$('member-seat'),()=>trainingBusy||!!trainingOperation?.read());
     $('member-seat').textContent=overview.seat?.name||'待分配';
     $('member-mode-label').textContent=overview.account.mode==='self'?'成员自选':'管理方指定';

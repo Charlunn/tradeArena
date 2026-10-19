@@ -22,6 +22,7 @@ def recover(server):
     rid = record['room_id']
     if not isinstance(rid, str) or len(rid) != 12 or not rid.isalnum():
         raise OSError('invalid assignment commit manifest')
+    server.ROOMS.pop(rid, None)
     targets = [(root / 'room.json', server.ROOM_DATA / (rid + '.json'), record['room_sha']),
                (root / 'accounts.json', server.MANAGEMENT.path, record['accounts_sha'])]
     for staged, target, expected in targets:
@@ -29,10 +30,14 @@ def recover(server):
             if digest(staged) != expected:
                 raise OSError('assignment staged snapshot checksum mismatch')
             target.parent.mkdir(parents=True, exist_ok=True)
-            staged.replace(target)
+            publication = target.with_suffix('.assignment-publish')
+            publication.write_bytes(staged.read_bytes())
+            publication.replace(target)
         elif not target.exists() or digest(target) != expected:
             raise OSError('assignment snapshot missing; preserve manifest for recovery')
     marker.unlink()
+    for staged, _, _ in targets:
+        staged.unlink(missing_ok=True)
     server.ROOMS.pop(rid, None)
 
 
@@ -40,7 +45,7 @@ def commit(server, rid, candidate, accounts):
     recover(server)
     root = server.MANAGEMENT.path.parent / '.assignment-commit'
     root.mkdir(parents=True, exist_ok=True)
-    server.save_room(rid, candidate, directory=root)
+    server.save_room(rid, candidate, directory=root, index_decisions=False)
     (root / (rid + '.json')).replace(root / 'room.json')
     from .management import Management
     Management(root / 'accounts.json').save(accounts)
@@ -50,5 +55,13 @@ def commit(server, rid, candidate, accounts):
     pending.write_text(json.dumps(record), encoding='utf-8')
     pending.replace(root / 'pending.json')
     recover(server)
+    # Pending evidence remains in the committed JSON if index insertion fails.
+    if candidate.pending_decisions:
+        try:
+            server.DecisionStore(server.ROOM_DATA / 'decisions.sqlite3').append(candidate.pending_decisions)
+        except Exception:
+            pass
+        else:
+            candidate.pending_decisions.clear()
     server.ROOMS[rid] = candidate
     server.LIVE_EVENTS.publish(rid)

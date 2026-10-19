@@ -39,7 +39,7 @@ def resolve(server, rid, account, data):
         if not path.exists(): raise FileNotFoundError("房间不存在")
         import json
         raw = json.loads(path.read_text(encoding="utf-8"))
-        if account["role"] == "member" and account.get("room_id") != rid:
+        if account["role"] == "member" and account.get("room_id") != rid and rid not in account.get("room_assignments", {}):
             digest = token_hash(Management.room_token(data, rid, account["username"]))
             if not any(c.get("type") == "join" and c.get("token_digest") == digest for c in raw.get("commands", [])):
                 raise PermissionError("本账号未加入指定房间")
@@ -237,11 +237,13 @@ def create(server, data, account, body):
                         token_hash(Management.room_token(data, rid, account["username"])), token_hash(token_urlsafe(24)),
                         clock_options=body.get("clock", {"mode":"timed", "preparation_seconds":60, "auto_continue":True}), horizon_days=server.strict_int(horizon) if horizon is not None else None,
                         training_end_day=end,
-                        physical_options={"scenario": scenario, "npc_enabled": bool(body.get("scripted_opponent", True))})
+                        physical_options={"scenario": scenario, "npc_enabled": bool(body.get("scripted_opponent", True)), "synthetic_mixed_generation": True})
     room.managed, room.room_id, room.record_decisions = True, rid, True
     server.save_room(rid, room); server.ROOMS[rid] = room; data["room_id"] = rid
     for a in data["accounts"].values():
-        if a["role"] == "member": a["room_id"], a["seat_id"] = rid, None
+        if a["role"] == "member":
+            a["room_id"], a["seat_id"] = rid, None
+            a.pop("portfolio_id", None)
     server.MANAGEMENT.save(data)
     return rid, room
 
@@ -263,11 +265,18 @@ def practice(server, rid, room, data, account):
         try: _, seat = identity(room, rid, a, data)
         except PermissionError: continue
         if seat:
-            if a.get("portfolio_id") in clone.generation_portfolios:
-                clone.assign_generation_portfolio(a["portfolio_id"], a["name"], token_hash(Management.room_token(data, new_id, a["username"])), room.seats[seat].telemetry_mode)
+            from .enterprise_identity import owned_units
+            source_units = owned_units(room, rid, a, Management.room_token(data, rid, a["username"]))
+            source_portfolio = next((p for p in room.generation_portfolios.values() if set(p.unit_ids) == set(source_units)), None)
+            if source_portfolio:
+                a["portfolio_id"] = source_portfolio.id
+                clone.assign_generation_portfolio(source_portfolio.id, a["name"], token_hash(Management.room_token(data, new_id, a["username"])), room.seats[seat].telemetry_mode)
             else:
+                a.pop("portfolio_id", None)
                 clone.assign_seat(seat, a["name"], token_hash(Management.room_token(data, new_id, a["username"])), room.seats[seat].telemetry_mode)
             a["room_id"], a["seat_id"] = new_id, seat
+            from .enterprise_identity import record_assignment
+            record_assignment(a, new_id)
     candidate = deepcopy(room); candidate.practice_room_id = new_id
     files = [server.ROOM_DATA / (new_id + ".json"), server.ROOM_DATA / (rid + ".json"), server.MANAGEMENT.path]
     backups = {p: p.read_bytes() if p.exists() else None for p in files}
@@ -303,12 +312,15 @@ def act(server, rid, room, account, data, action, body):
         member = accounts["accounts"][account["username"]]
         target = server.assign_company(candidate, member, body["actor"], token_hash(token))
         member["room_id"], member["seat_id"] = rid, target
+        from .enterprise_identity import record_assignment
+        record_assignment(member, rid)
         from .assignment_commit import commit
         commit(server, rid, candidate, accounts)
         room.__dict__.clear(); room.__dict__.update(candidate.__dict__)
         server.ROOMS[rid] = room
         data.clear(); data.update(accounts)
         account.update(member)
+        account["_active_unit"] = target
         return
     if action in {"start", "clock-pause", "clock-resume", "clock-step", "clock-end-trading", "advance", "ai-round"}:
         admin(account)
