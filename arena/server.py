@@ -2294,4 +2294,7 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    main()
+    # Keep one canonical live module even under python -m or runpy wrappers.
+    # Transaction recovery and world routes must share its state and locks.
+    from arena.server import main as canonical_main
+    canonical_main()

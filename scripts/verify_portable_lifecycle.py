@@ -144,6 +144,9 @@ def main():
                     request('/api/manage/overview', expected=403)
                     token = None
                     print(f'PASS cycle={cycle}: authenticated room overview, world projections, pages, logout', flush=True)
+                except Exception:
+                    print(log.read_text(encoding='utf-8', errors='replace'), flush=True)
+                    raise
                 finally:
                     if process.poll() is None:
                         process.terminate()
