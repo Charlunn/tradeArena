@@ -39,18 +39,19 @@
   function link(target,hour=selectedHour,id=roomId) {
     const query=new URLSearchParams();if(id)query.set('room',id);if(hour!=null)query.set('hour',hour);
     if(deliveryDay||data?.room?.delivery_day)query.set('delivery_day',deliveryDay||data.room.delivery_day);
+    window.ArenaUnit.addTo(query);
     return routes[target]+(query.size?'?'+query:'');
   }
   function bindContext() {
     if(roomId){const url=new URL(location.href);url.searchParams.set('room',roomId);url.searchParams.set('hour',selectedHour);history.replaceState(null,'',url);}
     document.querySelectorAll('[data-world-link]').forEach(a=>{a.href=link(a.dataset.worldLink);a.classList.toggle('active',a.dataset.worldLink===view);});
-    $('world-management').href='/manage'+(roomId?'?'+new URLSearchParams({world:roomId,...(deliveryDay?{delivery_day:deliveryDay}:{}),hour:String(selectedHour)}):'');
+    $('world-management').href='/manage'+(roomId?'?'+window.ArenaUnit.addTo(new URLSearchParams({world:roomId,...(deliveryDay?{delivery_day:deliveryDay}:{}),hour:String(selectedHour)})):'');
     if($('world-risk-trade'))$('world-risk-trade').href=link('trade');
     if($('world-order-enterprise'))$('world-order-enterprise').href=link('enterprise');
   }
   async function api(path,body,progression=false) {
     if(isLeaving())throw new Error('正在退出登录，本页操作已停止。');
-    const options={method:body===undefined?'GET':'POST',headers:{'Content-Type':'application/json',Authorization:`Bearer ${token}`},...(body===undefined?{}:{body:JSON.stringify(body)})};
+    const options={method:body===undefined?'GET':'POST',headers:{...window.ArenaUnit.headers(),'Content-Type':'application/json',Authorization:`Bearer ${token}`},...(body===undefined?{}:{body:JSON.stringify(body)})};
     const {response,payload}=progression||trainingOperation?.read()?await window.TrainingOperation.request(path,options):await fetch(path,options).then(async response=>({response,payload:await response.json()}));
     if(isLeaving())throw new Error('正在退出登录，本页操作已停止。');
     if(response.status===202||payload.code==='room_restoring'){const error=new Error('房间正在恢复，交易暂不可用。'+window.RoomRecovery.describe(payload.restoring));error.status=202;error.restoring=true;throw error;}
@@ -87,7 +88,7 @@
       }
       if(isLeaving()||serial!==mutationSerial)return;
       if(invalidDate){deliveryDay=payload.room?.delivery_day||null;const current=new URL(location.href);if(deliveryDay)current.searchParams.set('delivery_day',deliveryDay);else current.searchParams.delete('delivery_day');history.replaceState(null,'',current);message('交割日格式无效，已恢复本房间合法日期；可直接重新选择日期。','error','date');}
-      data=payload;syncUnavailable=false;readFailure=null;syncTerminal=false;syncControls.forEach(({node,disabled})=>{if(node.isConnected)node.disabled=disabled;});syncControls=[];document.body.dataset.worldSync='ready';if($('world-message').dataset.source==='sync')message('','','sync');if(data.room){roomId=data.room.id;deliveryDay=deliveryDay||data.room.delivery_day;const c=data.room.clock;data.room.started=data.room.started??!!(c&&c.phase!=='waiting');data.room.closed=data.room.closed??(marketState(data.room)!=='open');data.room.steps=Number(data.room.steps??c?.point??0);const start=new Date(`${data.room.start_day}T00:00:00Z`),end=new Date(`${data.room.training_end_day||data.room.delivery_day}T00:00:00Z`);data.room.horizon_steps=Number(data.room.total_physical_steps)||(Number.isFinite(start.getTime())&&Number.isFinite(end.getTime())?Math.max(96,(Math.floor((end-start)/86400000)+1)*96):96);}bindContext();render(pendingAtRead);
+      data=payload;window.ArenaUnit.mount(data.units,data.viewer?.actor,$('world-own-help'),()=>busy||!!pendingOrder||!!planDraft);syncUnavailable=false;readFailure=null;syncTerminal=false;syncControls.forEach(({node,disabled})=>{if(node.isConnected)node.disabled=disabled;});syncControls=[];document.body.dataset.worldSync='ready';if($('world-message').dataset.source==='sync')message('','','sync');if(data.room){roomId=data.room.id;deliveryDay=deliveryDay||data.room.delivery_day;const c=data.room.clock;data.room.started=data.room.started??!!(c&&c.phase!=='waiting');data.room.closed=data.room.closed??(marketState(data.room)!=='open');data.room.steps=Number(data.room.steps??c?.point??0);const start=new Date(`${data.room.start_day}T00:00:00Z`),end=new Date(`${data.room.training_end_day||data.room.delivery_day}T00:00:00Z`);data.room.horizon_steps=Number(data.room.total_physical_steps)||(Number.isFinite(start.getTime())&&Number.isFinite(end.getTime())?Math.max(96,(Math.floor((end-start)/86400000)+1)*96):96);}bindContext();render(pendingAtRead);
       if(data.room?.id!==liveRoom){stopLive?.();liveRoom=data.room?.id;stopLive=null;if(liveRoom)stopLive=window.connectRoomLive({session:{id:liveRoom,token},url:'/api/manage/events?room_id='+encodeURIComponent(liveRoom),blocked:()=>isLeaving()||busy||reading,refresh:async()=>{await load();return !!data?.room&&!syncUnavailable&&!syncTerminal;},onStale:()=>{if(!isLeaving())syncFeedback('实时连接中断，正在重新核查公开数据。');},onReady:()=>{}});}
 
     } catch(error) {
@@ -159,7 +160,7 @@
       if(progression)trainingOperation.acknowledge(pending);
       if(action==='plan')planDraft=null;
       if(payload.room){
-        data=payload;roomId=payload.room.id;
+        data=payload;window.ArenaUnit.mount(data.units,data.viewer?.actor,$('world-own-help'),()=>busy||!!pendingOrder||!!planDraft);roomId=payload.room.id;
         if(action==='create'){
           deliveryDay=payload.room.delivery_day||null;
           const current=new URL(location.href);if(deliveryDay)current.searchParams.set('delivery_day',deliveryDay);else current.searchParams.delete('delivery_day');history.replaceState(null,'',current);
@@ -430,7 +431,7 @@
     const rid=data.room.id,actor=data.own.actor,query=new URLSearchParams({view:'enterprise',delivery_day:data.room.delivery_day});
     decisionDownloading=true;disable('world-decision-download',true);message('正在读取本人完整原始复盘证据，请保持此页。');
     try{
-      const response=await fetch(`/api/world/rooms/${encodeURIComponent(rid)}/review-export?${query}`,{headers:{'Content-Type':'application/json',Authorization:`Bearer ${token}`}});
+      const response=await fetch(`/api/world/rooms/${encodeURIComponent(rid)}/review-export?${query}`,{headers:{...window.ArenaUnit.headers(),'Content-Type':'application/json',Authorization:`Bearer ${token}`}});
       const responseText=await response.text();let exported;
       if(isLeaving())return;
       try{exported=JSON.parse(responseText);}catch{throw new Error('本人复盘返回内容无效，请刷新核对。');}
@@ -448,7 +449,7 @@
     if(!status){status=document.createElement('p');status.id='world-archive-feedback';status.setAttribute('role','status');status.setAttribute('aria-live','polite');button.after(status);}
     archiveDownloading=true;button.disabled=true;status.textContent='正在生成完整教师 ZIP，完成后自动下载，请保持此页。';
     try{
-      const response=await fetch(`/api/manage/decision-archive?room_id=${encodeURIComponent(data.room.id)}`,{headers:{Authorization:`Bearer ${token}`}});
+      const response=await fetch(`/api/manage/decision-archive?room_id=${encodeURIComponent(data.room.id)}`,{headers:{...window.ArenaUnit.headers(),Authorization:`Bearer ${token}`}});
       if(!response.ok)throw new Error(`教师档案下载失败（HTTP ${response.status}）`);
       const blob=await response.blob();if(isLeaving())return;
       downloadBlob(blob,`training-${data.room.id}.zip`);status.textContent='已下载完整教师 ZIP。';

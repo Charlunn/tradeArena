@@ -116,10 +116,16 @@ def snapshot(server, rid, room, account, data, view, query, *, issue_observation
         out.update(history_total=len(room.physical.rows), history_limit=96,
                    history_omitted=max(0, len(room.physical.rows)-len(out["history"])))
     if view != "public":
-        out["actors"] = [{"id": s.id, "name": s.name, "node": s.zone, "side": s.side, "kind": s.kind,
-                          "archetype": s.archetype, "claimed": s.is_human,
-                          "claimable": s.claimable and not s.is_human and not room.started and account.get("mode") == "self"}
-                         for s in room.seats.values() if s.claimable]
+        from .subject_selection import catalog
+        out["actors"] = [{**row, "node": room.seats[row["unit_ids"][0]].zone,
+                          "claimed": not row["available"],
+                          "claimable": row["available"] and not room.started and account.get("mode") == "self"}
+                         for row in catalog(room)]
+    if seat:
+        from .enterprise_identity import owned_units
+        from .subject_selection import describe
+        out["units"] = [{"id": u, "name": room.seats[u].name, **describe(room.seats[u])}
+                        for u in owned_units(room, rid, account, token)]
     if view in {"trade", "enterprise"} and seat:
         terminal = room.snapshot(token, target, unit_id=seat,
                                  issue_observation=False)
@@ -247,7 +253,10 @@ def practice(server, rid, room, data, account):
         try: _, seat = identity(room, rid, a, data)
         except PermissionError: continue
         if seat:
-            clone.assign_seat(seat, a["name"], token_hash(Management.room_token(data, new_id, a["username"])), room.seats[seat].telemetry_mode)
+            if a.get("portfolio_id") in clone.generation_portfolios:
+                clone.assign_generation_portfolio(a["portfolio_id"], a["name"], token_hash(Management.room_token(data, new_id, a["username"])), room.seats[seat].telemetry_mode)
+            else:
+                clone.assign_seat(seat, a["name"], token_hash(Management.room_token(data, new_id, a["username"])), room.seats[seat].telemetry_mode)
             a["room_id"], a["seat_id"] = new_id, seat
     candidate = deepcopy(room); candidate.practice_room_id = new_id
     files = [server.ROOM_DATA / (new_id + ".json"), server.ROOM_DATA / (rid + ".json"), server.MANAGEMENT.path]
@@ -280,8 +289,17 @@ def act(server, rid, room, account, data, action, body):
     token, seat = identity(room, rid, account, data)
     if action == "claim":
         if account["role"] != "member" or account.get("mode") != "self" or seat: raise PermissionError("请由组织者分配主体，或使用已开放自选的成员账号")
-        target = body["actor"]; room.assign_seat(target, account["name"], token_hash(token), "delayed")
-        account["room_id"], account["seat_id"] = rid, target; server.save_room(rid, room); server.MANAGEMENT.save(data); return
+        candidate, accounts = deepcopy(room), deepcopy(data)
+        member = accounts["accounts"][account["username"]]
+        target = server.assign_company(candidate, member, body["actor"], token_hash(token))
+        member["room_id"], member["seat_id"] = rid, target
+        from .assignment_commit import commit
+        commit(server, rid, candidate, accounts)
+        room.__dict__.clear(); room.__dict__.update(candidate.__dict__)
+        server.ROOMS[rid] = room
+        data.clear(); data.update(accounts)
+        account.update(member)
+        return
     if action in {"start", "clock-pause", "clock-resume", "clock-step", "clock-end-trading", "advance", "ai-round"}:
         admin(account)
         if action in {"start", "clock-step", "clock-end-trading", "advance"} and "expected_cursor" in body:

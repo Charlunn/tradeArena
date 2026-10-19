@@ -112,7 +112,7 @@ function notice(message, error=false, source='action',leavingFeedback=false) {
 async function api(path, body, token=state.session?.token) {
   if(isLeaving())throw new Error('正在退出登录，本页操作已停止。');
   const response = await fetch(path, {method:body === undefined ? 'GET' : 'POST',
-    headers:{'Content-Type':'application/json',...(token ? {Authorization:`Bearer ${token}`} : {})},
+    headers:{...window.ArenaUnit.headers(),'Content-Type':'application/json',...(token ? {Authorization:`Bearer ${token}`} : {})},
     ...(body === undefined ? {} : {body:JSON.stringify(body)})});
   const payload = await response.json();
   if(isLeaving())throw new Error('正在退出登录，本页操作已停止。');
@@ -232,8 +232,8 @@ function render(room) {
   document.querySelectorAll('a[href="/room"]').forEach(link=>{link.href=`/room${route.search}`;});
   const enterpriseNav=$('nav-enterprise');if(enterpriseNav)enterpriseNav.href=`/enterprise${route.search}`;
   $('room-id-label').textContent = state.session.id;
-  const worldLink=$('account-world');if(worldLink){worldLink.hidden=false;const target=new URLSearchParams({room:state.session.id,delivery_day:state.selectedDay,hour:String(state.selectedPeriod??12)});worldLink.href=`/enterprise?${target}`;}
-  const manageLink=$('account-manage');if(manageLink){const target=new URLSearchParams({world:state.session.id,delivery_day:state.selectedDay,hour:String(state.selectedPeriod??12)});manageLink.href=`/manage?${target}`;}
+  const worldLink=$('account-world');if(worldLink){worldLink.hidden=false;const target=new URLSearchParams({room:state.session.id,delivery_day:state.selectedDay,hour:String(state.selectedPeriod??12)});window.ArenaUnit.addTo(target);worldLink.href=`/enterprise?${target}`;}
+  const manageLink=$('account-manage');if(manageLink){const target=new URLSearchParams({world:state.session.id,delivery_day:state.selectedDay,hour:String(state.selectedPeriod??12)});window.ArenaUnit.addTo(target);manageLink.href=`/manage?${target}`;}
   $('room-day').textContent = room.trading_day;
   $('room-status').textContent = `${marketLabel(room)} · 页面每3秒同步一次`;
   const next=$('room-next');
@@ -706,7 +706,7 @@ async function restoreRoomSession() {
     let response,overview;const restoringControls=[];let overviewTarget=requestedRoom;
     for(;;){
       if(isLeaving())return;
-      response=await fetch(overviewPath,{headers:{Authorization:`Bearer ${managementToken}`}});
+      response=await fetch(overviewPath,{headers:{...window.ArenaUnit.headers(),Authorization:`Bearer ${managementToken}`}});
       if(isLeaving())return;
       if(response.status===401){location.replace('/login');return;}
       overview=await response.json();
@@ -727,6 +727,7 @@ async function restoreRoomSession() {
     state.username=overview.account.username;
     $('account-name').textContent=overview.account.name;
     $('account-manage').textContent=['admin','super_admin'].includes(overview.account.role)?'管理后台':'账号与席位';
+    window.ArenaUnit.mount(overview.units,overview.active_unit,$('account-name'),()=>state.busy||!!state.pendingAttempt);
     session=overview.room_session;
     if (!session?.id || !session?.token) { location.replace('/manage?room=missing'); return; }
     if(requestedRoom&&session.id!==requestedRoom){notice('当前账号没有该训练房间的交易席位。',true);return;}

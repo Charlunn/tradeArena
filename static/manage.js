@@ -62,7 +62,7 @@
   const memberFeedback = (text, kind='') => { if(isLeaving())return; const node=$('member-feedback'); node.textContent=text; node.className=`form-feedback ${kind}`; };
   async function api(path, body) {
     if(isLeaving())throw new Error('正在退出登录，本页操作已停止。');
-    const options={method:body===undefined?'GET':'POST',headers:{'Content-Type':'application/json',Authorization:`Bearer ${token}`},...(body===undefined?{}:{body:JSON.stringify(body)})};
+    const options={method:body===undefined?'GET':'POST',headers:{...window.ArenaUnit.headers(),'Content-Type':'application/json',Authorization:`Bearer ${token}`},...(body===undefined?{}:{body:JSON.stringify(body)})};
     const {response,payload}=body===undefined&&path.split('?')[0]==='/api/manage/overview'?await window.TrainingOperation.request(path,options):await fetch(path,options).then(async response=>({response,payload:await response.json()}));
     if(isLeaving())throw new Error('正在退出登录，本页操作已停止。');
     if(!response.ok || payload.code==='room_restoring') {const error=new Error(payload.error || '请求失败');error.code=payload.code;error.status=response.status;error.restoring=payload.restoring;throw error;}
@@ -71,7 +71,7 @@
   function enterRoom(session) {
     if(!session){message('请先开培训房间；成员还需分配或自选主体后才能进入。');window.scrollTo({top:0,behavior:'smooth'});return;}
     localStorage.setItem('elec-trade-arena-room-v1',JSON.stringify(session));
-    const params=new URLSearchParams({room:session.id});if(overview?.room?.earliest_delivery)params.set('delivery_day',overview.room.earliest_delivery);params.set('hour','12');location.href='/room?'+params;
+    const params=new URLSearchParams({room:session.id});if(overview?.room?.earliest_delivery)params.set('delivery_day',overview.room.earliest_delivery);params.set('hour','12');window.ArenaUnit.addTo(params);location.href='/room?'+params;
   }
   function renderAdmin() {
     if(isLeaving())return;
@@ -159,12 +159,13 @@
     $('role-label').textContent='成员';
     $('member-status').textContent=overview.room?(overview.room.finished?'已结束':overview.room.started?'比赛进行中':'等待开赛'):'等待开房';
     $('member-room-id').textContent=overview.room?.id||'—';
+    window.ArenaUnit.mount(overview.units,overview.active_unit,$('member-seat'),()=>trainingBusy||!!trainingOperation?.read());
     $('member-seat').textContent=overview.seat?.name||'待分配';
     $('member-mode-label').textContent=overview.account.mode==='self'?'成员自选':'管理方指定';
     $('training-next').hidden=false;
     $('training-next').textContent=overview.seat?`我的任务身份：${({generator:'发电企业 · 卖出',industrial:'用电企业 · 买入',retailer:'售电公司 · 为客户组合买入',vpp:'虚拟电厂 · 双向'})[overview.seat.kind]||overview.seat.name||'已分配主体'}。${overview.room?.finished?'本局已结束，可进入企业工作台查看账单与复盘。':overview.room?.started?'进入融合交易，选择交割日与小时进行申报。':'主体已就绪；企业工作台可对照计划与合同，交割后产生账单；交易台等待组织者开赛。'}`:'先确认任务身份与主体，再进入同一房间交易。';
     $('member-workbench-entry').hidden=!(overview.room_session&&overview.room?.id);
-    if(overview.room_session&&overview.room?.id)$('member-workbench').href='/enterprise?'+new URLSearchParams({room:overview.room.id});
+    if(overview.room_session&&overview.room?.id)$('member-workbench').href='/enterprise?'+window.ArenaUnit.addTo(new URLSearchParams({room:overview.room.id}));
     $('self-panel').hidden=!(overview.account.mode==='self'&&!overview.seat&&overview.room&&!overview.room.started&&(!overview.room.preseason?.enabled||overview.room.preseason.phase==='preparation'));
     $('waiting-panel').hidden=!!overview.seat||!$('self-panel').hidden;
     $('waiting-title').textContent=!overview.room?'等待组织者建房':overview.room.started?'本局已开赛，尚无主体':'等待组织者指定主体';
@@ -195,7 +196,7 @@
           onStale:()=>{if(!isLeaving())message('实时连接中断，正在重连；当前显示上次同步。',true);},onReady:()=>{}});
       }
       $('preseason-entry').hidden=!overview.room?.preseason?.enabled;
-      $('preseason-entry').href='/preseason?room='+encodeURIComponent(overview.room?.id||'');
+      $('preseason-entry').href='/preseason?room='+encodeURIComponent(overview.room?.id||'')+(window.ArenaUnit.get()?'&unit='+encodeURIComponent(window.ArenaUnit.get()):'');
       restoreFailed=false;
       window.TrainingStatus.render(overview.room);
       $('restore-panel').hidden=true;
@@ -258,7 +259,7 @@
     const starting=intent.action==='start';
     const requestBody=progression?{...intent.body,expected_cursor:pending.cursor,...(starting?{room_id:pending.room}:{response_view:'cursor'})}:body;
     const path=starting?'/api/manage/start':`/api/rooms/${session.id}/${intent.action}`;
-    const options={method:requestBody===undefined?'GET':'POST',headers:{'Content-Type':'application/json',Authorization:`Bearer ${starting?token:session.token}`},...(requestBody===undefined?{}:{body:JSON.stringify(requestBody)})};
+    const options={method:requestBody===undefined?'GET':'POST',headers:{...window.ArenaUnit.headers(),'Content-Type':'application/json',Authorization:`Bearer ${starting?token:session.token}`},...(requestBody===undefined?{}:{body:JSON.stringify(requestBody)})};
     try{
       const result=progression?await window.TrainingOperation.request(path,options):await fetch(path,options).then(async response=>({response,payload:await response.json()}));
       if(isLeaving())throw new Error('正在退出登录，本页操作已停止。');
@@ -394,7 +395,7 @@
   $('export-decisions').onclick=async()=>{
     if(isLeaving())return;
     const roomId=$('decision-room').value;if(!roomId)return;
-    try{const response=await fetch(`/api/manage/decision-archive?room_id=${encodeURIComponent(roomId)}`,{headers:{Authorization:`Bearer ${token}`}});
+    try{const response=await fetch(`/api/manage/decision-archive?room_id=${encodeURIComponent(roomId)}`,{headers:{...window.ArenaUnit.headers(),Authorization:`Bearer ${token}`}});
       if(!response.ok){const error=await response.json();throw new Error(error.error||'导出失败');}
       const blob=await response.blob();if(isLeaving())return;
       const url=URL.createObjectURL(blob);
