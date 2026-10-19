@@ -131,7 +131,7 @@ class Management:
 
     @staticmethod
     def public_account(account: dict) -> dict:
-        return {key: account.get(key) for key in ("username", "name", "role", "mode", "seat_id", "room_id", "enabled")}
+        return {key: account.get(key) for key in ("username", "name", "role", "mode", "seat_id", "room_id", "enabled", "portfolio_id")}
 
     @staticmethod
     def revoke_sessions(data: dict, username: str) -> None:

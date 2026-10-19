@@ -249,7 +249,11 @@ class TrainingRoom:
                                       (rules.spot_price_min*1000, rules.spot_price_max*1000),
                                       quantity_multiplier=quantity_multiplier)
         # Ownership metadata does not create assets or consolidate settlement.
-        from .generation_portfolio import validate_portfolios
+        from .generation_portfolio import validate_portfolios, build_training_portfolios
+        if (self.physical_options.get("synthetic_mixed_generation") is True
+                and "generation_portfolios" not in self.physical_options):
+            self.physical_options["generation_portfolios"] = build_training_portfolios(
+                self.participants, self.physical.assets, seed)
         self.generation_portfolios = validate_portfolios(
             self.physical_options.get("generation_portfolios", []),
             self.participants, self.physical.assets)
@@ -391,7 +395,7 @@ class TrainingRoom:
         day = self.trading_day + timedelta(days=self.rules.earliest_delivery_offset_days)
         return day if day <= self.month_end else None
 
-    def authenticate(self, token: str, unit_id: str | None = None) -> tuple[bool, str | None]:
+    def authenticate(self, token: str, unit_id: str | None = None, *, require_unit: bool = False) -> tuple[bool, str | None]:
         digest = token_hash(token)
         if compare_digest(digest, self.host_digest) or digest in self.additional_host_digests:
             return True, None
@@ -400,6 +404,8 @@ class TrainingRoom:
         if not owned:
             raise PermissionError("invalid room access token")
         if len(owned) > 1:
+            if require_unit and unit_id is None:
+                raise PermissionError("请明确选择本次操作的交易单元")
             portfolio = next((row for row in self.generation_portfolios.values()
                               if set(row.unit_ids) == set(owned)), None)
             if portfolio is None:
@@ -1127,8 +1133,8 @@ class TrainingRoom:
                 "latest_grid": (self.scenario.grid_at(self.trading_day, self.current_point - 1)
                                 if self.started and self.current_point > 0 else None)}
 
-    def snapshot(self, token: str, target_day: date | None = None, *, issue_observation: bool = True) -> dict:
-        is_host, seat_id = self.authenticate(token)
+    def snapshot(self, token: str, target_day: date | None = None, *, issue_observation: bool = True, unit_id: str | None = None) -> dict:
+        is_host, seat_id = self.authenticate(token, unit_id)
         if target_day and not self.start_day <= target_day <= self.training_end_day:
             raise ValueError("delivery day is outside the configured room range")
         payload = self._public()

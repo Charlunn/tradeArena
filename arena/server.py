@@ -1145,6 +1145,15 @@ class ArenaHandler(BaseHTTPRequestHandler):
             raise PermissionError("room access token is required")
         return header[7:]
 
+    def _active_unit(self):
+        unit = self.headers.get("X-Arena-Unit")
+        if unit is not None and (not unit or len(unit) > 96 or any(ord(c) < 33 for c in unit)):
+            raise PermissionError("交易单元编号无效")
+        return unit
+
+    def _unit_account(self, account):
+        return {**account, "_active_unit": self._active_unit(), "_require_unit": self.command == "POST"}
+
     @staticmethod
     def _check_managed_room(room_id: str, token: str) -> None:
         data = MANAGEMENT.read()
@@ -1187,7 +1196,7 @@ class ArenaHandler(BaseHTTPRequestHandler):
                     from .world_api import resolve
                     return resolve(sys.modules[__name__], room_id, account, data)
                 room = self._room(parts)
-                room.authenticate(token)
+                room.authenticate(token, self._active_unit(), require_unit=self.command == "POST")
                 self._check_managed_room(room_id, token)
                 return room
             finally:
@@ -1266,7 +1275,7 @@ class ArenaHandler(BaseHTTPRequestHandler):
                     rid = query.get("room_id", [account.get("room_id") if account["role"] == "member" else data["room_id"]])[0]
                     from .world_api import resolve, identity
                     room = resolve(sys.modules[__name__], rid, account, data)
-                    _, actor = identity(room, rid, account, data)
+                    _, actor = identity(room, rid, self._unit_account(account), data)
                     from .preseason import snapshot as preseason_snapshot
                     self._json(200, preseason_snapshot(room, actor, account["role"] in {"admin", "super_admin"}))
             elif parts == ["api", "manage", "overview"]:
@@ -1321,19 +1330,22 @@ class ArenaHandler(BaseHTTPRequestHandler):
                                             for s in room.seats.values() if s.claimable] if room else []
                     elif room:
                         from .world_api import identity
-                        _, assigned_seat = identity(room, room_id, account, data)
+                        _, assigned_seat = identity(room, room_id, self._unit_account(account), data)
                         if assigned_seat:
                             seat = room.seats[assigned_seat]
                             payload["seat"] = {"id": seat.id, "name": seat.name,
                                                "kind": seat.kind, "side": seat.side}
                             room_token = MANAGEMENT.room_token(data, room_id, account["username"])
                             digest = token_hash(room_token)
-                            if seat.token_digest != digest:
-                                seat.token_digest = digest
-                                for command in room.commands:
-                                    if command.get("type") == "join" and command.get("seat_id") == seat.id:
-                                        command["token_digest"] = digest
-                                save_room(room_id, room)
+                            from .enterprise_identity import owned_units, rotate_units
+                            units = owned_units(room, room_id, account, room_token)
+                            if any(room.seats[u].token_digest != digest for u in units):
+                                _clock_candidate(room, room_id,
+                                    lambda candidate: rotate_units(candidate, units, room_token),
+                                    freeze_on_operation_error=False)
+                            payload["units"] = [{"id": u, "name": room.seats[u].name,
+                                                 **describe_subject(room.seats[u])} for u in units]
+                            payload["active_unit"] = seat.id
                             payload["room_session"] = {"id": room_id, "token": room_token, "host": False}
                         elif account["mode"] == "self" and not room.started:
                             payload["seats"] = [{"id": s.id, "name": s.name, "kind": s.kind,
@@ -1430,12 +1442,12 @@ class ArenaHandler(BaseHTTPRequestHandler):
                     if len(parts) == 3:
                         delivery_day = query.get("delivery_day", [None])[0]
                         self._json(200, room.snapshot(token, date.fromisoformat(delivery_day)
-                                                       if delivery_day else None))
+                                                       if delivery_day else None, unit_id=self._active_unit()))
                     elif len(parts) == 4 and parts[3] == "export":
                         self._json(200, room.export(token))
                     elif len(parts) == 4 and parts[3] == "auction":
                         from .auction import snapshot as auction_snapshot
-                        is_host, seat_id = room.authenticate(token)
+                        is_host, seat_id = room.authenticate(token, self._active_unit(), require_unit=self.command == "POST")
                         day = query.get("delivery_day", [None])[0]
                         self._json(200, auction_snapshot(room, seat_id, is_host,
                                    date.fromisoformat(day) if day else None))
@@ -1473,7 +1485,7 @@ class ArenaHandler(BaseHTTPRequestHandler):
                 if action not in allowed:
                     return
                 token = self._access_token()
-                is_host, seat_id = room.authenticate(token)
+                is_host, seat_id = room.authenticate(token, self._active_unit(), require_unit=self.command == "POST")
                 self._check_managed_room(room_id, token)
                 host_only = {"start", "advance", "tick", "ai-round", "auction-clear", "clock-pause", "clock-resume", "clock-step", "clock-end-trading"}
                 if action in host_only and not is_host or action not in host_only and seat_id is None:
@@ -1485,7 +1497,7 @@ class ArenaHandler(BaseHTTPRequestHandler):
                 data = MANAGEMENT.read()
                 account = MANAGEMENT.authenticate(data, self._access_token())
                 from .world_api import identity
-                _, seat_id = identity(room, room_id, account, data)
+                _, seat_id = identity(room, room_id, self._unit_account(account), data)
                 if action in {"orders", "cancel", "plan"}:
                     if seat_id is None:raise PermissionError("请选择本人主体")
                 elif account["role"] not in {"admin", "super_admin"}:
@@ -1673,7 +1685,7 @@ class ArenaHandler(BaseHTTPRequestHandler):
                 save_room(room_id, room)
                 return 201, deepcopy({"seat_token": seat_token, **room.snapshot(seat_token)})
             token = self._access_token()
-            is_host, seat_id = room.authenticate(token)
+            is_host, seat_id = room.authenticate(token, self._active_unit(), require_unit=self.command == "POST")
             self._check_managed_room(room_id, token)
             if action == "receipt-status":
                 if seat_id is None:
@@ -1691,7 +1703,7 @@ class ArenaHandler(BaseHTTPRequestHandler):
             request_identity = request_receipts.identity("arena", action, body)
             prior_receipt = request_receipts.lookup(room, seat_id, request_identity)
             if prior_receipt is not None:
-                return 200, deepcopy({**room.snapshot(token), "request_receipt": prior_receipt,
+                return 200, deepcopy({**room.snapshot(token, unit_id=self._active_unit()), "request_receipt": prior_receipt,
                                       "request_replayed": True})
             validate_trade_admission(room, action)
             _drain_room_clock(room_id, room)
@@ -1704,7 +1716,7 @@ class ArenaHandler(BaseHTTPRequestHandler):
                     # Management only consumes these fields. Full original
                     # bills remain available through their existing queries.
                     return {"clock": room.clock.snapshot(), "clock_cursor": room.clock_cursor()}
-                return deepcopy(room.snapshot(token))
+                return deepcopy(room.snapshot(token, unit_id=self._active_unit()))
             if room.clock.error and action != "clock-pause":
                 raise ValueError("clock stopped after an error; inspect the saved room")
             if action in {"tick", "advance", "ai-round"} and room.clock.running:
@@ -1719,13 +1731,13 @@ class ArenaHandler(BaseHTTPRequestHandler):
                                "market_event_index": len(room.market.events),
                                "rules_version": room.rules.version}
                 _start_room_clock(room, room_id, observation)
-                return 200, deepcopy(room.snapshot(token))
+                return 200, deepcopy(room.snapshot(token, unit_id=self._active_unit()))
             if action == "clock-pause":
                 _change_room_clock(room, room_id, "pause")
-                return 200, deepcopy(room.snapshot(token))
+                return 200, deepcopy(room.snapshot(token, unit_id=self._active_unit()))
             if action == "clock-resume":
                 _change_room_clock(room, room_id, "resume")
-                return 200, deepcopy(room.snapshot(token))
+                return 200, deepcopy(room.snapshot(token, unit_id=self._active_unit()))
             if action == "clock-step":
                 if room.clock.running:
                     raise ValueError("pause the timed clock before stepping")
@@ -1818,7 +1830,7 @@ class ArenaHandler(BaseHTTPRequestHandler):
                 raise
             if action.startswith("auction-"):
                 from .auction import snapshot as auction_snapshot
-                return 200, deepcopy({**room.snapshot(token),
+                return 200, deepcopy({**room.snapshot(token, unit_id=self._active_unit()),
                        "auction": auction_snapshot(room, seat_id, is_host)})
             else:
                 payload = host_response()
@@ -1977,7 +1989,7 @@ class ArenaHandler(BaseHTTPRequestHandler):
                     raise ValueError("房间已变化，请刷新后确认")
                 from .preseason import open_bidding, submit as submit_preseason, close_bidding, snapshot as preseason_snapshot
                 from .world_api import identity
-                _, actor = identity(room, room_id, account, data)
+                _, actor = identity(room, room_id, self._unit_account(account), data)
                 if action != "preseason-submit":
                     MANAGEMENT.authenticate(data, token, admin=True)
                 elif actor is None:
@@ -2103,7 +2115,7 @@ class ArenaHandler(BaseHTTPRequestHandler):
                 MANAGEMENT.authenticate(data, self._access_token()))
         try:
             from .world_api import handle_request
-            status, payload = handle_request(method, parts, query, body, account,
+            status, payload = handle_request(method, parts, query, body, self._unit_account(account),
                                              server_module=sys.modules[__name__])
         except PermissionError as exc:
             self._json(403, {"error": str(exc)})

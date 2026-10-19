@@ -22,13 +22,11 @@ def admin(account):
 def identity(room, rid, account, data):
     token = Management.room_token(data, rid, account["username"])
     if account["role"] in {"admin", "super_admin"}: return token, None
-    digest = token_hash(token)
-    seat = next((s.id for s in room.seats.values() if s.token_digest and compare_digest(s.token_digest, digest)), None)
-    # Password rotation changes the derived room token.  The authenticated
-    # management assignment remains authoritative for the current room.
-    assigned = account.get("seat_id")
-    if seat is None and account.get("room_id") == rid and assigned in room.seats and room.seats[assigned].is_human:
-        seat = assigned
+    from .enterprise_identity import owned_units, select_unit
+    units = owned_units(room, rid, account, token)
+    if len(units) > 1 and account.get("_require_unit") and account.get("_active_unit") is None:
+        raise PermissionError("请明确选择本次操作的交易单元")
+    seat = select_unit(units, account.get('_active_unit'))
     if seat is None and (account.get("room_id") != rid or room.started):
         raise PermissionError("本账号未加入指定房间")
     return token, seat
@@ -48,12 +46,10 @@ def resolve(server, rid, account, data):
         raise server.RoomRestoring(server.request_room_restore(rid))
     room = server.ROOMS[rid]; token, seat = identity(room, rid, account, data)
     if seat and room.seats[seat].token_digest != token_hash(token):
+        from .enterprise_identity import owned_units, rotate_units
+        units = owned_units(room, rid, account, token)
         def rotate(candidate):
-            digest = token_hash(token)
-            candidate.seats[seat].token_digest = digest
-            for command in candidate.commands:
-                if command.get("type") == "join" and command.get("seat_id") == seat:
-                    command["token_digest"] = digest
+            rotate_units(candidate, units, token)
         server._clock_candidate(room, rid, rotate, freeze_on_operation_error=False)
     room.room_id, room.record_decisions = rid, True
     return room
@@ -125,7 +121,7 @@ def snapshot(server, rid, room, account, data, view, query, *, issue_observation
                           "claimable": s.claimable and not s.is_human and not room.started and account.get("mode") == "self"}
                          for s in room.seats.values() if s.claimable]
     if view in {"trade", "enterprise"} and seat:
-        terminal = room.snapshot(token, target,
+        terminal = room.snapshot(token, target, unit_id=seat,
                                  issue_observation=False)
         own = terminal["own"]
         out["own"] = {"actor": seat, "name": room.seats[seat].name, "side": room.seats[seat].side,
@@ -341,7 +337,7 @@ def handle_request(method, parts, query, body, account, directory=None, *, serve
     if method == "GET" and len(parts) == 5 and parts[:3] == ["api", "world", "rooms"] and parts[4] == "review-export":
         if view != "enterprise": raise ValueError("本人复盘导出须使用企业视图")
         with server.ROOM_LOCK, server.MANAGEMENT_LOCK:
-            data = server.MANAGEMENT.read(); account = data["accounts"][account["username"]]
+            data = server.MANAGEMENT.read(); account = {**data["accounts"][account["username"]], "_active_unit": account.get("_active_unit"), "_require_unit": account.get("_require_unit", False)}
             rid = parts[3]; room = resolve(server, rid, account, data); server._drain_room_clock(rid, room)
             _, seat = identity(room, rid, account, data)
             if not seat: raise PermissionError("请选择或分配本人主体")
@@ -364,7 +360,7 @@ def handle_request(method, parts, query, body, account, directory=None, *, serve
                 "statement_totals": own["statement_totals"], "initial_contracts": own["initial_contracts"],
                 "settlement_adjustments": own["settlement_adjustments"], "ledger": own["ledger"]}}
     with server.ROOM_LOCK, server.MANAGEMENT_LOCK:
-        data = server.MANAGEMENT.read(); account = data["accounts"][account["username"]]
+        data = server.MANAGEMENT.read(); account = {**data["accounts"][account["username"]], "_active_unit": account.get("_active_unit"), "_require_unit": account.get("_require_unit", False)}
         if parts == ["api", "world", "rooms"] and method == "POST":
             rid, room = create(server, data, account, body); return 201, snapshot(server, rid, room, account, data, view, query)
         value = query.get("room_id", [account.get("room_id") if account["role"] == "member" else data.get("room_id")]); default = value[0] if isinstance(value, list) else value

@@ -78,3 +78,36 @@ def describe_portfolio(portfolio, participants, assets):
 def portfolio_snapshot(portfolios):
     return [{'id': row.id, 'name': row.name, 'unit_ids': list(row.unit_ids)}
             for row in portfolios.values()]
+
+
+def build_training_portfolios(participants, assets, seed):
+    """Deterministic synthetic ownership; never invent or rescale a generator.
+
+    Pair/triple a bounded subset within each zone. This is a training scenario,
+    not an estimate of the observed Qinghai ownership distribution. Leave each
+    technology represented by standalone firms as well.
+    """
+    from hashlib import sha256
+    zones = {}
+    for unit, actor in participants.items():
+        if actor.kind == 'generator' and actor.claimable and unit in assets:
+            zones.setdefault(actor.zone, {}).setdefault(actor.archetype, []).append(unit)
+    records = []
+    for zone, kinds in sorted(zones.items()):
+        pools = {kind: sorted(units, key=lambda unit: sha256(
+            f'{seed}|ownership-v1|{unit}'.encode()).digest())[:len(units) // 3]
+                 for kind, units in sorted(kinds.items()) if kind in TECHNOLOGIES}
+        index = 0
+        while sum(bool(units) for units in pools.values()) >= 2:
+            available = [kind for kind, units in pools.items() if units]
+            available.sort(key=lambda kind: sha256(
+                f'{seed}|{zone}|{index}|{kind}'.encode()).digest())
+            count = min(len(available), 2 + index % 2)
+            units = [pools[kind].pop() for kind in available[:count]]
+            index += 1
+            key = sha256(f'{zone}|{index}'.encode()).hexdigest()[:12]
+            records.append({'id': 'portfolio:' + key,
+                            'name': f'综合能源企业{len(records) + 1:03d}',
+                            'unit_ids': units})
+    validate_portfolios(records, participants, assets)
+    return records
