@@ -1328,7 +1328,10 @@ class ArenaHandler(BaseHTTPRequestHandler):
                                      "month_end": room.month_end.isoformat(),
                                      "training_end_day": room.training_end_day.isoformat(),
                                      "earliest_delivery": room.earliest_delivery.isoformat() if room.earliest_delivery else None,
-                                     "participants": sum(seat.is_human for seat in room.seats.values()),
+                                     "participants": sum(1 for member in data["accounts"].values()
+                                         if member["role"] == "member" and
+                                         (member.get("room_assignments", {}).get(room_id, {}).get("seat_id")
+                                          or (member.get("room_id") == room_id and member.get("seat_id")))),
                                      "subjects": len(room.seats), "rules_version": room.rules.version,
                                      "scenario": room.physical_options.get("scenario", "normal"), "npc_enabled": room.npc_enabled,
                                      "npc_mode": "enterprise" if room.physical_options.get("npc_policy") == "enterprise-reconstruction-v1" else "baseline",
@@ -1981,6 +1984,9 @@ class ArenaHandler(BaseHTTPRequestHandler):
                 data["room_id"] = room_id
                 for member in data["accounts"].values():
                     if member["role"] == "member":
+                        if member.get("room_id") and member.get("seat_id"):
+                            from .enterprise_identity import record_assignment
+                            record_assignment(member, member["room_id"])
                         member["room_id"] = room_id
                         member["seat_id"] = None
                         member.pop("portfolio_id", None)

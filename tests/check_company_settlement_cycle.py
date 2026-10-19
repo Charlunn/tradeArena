@@ -27,4 +27,26 @@ with TemporaryDirectory() as d:
  server.save_room('cycle0000001',r,directory=Path(d));restored=server.load_room('cycle0000001',directory=Path(d));after=result(restored)
  assert json.dumps(before,sort_keys=True)==json.dumps(after,sort_keys=True)
  for unit in p.unit_ids:assert restored.authenticate('member',unit)==(False,unit)
+ # Actual finished-room practice must preserve all units, including access to
+ # the original room after the member changes their password in the new room.
+ from arena.management import Management
+ from arena.enterprise_identity import record_assignment, rotate_units, owned_units
+ from arena.world_api import practice, resolve, identity
+ server.MANAGEMENT=Management(Path(d)/'management.json');server.ROOM_DATA=Path(d);server.ROOMS={'cycle0000001':restored}
+ data=server.MANAGEMENT.read()
+ admin=server.MANAGEMENT.create_account(data,'organizer','virtual-test-123','组织者','super_admin')
+ member=server.MANAGEMENT.create_account(data,'member','virtual-test-123','学员','member')
+ member.update(room_id='cycle0000001',seat_id=p.unit_ids[0],portfolio_id=p.id);record_assignment(member,'cycle0000001')
+ old_token=Management.room_token(data,'cycle0000001','member');rotate_units(restored,p.unit_ids,old_token)
+ server.MANAGEMENT.save(data);server.save_room('cycle0000001',restored)
+ new_id,clone=practice(server,'cycle0000001',restored,data,admin)
+ assert all(clone.seats[u].is_human for u in p.unit_ids)
+ member=data['accounts']['member'];server.MANAGEMENT.reset_password(data,member,'rotated-virtual-123')
+ for target_id in ['cycle0000001',new_id]:
+  current=resolve(server,target_id,member,data)
+  new_token=Management.room_token(data,target_id,'member')
+  assert owned_units(current,target_id,member,new_token)==p.unit_ids
+  for unit in p.unit_ids:assert current.authenticate(new_token,unit)==(False,unit)
+ print('PASS original/practice full-company ownership and access after password reset')
+
 print(json.dumps({'status':'passed','steps':before['steps'],'months':before['months'],'roster':len(r.roster),'retail_clients':len(before['retail']['clients']),'company_units':len(p.unit_ids),'identical_replay':True},ensure_ascii=False))

@@ -242,6 +242,9 @@ def create(server, data, account, body):
     server.save_room(rid, room); server.ROOMS[rid] = room; data["room_id"] = rid
     for a in data["accounts"].values():
         if a["role"] == "member":
+            if a.get("room_id") and a.get("seat_id"):
+                from .enterprise_identity import record_assignment
+                record_assignment(a, a["room_id"])
             a["room_id"], a["seat_id"] = rid, None
             a.pop("portfolio_id", None)
     server.MANAGEMENT.save(data)
@@ -268,6 +271,8 @@ def practice(server, rid, room, data, account):
             from .enterprise_identity import owned_units
             source_units = owned_units(room, rid, a, Management.room_token(data, rid, a["username"]))
             source_portfolio = next((p for p in room.generation_portfolios.values() if set(p.unit_ids) == set(source_units)), None)
+            a.setdefault("room_assignments", {})[rid] = {"seat_id": source_units[0],
+                "portfolio_id": source_portfolio.id if source_portfolio else None}
             if source_portfolio:
                 a["portfolio_id"] = source_portfolio.id
                 clone.assign_generation_portfolio(source_portfolio.id, a["name"], token_hash(Management.room_token(data, new_id, a["username"])), room.seats[seat].telemetry_mode)

@@ -42,12 +42,16 @@ def catalog(room, *, available_only=False):
         rows.append({'id': seat.id, 'name': seat.name, **describe(seat),
                      'side': seat.side, 'available': not seat.is_human,
                      'unit_ids': [seat.id]})
-    for portfolio in room.generation_portfolios.values():
-        detail = describe_portfolio(portfolio, room.participants, room.physical.assets)
-        # Same coarse training size labels as existing firms; composition and MW
-        # remain visible after assignment, never inferred from the size label.
-        size = max((room.seats[u].size for u in portfolio.unit_ids),
-                   key=lambda value: {'small': 0, 'medium': 1, 'large': 2, '小型': 0, '中型': 1, '大型': 2}.get(value, -1))
+    details = [describe_portfolio(p, room.participants, room.physical.assets)
+               for p in room.generation_portfolios.values()]
+    capacities = sorted(row['capacity_mw'] for row in details)
+    for detail in details:
+        portfolio = room.generation_portfolios[detail['id']]
+        # Coarse relative size within this synthetic company roster, based on
+        # total installed MW rather than whichever component happened to lead.
+        lower, upper = capacities[len(capacities)//3], capacities[2*len(capacities)//3]
+        size = '小型' if detail['capacity_mw'] < lower else '中型' if detail['capacity_mw'] < upper else '大型'
+        detail['size_basis'] = 'synthetic_company_total_installed_mw_terciles'
         rows.append({**detail, 'kind': 'generator', 'side': 'sell', 'size': size,
                      'category_name': GENERATION_LABELS[detail['archetype']],
                      'available': all(not room.seats[u].is_human for u in portfolio.unit_ids)})
