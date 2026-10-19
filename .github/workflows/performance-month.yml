@@ -1,8 +1,8 @@
 name: Performance economic equivalence
 on:
   push:
-    branches: [perf/interaction-latency]
-    paths: [tests/verify_live_month.py, .github/workflows/performance-month.yml, arena/npc_utility.py, arena/physical_world.py, arena/room.py, tests/reference/live_baseline_hashes.json]
+    branches: [perf/interaction-latency, perf/state-copy]
+    paths: [tests/verify_live_month.py, .github/workflows/performance-month.yml, arena/npc_utility.py, arena/physical_world.py, arena/room.py, arena/npc_arrivals.py, tests/reference/live_baseline_hashes.json]
   workflow_dispatch:
 permissions:
   contents: read

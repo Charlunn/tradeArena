@@ -22,13 +22,11 @@ def admin(account):
 def identity(room, rid, account, data):
     token = Management.room_token(data, rid, account["username"])
     if account["role"] in {"admin", "super_admin"}: return token, None
-    digest = token_hash(token)
-    seat = next((s.id for s in room.seats.values() if s.token_digest and compare_digest(s.token_digest, digest)), None)
-    # Password rotation changes the derived room token.  The authenticated
-    # management assignment remains authoritative for the current room.
-    assigned = account.get("seat_id")
-    if seat is None and account.get("room_id") == rid and assigned in room.seats and room.seats[assigned].is_human:
-        seat = assigned
+    from .enterprise_identity import owned_units, select_unit
+    units = owned_units(room, rid, account, token)
+    if len(units) > 1 and account.get("_require_unit") and account.get("_active_unit") is None:
+        raise PermissionError("请明确选择本次操作的交易单元")
+    seat = select_unit(units, account.get('_active_unit'))
     if seat is None and (account.get("room_id") != rid or room.started):
         raise PermissionError("本账号未加入指定房间")
     return token, seat
@@ -41,19 +39,17 @@ def resolve(server, rid, account, data):
         if not path.exists(): raise FileNotFoundError("房间不存在")
         import json
         raw = json.loads(path.read_text(encoding="utf-8"))
-        if account["role"] == "member" and account.get("room_id") != rid:
+        if account["role"] == "member" and account.get("room_id") != rid and rid not in account.get("room_assignments", {}):
             digest = token_hash(Management.room_token(data, rid, account["username"]))
             if not any(c.get("type") == "join" and c.get("token_digest") == digest for c in raw.get("commands", [])):
                 raise PermissionError("本账号未加入指定房间")
         raise server.RoomRestoring(server.request_room_restore(rid))
     room = server.ROOMS[rid]; token, seat = identity(room, rid, account, data)
     if seat and room.seats[seat].token_digest != token_hash(token):
+        from .enterprise_identity import owned_units, rotate_units
+        units = owned_units(room, rid, account, token)
         def rotate(candidate):
-            digest = token_hash(token)
-            candidate.seats[seat].token_digest = digest
-            for command in candidate.commands:
-                if command.get("type") == "join" and command.get("seat_id") == seat:
-                    command["token_digest"] = digest
+            rotate_units(candidate, units, token)
         server._clock_candidate(room, rid, rotate, freeze_on_operation_error=False)
     room.room_id, room.record_decisions = rid, True
     return room
@@ -120,12 +116,18 @@ def snapshot(server, rid, room, account, data, view, query, *, issue_observation
         out.update(history_total=len(room.physical.rows), history_limit=96,
                    history_omitted=max(0, len(room.physical.rows)-len(out["history"])))
     if view != "public":
-        out["actors"] = [{"id": s.id, "name": s.name, "node": s.zone, "side": s.side, "kind": s.kind,
-                          "archetype": s.archetype, "claimed": s.is_human,
-                          "claimable": s.claimable and not s.is_human and not room.started and account.get("mode") == "self"}
-                         for s in room.seats.values() if s.claimable]
+        from .subject_selection import catalog
+        out["actors"] = [{**row, "node": room.seats[row["unit_ids"][0]].zone,
+                          "claimed": not row["available"],
+                          "claimable": row["available"] and not room.started and account.get("mode") == "self"}
+                         for row in catalog(room)]
+    if seat:
+        from .enterprise_identity import owned_units
+        from .subject_selection import describe
+        out["units"] = [{"id": u, "name": room.seats[u].name, **describe(room.seats[u])}
+                        for u in owned_units(room, rid, account, token)]
     if view in {"trade", "enterprise"} and seat:
-        terminal = room.snapshot(token, target,
+        terminal = room.snapshot(token, target, unit_id=seat,
                                  issue_observation=False)
         own = terminal["own"]
         out["own"] = {"actor": seat, "name": room.seats[seat].name, "side": room.seats[seat].side,
@@ -154,6 +156,16 @@ def snapshot(server, rid, room, account, data, view, query, *, issue_observation
                                     "can_shift_load": (0 < room.production[seat].profile["flex_hours"] < 24 and room.production[seat].profile["fixed_share"] < 1 and room.production[seat].load_factor > 0) if seat in room.production else None,
                                     "recovery_capacity_mwh": room.production[seat].recovery_capacity_mwh() if seat in room.production else None,
                                     "available_fraction": room.generation_plans.get((seat, target), 1.), "battery_mw": room.battery_plans.get(seat, 0)})
+            from .enterprise_identity import owned_units
+            company_units = owned_units(room, rid, account, token)
+            if len(company_units) > 1:
+                from .generation_portfolio import company_statement, describe_portfolio
+                portfolio = next(p for p in room.generation_portfolios.values() if set(p.unit_ids) == set(company_units))
+                out["own"]["generation_company"] = {**describe_portfolio(portfolio, room.participants, room.physical.assets),
+                    "statement": company_statement(room, company_units, seat, world.get("own_ledger", []))}
+            if room.participants[seat].kind == "retailer":
+                from .retail_contracts import statement
+                out["own"]["retail_statement"] = statement(room, seat, world.get("own_ledger", []))
             out["review"] = (server.decision_store().member_review(rid, seat, room.pending_decisions)
                              if include_review_events else {"events": [], "evidence_scope": "complete_original_records"})
             out["review"].update(contract_impacts=room.contract_impacts(seat) if room.finished else [],
@@ -225,11 +237,16 @@ def create(server, data, account, body):
                         token_hash(Management.room_token(data, rid, account["username"])), token_hash(token_urlsafe(24)),
                         clock_options=body.get("clock", {"mode":"timed", "preparation_seconds":60, "auto_continue":True}), horizon_days=server.strict_int(horizon) if horizon is not None else None,
                         training_end_day=end,
-                        physical_options={"scenario": scenario, "npc_enabled": bool(body.get("scripted_opponent", True))})
+                        physical_options={"scenario": scenario, "npc_enabled": bool(body.get("scripted_opponent", True)), "synthetic_mixed_generation": True})
     room.managed, room.room_id, room.record_decisions = True, rid, True
     server.save_room(rid, room); server.ROOMS[rid] = room; data["room_id"] = rid
     for a in data["accounts"].values():
-        if a["role"] == "member": a["room_id"], a["seat_id"] = rid, None
+        if a["role"] == "member":
+            if a.get("room_id") and a.get("seat_id"):
+                from .enterprise_identity import record_assignment
+                record_assignment(a, a["room_id"])
+            a["room_id"], a["seat_id"] = rid, None
+            a.pop("portfolio_id", None)
     server.MANAGEMENT.save(data)
     return rid, room
 
@@ -251,8 +268,20 @@ def practice(server, rid, room, data, account):
         try: _, seat = identity(room, rid, a, data)
         except PermissionError: continue
         if seat:
-            clone.assign_seat(seat, a["name"], token_hash(Management.room_token(data, new_id, a["username"])), room.seats[seat].telemetry_mode)
+            from .enterprise_identity import owned_units
+            source_units = owned_units(room, rid, a, Management.room_token(data, rid, a["username"]))
+            source_portfolio = next((p for p in room.generation_portfolios.values() if set(p.unit_ids) == set(source_units)), None)
+            a.setdefault("room_assignments", {})[rid] = {"seat_id": source_units[0],
+                "portfolio_id": source_portfolio.id if source_portfolio else None}
+            if source_portfolio:
+                a["portfolio_id"] = source_portfolio.id
+                clone.assign_generation_portfolio(source_portfolio.id, a["name"], token_hash(Management.room_token(data, new_id, a["username"])), room.seats[seat].telemetry_mode)
+            else:
+                a.pop("portfolio_id", None)
+                clone.assign_seat(seat, a["name"], token_hash(Management.room_token(data, new_id, a["username"])), room.seats[seat].telemetry_mode)
             a["room_id"], a["seat_id"] = new_id, seat
+            from .enterprise_identity import record_assignment
+            record_assignment(a, new_id)
     candidate = deepcopy(room); candidate.practice_room_id = new_id
     files = [server.ROOM_DATA / (new_id + ".json"), server.ROOM_DATA / (rid + ".json"), server.MANAGEMENT.path]
     backups = {p: p.read_bytes() if p.exists() else None for p in files}
@@ -284,8 +313,20 @@ def act(server, rid, room, account, data, action, body):
     token, seat = identity(room, rid, account, data)
     if action == "claim":
         if account["role"] != "member" or account.get("mode") != "self" or seat: raise PermissionError("请由组织者分配主体，或使用已开放自选的成员账号")
-        target = body["actor"]; room.assign_seat(target, account["name"], token_hash(token), "delayed")
-        account["room_id"], account["seat_id"] = rid, target; server.save_room(rid, room); server.MANAGEMENT.save(data); return
+        candidate, accounts = deepcopy(room), deepcopy(data)
+        member = accounts["accounts"][account["username"]]
+        target = server.assign_company(candidate, member, body["actor"], token_hash(token))
+        member["room_id"], member["seat_id"] = rid, target
+        from .enterprise_identity import record_assignment
+        record_assignment(member, rid)
+        from .assignment_commit import commit
+        commit(server, rid, candidate, accounts)
+        room.__dict__.clear(); room.__dict__.update(candidate.__dict__)
+        server.ROOMS[rid] = room
+        data.clear(); data.update(accounts)
+        account.update(member)
+        account["_active_unit"] = target
+        return
     if action in {"start", "clock-pause", "clock-resume", "clock-step", "clock-end-trading", "advance", "ai-round"}:
         admin(account)
         if action in {"start", "clock-step", "clock-end-trading", "advance"} and "expected_cursor" in body:
@@ -341,7 +382,9 @@ def handle_request(method, parts, query, body, account, directory=None, *, serve
     if method == "GET" and len(parts) == 5 and parts[:3] == ["api", "world", "rooms"] and parts[4] == "review-export":
         if view != "enterprise": raise ValueError("本人复盘导出须使用企业视图")
         with server.ROOM_LOCK, server.MANAGEMENT_LOCK:
-            data = server.MANAGEMENT.read(); account = data["accounts"][account["username"]]
+            from .assignment_commit import recover
+            recover(server)
+            data = server.MANAGEMENT.read(); account = {**data["accounts"][account["username"]], "_active_unit": account.get("_active_unit"), "_require_unit": account.get("_require_unit", False)}
             rid = parts[3]; room = resolve(server, rid, account, data); server._drain_room_clock(rid, room)
             _, seat = identity(room, rid, account, data)
             if not seat: raise PermissionError("请选择或分配本人主体")
@@ -364,7 +407,9 @@ def handle_request(method, parts, query, body, account, directory=None, *, serve
                 "statement_totals": own["statement_totals"], "initial_contracts": own["initial_contracts"],
                 "settlement_adjustments": own["settlement_adjustments"], "ledger": own["ledger"]}}
     with server.ROOM_LOCK, server.MANAGEMENT_LOCK:
-        data = server.MANAGEMENT.read(); account = data["accounts"][account["username"]]
+        from .assignment_commit import recover
+        recover(server)
+        data = server.MANAGEMENT.read(); account = {**data["accounts"][account["username"]], "_active_unit": account.get("_active_unit"), "_require_unit": account.get("_require_unit", False)}
         if parts == ["api", "world", "rooms"] and method == "POST":
             rid, room = create(server, data, account, body); return 201, snapshot(server, rid, room, account, data, view, query)
         value = query.get("room_id", [account.get("room_id") if account["role"] == "member" else data.get("room_id")]); default = value[0] if isinstance(value, list) else value

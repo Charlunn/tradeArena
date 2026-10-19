@@ -62,7 +62,7 @@
   const memberFeedback = (text, kind='') => { if(isLeaving())return; const node=$('member-feedback'); node.textContent=text; node.className=`form-feedback ${kind}`; };
   async function api(path, body) {
     if(isLeaving())throw new Error('正在退出登录，本页操作已停止。');
-    const options={method:body===undefined?'GET':'POST',headers:{'Content-Type':'application/json',Authorization:`Bearer ${token}`},...(body===undefined?{}:{body:JSON.stringify(body)})};
+    const options={method:body===undefined?'GET':'POST',headers:{...window.ArenaUnit.headers(),'Content-Type':'application/json',Authorization:`Bearer ${token}`},...(body===undefined?{}:{body:JSON.stringify(body)})};
     const {response,payload}=body===undefined&&path.split('?')[0]==='/api/manage/overview'?await window.TrainingOperation.request(path,options):await fetch(path,options).then(async response=>({response,payload:await response.json()}));
     if(isLeaving())throw new Error('正在退出登录，本页操作已停止。');
     if(!response.ok || payload.code==='room_restoring') {const error=new Error(payload.error || '请求失败');error.code=payload.code;error.status=response.status;error.restoring=payload.restoring;throw error;}
@@ -71,17 +71,7 @@
   function enterRoom(session) {
     if(!session){message('请先开培训房间；成员还需分配或自选主体后才能进入。');window.scrollTo({top:0,behavior:'smooth'});return;}
     localStorage.setItem('elec-trade-arena-room-v1',JSON.stringify(session));
-    const params=new URLSearchParams({room:session.id});if(overview?.room?.earliest_delivery)params.set('delivery_day',overview.room.earliest_delivery);params.set('hour','12');location.href='/room?'+params;
-  }
-  function seatOptions(query='', current='', direction='', kind='') {
-    const kindNames={generator:'发电主体',industrial:'工业用户',retailer:'售电公司',vpp:'虚拟电厂'};
-    const directionNames={buy:'仅买入',sell:'仅卖出',both:'可买入和卖出'};
-    const aliases={buy:'买方 买入 购电',sell:'卖方 卖出 发电',both:'买方 卖方 买入 卖出 双向'};
-    const seats=(overview.seats||[]).filter(s=>s.available || s.id===current);
-    const matches=seats.filter(s=>(!kind||s.kind===kind)&&(!direction||s.side===direction||s.side==='both')&&(!query || `${s.id} ${s.name} ${s.kind} ${kindNames[s.kind]||''} ${aliases[s.side]||''}`.toLowerCase().includes(query.toLowerCase())));
-    const limited=matches.slice(0,100);
-    const hint=matches.length>100?`<option disabled>显示前100个 / 共${matches.length}个；先选任务身份，再搜索名称或编号</option>`:'';
-    return '<option value="">选择主体</option>'+hint+limited.map(s=>`<option value="${safe(s.id)}">${safe(s.name)} · ${safe(kindNames[s.kind]||s.kind)} · ${safe(directionNames[s.side]||'')} · ${safe(s.id)}</option>`).join('');
+    const params=new URLSearchParams({room:session.id});if(overview?.room?.earliest_delivery)params.set('delivery_day',overview.room.earliest_delivery);params.set('hour','12');window.ArenaUnit.addTo(params);location.href='/room?'+params;
   }
   function renderAdmin() {
     if(isLeaving())return;
@@ -120,22 +110,23 @@
     const selectedKind=$('bulk-kind').value;
     const kindNames={generator:'发电主体',industrial:'工业用户',retailer:'售电公司',vpp:'虚拟电厂'};
     if(structureChanged)$('bulk-kind').innerHTML='<option value="">全部类型</option>'+kinds.map(kind=>`<option value="${safe(kind)}">${safe(kindNames[kind]||kind)}</option>`).join('');
-    $('bulk-kind').value=kinds.includes(selectedKind)?selectedKind:'';
+    $('bulk-kind').value=kinds.includes(selectedKind)?selectedKind:'';refreshBulkCategories();
     if(room){$('room-id').textContent=room.id;$('room-state').textContent=room.finished?'已结束':room.started?'进行中':'待开赛';$('room-details').textContent=`训练范围 ${room.start_day} 至 ${room.training_end_day||room.month_end} · 情景 ${{normal:'正常供需',cloudy:'多云新能源',outage:'火电检修/故障',congested:'线路受限',tight:'故障与线路受限',light_load:'低负荷'}[room.scenario]||'未记录'} · NPC ${room.npc_enabled===false?'关闭':room.npc_mode==='enterprise'?'企业计划（试验）':'基础策略'} · 合成规模 ${room.physical_quantity_multiplier||1} 倍 · 当前第 ${room.current_point}/96 点 · 已认领 ${room.participants} 人 · 合成主体 ${room.subjects} 个 · 规则 ${room.rules_version}`;$('start-room').hidden=room.started||room.finished;renderClock(room);}
     if(structureChanged){
     if(assignPreview.length){clearAssignPreview();message('成员或主体状态已更新，请重新生成批量分配预览。');}
-    const drafts=new Map([...$('members-body').querySelectorAll('tr[data-user]')].map(row=>[row.dataset.user,{checked:row.querySelector('.bulk-member')?.checked,kind:row.querySelector('.assign-kind')?.value,search:row.querySelector('.assign-search')?.value,seat:row.querySelector('.assign-select')?.value,focus:row.contains(document.activeElement)?document.activeElement.className:null,selection:document.activeElement.selectionStart}]));
+    const drafts=new Map([...$('members-body').querySelectorAll('tr[data-user]')].map(row=>[row.dataset.user,{checked:row.querySelector('.bulk-member')?.checked,kind:row.querySelector('.assign-kind')?.value,category:row.querySelector('.assign-category')?.value,size:row.querySelector('.assign-size')?.value,focus:row.contains(document.activeElement)?document.activeElement.className:null,selection:document.activeElement.selectionStart}]));
     $('members-body').innerHTML=overview.members.length?overview.members.map(member=>{
-      const seat=overview.seats.find(s=>s.id===member.seat_id);
+      const seat=overview.seats.find(s=>s.id===(member.portfolio_id||member.seat_id));
       const canChange=room&&!assignmentLocked&&!member.seat_id&&member.enabled!==false;
       const accountActions=isSuper?`<button type="button" class="reset-account">重置密码</button><button type="button" class="toggle-account">${member.enabled===false?'启用':'停用'}</button>`:'';
-      return `<tr data-user="${safe(member.username)}"><td data-label="选择"><input class="bulk-member" type="checkbox" aria-label="选择 ${safe(member.username)}" ${canChange?'':'disabled'}></td><td data-label="成员账号">${safe(member.username)}</td><td data-label="姓名">${safe(member.name)}</td><td data-label="主体分配方式">${member.seat_id?safe(member.mode==='self'?'成员自选':'管理方指定'):`<select class="mode-select" ${canChange?'':'disabled'}><option value="assigned" ${member.mode==='assigned'?'selected':''}>管理方指定</option><option value="self" ${member.mode==='self'?'selected':''}>成员自选</option></select>`}</td><td data-label="对应主体">${seat?safe(seat.name):member.mode==='self'?'待成员选择':'待指定'}</td><td data-label="状态">${member.enabled===false?'已停用':'正常'}</td><td data-label="操作">${canChange?`<div class="assignment-controls"><select class="assign-kind" aria-label="${safe(member.username)} 的任务身份"><option value="">全部身份</option><option value="generator">发电企业</option><option value="industrial">用电企业</option><option value="retailer">售电公司</option><option value="vpp">虚拟电厂</option></select><input class="assign-search" placeholder="名称或编号" aria-label="搜索 ${safe(member.username)} 的主体"><select class="assign-select" aria-label="${safe(member.username)} 的交易主体">${seatOptions()}</select><button type="button" class="assign">指定</button><span class="selected-subject" aria-live="polite"></span></div>`:''}${accountActions||(!canChange?'—':'')}</td></tr>`;
+      return `<tr data-user="${safe(member.username)}"><td data-label="选择"><input class="bulk-member" type="checkbox" aria-label="选择 ${safe(member.username)}" ${canChange?'':'disabled'}></td><td data-label="成员账号">${safe(member.username)}</td><td data-label="姓名">${safe(member.name)}</td><td data-label="主体分配方式">${member.seat_id?safe(member.mode==='self'?'成员自选':'管理方指定'):`<select class="mode-select" ${canChange?'':'disabled'}><option value="assigned" ${member.mode==='assigned'?'selected':''}>管理方指定</option><option value="self" ${member.mode==='self'?'selected':''}>成员自选</option></select>`}</td><td data-label="对应主体">${seat?safe(seat.name):member.mode==='self'?'待成员选择':'待指定'}</td><td data-label="状态">${member.enabled===false?'已停用':'正常'}</td><td data-label="操作">${canChange?`<div class="assignment-controls"><select class="assign-kind" aria-label="${safe(member.username)} 的任务身份"><option value="">全部身份</option><option value="generator">发电企业</option><option value="industrial">用电企业</option><option value="retailer">售电公司</option><option value="vpp">虚拟电厂</option></select><select class="assign-category" aria-label="${safe(member.username)} 的类型或行业"><option value="">请选择类型或行业</option></select><select class="assign-size" aria-label="${safe(member.username)} 的规模"><option value="">请选择规模</option></select><button type="button" class="assign">按条件分配</button><span class="selected-subject" aria-live="polite"></span></div>`:''}${accountActions||(!canChange?'—':'')}</td></tr>`;
     }).join(''):'<tr><td colspan="7">暂无成员。创建账号后即可安排交易主体。</td></tr>';
     for(const row of $('members-body').querySelectorAll('tr[data-user]')){
       const draft=adminDraftRoom===room?.id?drafts.get(row.dataset.user):null;if(!draft)continue;
       const box=row.querySelector('.bulk-member');if(box&&!box.disabled)box.checked=!!draft.checked;
-      const kind=row.querySelector('.assign-kind'),search=row.querySelector('.assign-search'),select=row.querySelector('.assign-select');
-      if(kind&&search&&select){kind.value=draft.kind||'';search.value=draft.search||'';const valid=overview.seats.some(s=>s.id===draft.seat&&s.available);select.innerHTML=seatOptions(search.value.trim(),valid?draft.seat:'','',kind.value);select.value=valid?draft.seat:'';row.querySelector('.selected-subject').textContent=select.value&&select.selectedOptions[0]?'当前选择：'+select.selectedOptions[0].textContent:draft.seat?'原选主体已不可用，请重新选择。':'';}
+      const kind=row.querySelector('.assign-kind');
+      if(kind){kind.value=draft.kind||'';refreshAdminCategories(row,draft.category,draft.size);}
+
       if(draft.focus){const focus=[...row.querySelectorAll('input,select')].find(el=>el.className===draft.focus&&!el.disabled);if(focus){focus.focus({preventScroll:true});if(focus.type==='text'&&draft.selection!=null)focus.setSelectionRange(draft.selection,draft.selection);}}
     }
     adminDraftRoom=room?.id;
@@ -168,18 +159,20 @@
     $('role-label').textContent='成员';
     $('member-status').textContent=overview.room?(overview.room.finished?'已结束':overview.room.started?'比赛进行中':'等待开赛'):'等待开房';
     $('member-room-id').textContent=overview.room?.id||'—';
+    if(overview.active_unit&&overview.room?.id){const contextURL=new URL(location.href);contextURL.searchParams.set('room',overview.room.id);history.replaceState(null,'',contextURL);}
+    window.ArenaUnit.mount(overview.units,overview.active_unit,$('member-seat'),()=>trainingBusy||!!trainingOperation?.read());
     $('member-seat').textContent=overview.seat?.name||'待分配';
     $('member-mode-label').textContent=overview.account.mode==='self'?'成员自选':'管理方指定';
     $('training-next').hidden=false;
     $('training-next').textContent=overview.seat?`我的任务身份：${({generator:'发电企业 · 卖出',industrial:'用电企业 · 买入',retailer:'售电公司 · 为客户组合买入',vpp:'虚拟电厂 · 双向'})[overview.seat.kind]||overview.seat.name||'已分配主体'}。${overview.room?.finished?'本局已结束，可进入企业工作台查看账单与复盘。':overview.room?.started?'进入融合交易，选择交割日与小时进行申报。':'主体已就绪；企业工作台可对照计划与合同，交割后产生账单；交易台等待组织者开赛。'}`:'先确认任务身份与主体，再进入同一房间交易。';
     $('member-workbench-entry').hidden=!(overview.room_session&&overview.room?.id);
-    if(overview.room_session&&overview.room?.id)$('member-workbench').href='/enterprise?'+new URLSearchParams({room:overview.room.id});
+    if(overview.room_session&&overview.room?.id)$('member-workbench').href='/enterprise?'+window.ArenaUnit.addTo(new URLSearchParams({room:overview.room.id}));
     $('self-panel').hidden=!(overview.account.mode==='self'&&!overview.seat&&overview.room&&!overview.room.started&&(!overview.room.preseason?.enabled||overview.room.preseason.phase==='preparation'));
     $('waiting-panel').hidden=!!overview.seat||!$('self-panel').hidden;
     $('waiting-title').textContent=!overview.room?'等待组织者建房':overview.room.started?'本局已开赛，尚无主体':'等待组织者指定主体';
     $('waiting-help').textContent=!overview.room?'房间创建后会自动更新。':overview.room.started?'本局无法补选主体，请联系组织者安排下一局。':'主体分配后会自动显示入口，无需反复登录。';
     $('member-enter').hidden=!overview.room_session||(overview.room?.preseason?.enabled&&overview.room.preseason.phase!=='cleared');
-    if(!$('self-panel').hidden){const chosen=$('self-seat').value;if(document.activeElement!==$('self-seat')){$('self-seat').innerHTML=seatOptions($('seat-search').value.trim(),'', $('self-direction').value,$('self-kind').value);$('self-seat').value=chosen;if(chosen&&!$('self-seat').value)message('刚才选择的主体已不可用，请重新选择空闲主体。');} updateSelfDescription(); }
+    if(!$('self-panel').hidden)refreshSelfCategories();
   }
   function load(fresh=false) {
     if(isLeaving())return Promise.resolve(false);
@@ -204,7 +197,7 @@
           onStale:()=>{if(!isLeaving())message('实时连接中断，正在重连；当前显示上次同步。',true);},onReady:()=>{}});
       }
       $('preseason-entry').hidden=!overview.room?.preseason?.enabled;
-      $('preseason-entry').href='/preseason?room='+encodeURIComponent(overview.room?.id||'');
+      $('preseason-entry').href='/preseason?room='+encodeURIComponent(overview.room?.id||'')+(window.ArenaUnit.get()?'&unit='+encodeURIComponent(window.ArenaUnit.get()):'');
       restoreFailed=false;
       window.TrainingStatus.render(overview.room);
       $('restore-panel').hidden=true;
@@ -255,7 +248,8 @@
   }
   $('room-range').onchange=syncCreateFields;$('start-day').onchange=syncCreateFields;
   let roomCreating=false;
-  $('create-room').onsubmit=async e=>{e.preventDefault();if(isLeaving()||roomCreating||!$('create-room').reportValidity())return;roomCreating=true;const submit=$('create-room').querySelector('[type=submit]');submit.disabled=true;try{const clock={mode:$('clock-mode').value,preparation_seconds:Number($('clock-preparation-seconds').value),auto_continue:true,...($('clock-mode').value==='timed'?{trading_seconds:Number($('clock-trading-seconds').value),delivery_seconds_per_step:Number($('clock-delivery-seconds').value)}:{})};const result=await api('/api/manage/room',{start_day:$('start-day').value,seed:Number($('seed').value),clock,horizon_days:$('room-range').value==='single'?1:null,...($('room-range').value==='custom'?{training_end_day:$('room-end-day').value}:{}),npc_mode:$('room-npc').value==='enterprise'?'enterprise':'baseline',physical_quantity_multiplier:Number($('room-quantity-scale').value),physical_options:{preseason_auction:$('room-preseason').value==='true',scenario:$('room-scenario').value,npc_enabled:$('room-npc').value!=='false'}});const route=new URL(location.href);route.searchParams.delete('world');route.searchParams.set('room',result.room.id);history.replaceState(null,'',route);message('培训房间已创建，请分配主体后开赛。');await load(true);}catch(error){message(friendlyError(error.message),true);}finally{roomCreating=false;if(!isLeaving())submit.disabled=false;}};
+  $('retail-mode').onchange=()=>{$('retail-rate').value=$('retail-mode').value==='fixed_price'?'260':'5';};
+  $('create-room').onsubmit=async e=>{e.preventDefault();if(isLeaving()||roomCreating||!$('create-room').reportValidity())return;roomCreating=true;const submit=$('create-room').querySelector('[type=submit]');submit.disabled=true;try{const clock={mode:$('clock-mode').value,preparation_seconds:Number($('clock-preparation-seconds').value),auto_continue:true,...($('clock-mode').value==='timed'?{trading_seconds:Number($('clock-trading-seconds').value),delivery_seconds_per_step:Number($('clock-delivery-seconds').value)}:{})};const result=await api('/api/manage/room',{start_day:$('start-day').value,seed:Number($('seed').value),clock,horizon_days:$('room-range').value==='single'?1:null,...($('room-range').value==='custom'?{training_end_day:$('room-end-day').value}:{}),npc_mode:$('room-npc').value==='enterprise'?'enterprise':'baseline',physical_quantity_multiplier:Number($('room-quantity-scale').value),physical_options:{retail_contract:{mode:$('retail-mode').value,rate_yuan_per_mwh:Number($('retail-rate').value)},preseason_auction:$('room-preseason').value==='true',scenario:$('room-scenario').value,npc_enabled:$('room-npc').value!=='false'}});const route=new URL(location.href);route.searchParams.delete('world');route.searchParams.set('room',result.room.id);history.replaceState(null,'',route);message('培训房间已创建，请分配主体后开赛。');await load(true);}catch(error){message(friendlyError(error.message),true);}finally{roomCreating=false;if(!isLeaving())submit.disabled=false;}};
   $('start-room').onclick=()=>runTrainingAction(()=>roomAction('start',{}),'正在提交开赛…','比赛已开始，成员可进入交易房间。');
   async function roomAction(action,body,retrying=false){
     if(isLeaving())throw new Error('正在退出登录，本页操作已停止。');
@@ -267,7 +261,7 @@
     const starting=intent.action==='start';
     const requestBody=progression?{...intent.body,expected_cursor:pending.cursor,...(starting?{room_id:pending.room}:{response_view:'cursor'})}:body;
     const path=starting?'/api/manage/start':`/api/rooms/${session.id}/${intent.action}`;
-    const options={method:requestBody===undefined?'GET':'POST',headers:{'Content-Type':'application/json',Authorization:`Bearer ${starting?token:session.token}`},...(requestBody===undefined?{}:{body:JSON.stringify(requestBody)})};
+    const options={method:requestBody===undefined?'GET':'POST',headers:{...window.ArenaUnit.headers(),'Content-Type':'application/json',Authorization:`Bearer ${starting?token:session.token}`},...(requestBody===undefined?{}:{body:JSON.stringify(requestBody)})};
     try{
       const result=progression?await window.TrainingOperation.request(path,options):await fetch(path,options).then(async response=>({response,payload:await response.json()}));
       if(isLeaving())throw new Error('正在退出登录，本页操作已停止。');
@@ -324,32 +318,58 @@
   };
   $('select-all-members').onchange=e=>{document.querySelectorAll('.bulk-member:not(:disabled)').forEach(box=>{box.checked=e.target.checked;});updateSelection();clearAssignPreview();};
   $('members-body').addEventListener('change',e=>{if(e.target.matches('.bulk-member')){updateSelection();clearAssignPreview();}});
-  $('bulk-kind').onchange=clearAssignPreview;
-  $('bulk-seat-filter').oninput=clearAssignPreview;
+  function refreshBulkCategories(){
+    const kind=$('bulk-kind').value,category=$('bulk-category'),size=$('bulk-size'),oldCategory=category.value,oldSize=size.value;
+    const seats=(overview?.seats||[]).filter(s=>s.available&&s.kind===kind),groups=new Map(seats.map(s=>[s.archetype,s.category_name||s.archetype]));
+    category.innerHTML='<option value="">请选择类型或行业</option>'+[...groups].map(([k,v])=>`<option value="${safe(k)}">${safe(v)}</option>`).join('');category.value=groups.has(oldCategory)?oldCategory:'';
+    const matches=seats.filter(s=>s.archetype===category.value),sizes=['大型','中大型','中型','小型'].filter(v=>matches.some(s=>s.size===v));
+    size.innerHTML='<option value="">请选择规模</option>'+sizes.map(v=>`<option value="${safe(v)}">${safe(v)} · ${matches.filter(s=>s.size===v).length} 个</option>`).join('');size.value=sizes.includes(oldSize)?oldSize:'';
+  }
+  $('bulk-kind').onchange=()=>{$('bulk-category').value='';$('bulk-size').value='';refreshBulkCategories();clearAssignPreview();};
+  $('bulk-category').onchange=()=>{$('bulk-size').value='';refreshBulkCategories();clearAssignPreview();};
+  $('bulk-size').onchange=clearAssignPreview;
   $('preview-assign').onclick=()=>{
     const selected=[...document.querySelectorAll('.bulk-member:checked')].map(box=>box.closest('tr').dataset.user);
-    const filter=$('bulk-seat-filter').value.trim().toLowerCase(),kind=$('bulk-kind').value;
-    const seats=(overview.seats||[]).filter(seat=>seat.available&&(!kind||seat.kind===kind)&&(!filter||`${seat.id} ${seat.name}`.toLowerCase().includes(filter)));
+    const kind=$('bulk-kind').value,category=$('bulk-category').value,size=$('bulk-size').value;
+    if(!kind||!category||!size){message('请选择身份、类型或行业及规模。');return;}
+    const seats=(overview.seats||[]).filter(seat=>seat.available&&seat.kind===kind&&seat.archetype===category&&seat.size===size);
     if(!selected.length){message('请先勾选成员。');return;}
     if(selected.length>100){message('每批最多分配 100 个成员。');return;}
     if(seats.length<selected.length){message(`符合条件的空闲主体只有 ${seats.length} 个，少于已选成员 ${selected.length} 人。`);return;}
     assignPreview=selected.map((username,index)=>({username,seat_id:seats[index].id}));
-    const options=seats.slice(0,100).map(seat=>`<option value="${safe(seat.id)}">${safe(seat.name)} · ${safe(seat.id)}</option>`).join('');
     const preview=$('bulk-assign-preview');preview.hidden=false;
-    preview.innerHTML=`<p>请核对以下 ${selected.length} 组成员与主体。可在当前筛选结果的前 100 个主体中调整：</p><div class="bulk-preview-scroll"><table><thead><tr><th>成员</th><th>分配主体</th></tr></thead><tbody>${assignPreview.map((row,index)=>`<tr><td>${safe(row.username)}</td><td><select class="bulk-seat" data-index="${index}">${options}</select></td></tr>`).join('')}</tbody></table></div><button id="confirm-bulk-assign" type="button" class="primary">确认批量分配</button>`;
-    preview.querySelectorAll('.bulk-seat').forEach((select,index)=>{select.value=assignPreview[index].seat_id;});
+    preview.innerHTML=`<p>系统按条件为以下 ${selected.length} 位成员各分配一个空闲主体，请核对：</p><div class="bulk-preview-scroll"><table><thead><tr><th>成员</th><th>分配主体</th></tr></thead><tbody>${assignPreview.map((row,index)=>`<tr><td>${safe(row.username)}</td><td>${safe(seats[index].name)} · ${safe(seats[index].size)}</td></tr>`).join('')}</tbody></table></div><button id="confirm-bulk-assign" type="button" class="primary">确认批量分配</button>`;
   };
-  $('bulk-assign-preview').onchange=e=>{if(e.target.matches('.bulk-seat'))assignPreview[Number(e.target.dataset.index)].seat_id=e.target.value;};
   $('bulk-assign-preview').onclick=async e=>{
     if(e.target.id!=='confirm-bulk-assign'||!assignPreview.length)return;
     if(new Set(assignPreview.map(row=>row.seat_id)).size!==assignPreview.length){message('同一个主体不能分配给多个成员。');return;}
     e.target.disabled=true;
-    try{const result=await api('/api/manage/assign-bulk',{assignments:assignPreview});clearAssignPreview();message(`已为 ${result.count} 个成员分配主体。`);await load();}
-    catch(error){message(error.message);if(!isLeaving())e.target.disabled=false;}
+    try{const result=await api('/api/manage/assign-bulk',{room_id:overview.room.id,assignments:assignPreview});clearAssignPreview();message(`已为 ${result.count} 个成员分配主体。`);await load(true);}
+    catch(error){clearAssignPreview();message(error.message+'；请重新核对空闲主体后生成预览。');await load(true);}
   };
   $('members-body').onchange=async e=>{if(!e.target.matches('.mode-select'))return;const tr=e.target.closest('tr');try{await api('/api/manage/permission',{username:tr.dataset.user,mode:e.target.value});message('主体权限已更新。');await load();}catch(error){message(error.message);await load();}};
-  $('members-body').oninput=e=>{if(e.target.matches('.assign-search,.assign-kind')){const row=e.target.closest('tr');row.querySelector('.assign-select').innerHTML=seatOptions(row.querySelector('.assign-search').value.trim(),'','',row.querySelector('.assign-kind').value);row.querySelector('.selected-subject').textContent='';}};
-  $('members-body').onclick=async e=>{if(e.target.matches('.reset-account,.toggle-account')){await accountAction(e);return;}if(!e.target.matches('.assign'))return;const tr=e.target.closest('tr'),seat_id=tr.querySelector('.assign-select').value;if(!seat_id){message('请先选择主体。');return;}try{await api('/api/manage/assign',{username:tr.dataset.user,seat_id});message('主体已分配。');await load();}catch(error){message(error.message);}};
+  function refreshAdminCategories(row,categoryValue='',sizeValue=''){
+    const kind=row.querySelector('.assign-kind').value,category=row.querySelector('.assign-category'),size=row.querySelector('.assign-size');
+    const seats=(overview.seats||[]).filter(s=>s.available&&s.kind===kind),groups=new Map(seats.map(s=>[s.archetype,s.category_name||s.archetype]));
+    category.innerHTML='<option value="">请选择类型或行业</option>'+[...groups].map(([key,label])=>`<option value="${safe(key)}">${safe(label)}</option>`).join('');category.value=groups.has(categoryValue)?categoryValue:'';
+    const candidates=seats.filter(s=>s.archetype===category.value),sizes=['大型','中大型','中型','小型'].filter(v=>candidates.some(s=>s.size===v));
+    size.innerHTML='<option value="">请选择规模</option>'+sizes.map(v=>`<option value="${safe(v)}">${safe(v)} · ${candidates.filter(s=>s.size===v).length} 个</option>`).join('');size.value=sizes.includes(sizeValue)?sizeValue:'';
+    row.querySelector('.selected-subject').textContent=size.value?'确认后系统分配一个符合条件的空闲主体':'';
+  }
+  $('members-body').addEventListener('change',e=>{
+    if(e.target.matches('.assign-kind,.assign-category,.assign-size')){
+      const row=e.target.closest('tr');refreshAdminCategories(row,e.target.matches('.assign-kind')?'':row.querySelector('.assign-category').value,e.target.matches('.assign-size')?row.querySelector('.assign-size').value:'');
+    }
+  });
+  $('members-body').onclick=async e=>{
+    if(e.target.matches('.reset-account,.toggle-account')){await accountAction(e);return;}
+    if(!e.target.matches('.assign')||e.target.disabled)return;
+    const tr=e.target.closest('tr'),criteria={kind:tr.querySelector('.assign-kind').value,archetype:tr.querySelector('.assign-category').value,size:tr.querySelector('.assign-size').value};
+    if(Object.values(criteria).some(v=>!v)){message('请选择身份、类型或行业及规模。');return;}
+    e.target.disabled=true;
+    try{await api('/api/manage/assign',{room_id:overview.room.id,username:tr.dataset.user,criteria});message('主体已分配。');await load(true);}
+    catch(error){message(error.message+'；请核对当前分配状态。');await load(true);e.target.disabled=false;}
+  };
   const annotationValues={strategy_intent:[['hedge','套保'],['rebalance','调整持仓'],['liquidity','提供流动性'],['speculate','投机'],['unknown','无法判断']],decision_quality:[['sound','合理'],['questionable','需复核'],['poor','明显欠妥'],['uncertain','无法判断']],market_regime:[['scarce','供给偏紧'],['balanced','大体平衡'],['surplus','供给偏松'],['uncertain','无法判断']],anomaly:[['yes','异常'],['no','正常'],['uncertain','无法判断']]};
   function renderAnnotationValues(){$('annotation-value').innerHTML=annotationValues[$('annotation-key').value].map(([value,label])=>`<option value="${value}">${label}</option>`).join('');}
   $('annotation-key').onchange=renderAnnotationValues;renderAnnotationValues();
@@ -377,7 +397,7 @@
   $('export-decisions').onclick=async()=>{
     if(isLeaving())return;
     const roomId=$('decision-room').value;if(!roomId)return;
-    try{const response=await fetch(`/api/manage/decision-archive?room_id=${encodeURIComponent(roomId)}`,{headers:{Authorization:`Bearer ${token}`}});
+    try{const response=await fetch(`/api/manage/decision-archive?room_id=${encodeURIComponent(roomId)}`,{headers:{...window.ArenaUnit.headers(),Authorization:`Bearer ${token}`}});
       if(!response.ok){const error=await response.json();throw new Error(error.error||'导出失败');}
       const blob=await response.blob();if(isLeaving())return;
       const url=URL.createObjectURL(blob);
@@ -396,14 +416,34 @@
     }else{$('annotation-target').textContent=`决策 ${selectedDecisionId}`;$('annotation-form').hidden=false;$('annotation-form').scrollIntoView({block:'nearest'});}
   };
   $('annotation-form').onsubmit=async e=>{e.preventDefault();if(!selectedDecisionId)return;try{await api('/api/manage/annotate-decision',{room_id:$('decision-room').value,decision_id:selectedDecisionId,label_key:$('annotation-key').value,label_value:$('annotation-value').value,confidence:Number($('annotation-confidence').value),rationale:$('annotation-rationale').value.trim()});message('人工标注已保存。');$('annotation-rationale').value='';await loadDecisionReport();}catch(error){message(error.message);}};
-  function updateSelfDescription(){const option=$('self-seat').selectedOptions?.[0];if($('self-selection'))$('self-selection').textContent=$('self-seat').value?'当前选择：'+option.textContent:'';}
-  $('self-seat').onchange=updateSelfDescription;
+  function refreshSelfCategories(){
+    const seats=(overview?.seats||[]).filter(s=>s.available),kind=$('self-kind').value;
+    const category=$('self-archetype'),size=$('self-size'),previousCategory=category.value,previousSize=size.value;
+    const kinds=seats.filter(s=>s.kind===kind),groups=new Map();
+    kinds.forEach(s=>groups.set(s.archetype,s.category_name||s.archetype));
+    category.innerHTML='<option value="">请选择类型或行业</option>'+[...groups].map(([key,label])=>`<option value="${safe(key)}">${safe(label)}</option>`).join('');
+    category.value=groups.has(previousCategory)?previousCategory:'';category.disabled=!kind;
+    const matching=kinds.filter(s=>s.archetype===category.value),sizes=['大型','中大型','中型','小型'].filter(v=>matching.some(s=>s.size===v));
+    size.innerHTML='<option value="">请选择规模</option>'+sizes.map(v=>`<option value="${safe(v)}">${safe(v)} · 可分配 ${matching.filter(s=>s.size===v).length} 个</option>`).join('');
+    size.value=sizes.includes(previousSize)?previousSize:'';size.disabled=!category.value;
+    const count=matching.filter(s=>s.size===size.value).length;
+    $('claim-seat').disabled=claimingSubject||!count;
+    $('self-selection').textContent=count?`符合条件的空闲主体共 ${count} 个，确认后由系统分配一个；本场不可更换。`:kind&&!groups.size?'该身份暂无可分配主体，请选择其他身份。':'请选择身份、类型或行业及规模。';
+  }
   $('members-body').addEventListener('change',event=>{if(event.target.matches('.assign-select')){const option=event.target.selectedOptions?.[0];event.target.closest('.assignment-controls').querySelector('.selected-subject').textContent=event.target.value?'当前选择：'+option.textContent:'';}});
-  const refreshSelfSeats=()=>{$('self-seat').innerHTML=seatOptions($('seat-search').value.trim(),'', $('self-direction').value,$('self-kind').value);updateSelfDescription();};
-  $('seat-search').oninput=refreshSelfSeats;
-  $('self-direction').onchange=refreshSelfSeats;
-  $('self-kind').onchange=refreshSelfSeats;
-  $('claim-seat').onclick=async()=>{const seat_id=$('self-seat').value;if(!seat_id){message('请先选择主体。');return;}try{await api('/api/manage/claim',{seat_id});message('主体已确认。');await load();}catch(error){message(error.message);}};
+  $('self-kind').onchange=()=>{$('self-archetype').value='';$('self-size').value='';refreshSelfCategories();};
+  $('self-archetype').onchange=()=>{$('self-size').value='';refreshSelfCategories();};
+  $('self-size').onchange=refreshSelfCategories;
+  let claimingSubject=false;
+  $('claim-seat').onclick=async()=>{
+    if(claimingSubject)return;
+    const criteria={kind:$('self-kind').value,archetype:$('self-archetype').value,size:$('self-size').value};
+    if(Object.values(criteria).some(v=>!v)){message('请先选择身份、类型或行业及规模。');return;}
+    claimingSubject=true;$('claim-seat').disabled=true;
+    try{const result=await api('/api/manage/claim',{room_id:overview.room.id,criteria});message('已分配：'+result.seat.name);await load(true);}
+    catch(error){message(error.message+'；请先核对当前主体状态。');await load(true);}
+    finally{claimingSubject=false;if(!$('self-panel').hidden)refreshSelfCategories();}
+  };
   const usableStart=value=>{const day=new Date(value+'T00:00:00Z');while([0,6].includes(day.getUTCDay()))day.setUTCDate(day.getUTCDate()+1);return day.toISOString().slice(0,10);};
   let createDateEdited=false;$('start-day').addEventListener('input',()=>{createDateEdited=true;});
   const now=new Date();$('start-day').value=usableStart(now.toISOString().slice(0,10));syncCreateFields();

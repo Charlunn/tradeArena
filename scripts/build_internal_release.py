@@ -14,7 +14,7 @@ def git(*args):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--output', type=Path, required=True)
-    parser.add_argument('--version', default='0.1.0-rc.1')
+    parser.add_argument('--version', default='0.2.0-rc.3')
     args = parser.parse_args()
     if git('status', '--porcelain').strip():
         raise SystemExit('Checkout must be clean and committed before packaging.')

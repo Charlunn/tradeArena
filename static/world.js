@@ -39,18 +39,19 @@
   function link(target,hour=selectedHour,id=roomId) {
     const query=new URLSearchParams();if(id)query.set('room',id);if(hour!=null)query.set('hour',hour);
     if(deliveryDay||data?.room?.delivery_day)query.set('delivery_day',deliveryDay||data.room.delivery_day);
+    window.ArenaUnit.addTo(query);
     return routes[target]+(query.size?'?'+query:'');
   }
   function bindContext() {
     if(roomId){const url=new URL(location.href);url.searchParams.set('room',roomId);url.searchParams.set('hour',selectedHour);history.replaceState(null,'',url);}
     document.querySelectorAll('[data-world-link]').forEach(a=>{a.href=link(a.dataset.worldLink);a.classList.toggle('active',a.dataset.worldLink===view);});
-    $('world-management').href='/manage'+(roomId?'?'+new URLSearchParams({world:roomId,...(deliveryDay?{delivery_day:deliveryDay}:{}),hour:String(selectedHour)}):'');
+    $('world-management').href='/manage'+(roomId?'?'+window.ArenaUnit.addTo(new URLSearchParams({world:roomId,...(deliveryDay?{delivery_day:deliveryDay}:{}),hour:String(selectedHour)})):'');
     if($('world-risk-trade'))$('world-risk-trade').href=link('trade');
     if($('world-order-enterprise'))$('world-order-enterprise').href=link('enterprise');
   }
   async function api(path,body,progression=false) {
     if(isLeaving())throw new Error('正在退出登录，本页操作已停止。');
-    const options={method:body===undefined?'GET':'POST',headers:{'Content-Type':'application/json',Authorization:`Bearer ${token}`},...(body===undefined?{}:{body:JSON.stringify(body)})};
+    const options={method:body===undefined?'GET':'POST',headers:{...window.ArenaUnit.headers(),'Content-Type':'application/json',Authorization:`Bearer ${token}`},...(body===undefined?{}:{body:JSON.stringify(body)})};
     const {response,payload}=progression||trainingOperation?.read()?await window.TrainingOperation.request(path,options):await fetch(path,options).then(async response=>({response,payload:await response.json()}));
     if(isLeaving())throw new Error('正在退出登录，本页操作已停止。');
     if(response.status===202||payload.code==='room_restoring'){const error=new Error('房间正在恢复，交易暂不可用。'+window.RoomRecovery.describe(payload.restoring));error.status=202;error.restoring=true;throw error;}
@@ -87,7 +88,7 @@
       }
       if(isLeaving()||serial!==mutationSerial)return;
       if(invalidDate){deliveryDay=payload.room?.delivery_day||null;const current=new URL(location.href);if(deliveryDay)current.searchParams.set('delivery_day',deliveryDay);else current.searchParams.delete('delivery_day');history.replaceState(null,'',current);message('交割日格式无效，已恢复本房间合法日期；可直接重新选择日期。','error','date');}
-      data=payload;syncUnavailable=false;readFailure=null;syncTerminal=false;syncControls.forEach(({node,disabled})=>{if(node.isConnected)node.disabled=disabled;});syncControls=[];document.body.dataset.worldSync='ready';if($('world-message').dataset.source==='sync')message('','','sync');if(data.room){roomId=data.room.id;deliveryDay=deliveryDay||data.room.delivery_day;const c=data.room.clock;data.room.started=data.room.started??!!(c&&c.phase!=='waiting');data.room.closed=data.room.closed??(marketState(data.room)!=='open');data.room.steps=Number(data.room.steps??c?.point??0);const start=new Date(`${data.room.start_day}T00:00:00Z`),end=new Date(`${data.room.training_end_day||data.room.delivery_day}T00:00:00Z`);data.room.horizon_steps=Number(data.room.total_physical_steps)||(Number.isFinite(start.getTime())&&Number.isFinite(end.getTime())?Math.max(96,(Math.floor((end-start)/86400000)+1)*96):96);}bindContext();render(pendingAtRead);
+      data=payload;window.ArenaUnit.mount(data.units,data.viewer?.actor,$('world-own-help'),()=>busy||!!pendingOrder||!!planDraft);syncUnavailable=false;readFailure=null;syncTerminal=false;syncControls.forEach(({node,disabled})=>{if(node.isConnected)node.disabled=disabled;});syncControls=[];document.body.dataset.worldSync='ready';if($('world-message').dataset.source==='sync')message('','','sync');if(data.room){roomId=data.room.id;deliveryDay=deliveryDay||data.room.delivery_day;const c=data.room.clock;data.room.started=data.room.started??!!(c&&c.phase!=='waiting');data.room.closed=data.room.closed??(marketState(data.room)!=='open');data.room.steps=Number(data.room.steps??c?.point??0);const start=new Date(`${data.room.start_day}T00:00:00Z`),end=new Date(`${data.room.training_end_day||data.room.delivery_day}T00:00:00Z`);data.room.horizon_steps=Number(data.room.total_physical_steps)||(Number.isFinite(start.getTime())&&Number.isFinite(end.getTime())?Math.max(96,(Math.floor((end-start)/86400000)+1)*96):96);}bindContext();render(pendingAtRead);
       if(data.room?.id!==liveRoom){stopLive?.();liveRoom=data.room?.id;stopLive=null;if(liveRoom)stopLive=window.connectRoomLive({session:{id:liveRoom,token},url:'/api/manage/events?room_id='+encodeURIComponent(liveRoom),blocked:()=>isLeaving()||busy||reading,refresh:async()=>{await load();return !!data?.room&&!syncUnavailable&&!syncTerminal;},onStale:()=>{if(!isLeaving())syncFeedback('实时连接中断，正在重新核查公开数据。');},onReady:()=>{}});}
 
     } catch(error) {
@@ -133,7 +134,7 @@
       return;
     }
     if(!p.checked)return;if(!clearOrderPending()){renderOrderPending();text('world-pending-feedback','待核查状态未能清理，旧草稿仍锁定。');return;}
-    for(const hour of new Set([p.period,selectedHour]))try{sessionStorage.removeItem(`arena-world-draft:${ctx.username}:${ctx.room}:${hour}`);}catch{}
+    for(const hour of new Set([p.period,selectedHour]))try{sessionStorage.removeItem(`arena-world-draft:${ctx.username}:${ctx.room}:${ctx.actor}:${hour}`);}catch{}
     for(const id of ['world-order-qty','world-order-price'])if($(id))$(id).value='';$('world-order-dialog')?.close();render();message('已结束旧草稿；原申报结果仍需核对。请选择时段开始空白申报。');
   });
   async function act(action,body={},retrying=false){
@@ -159,7 +160,7 @@
       if(progression)trainingOperation.acknowledge(pending);
       if(action==='plan')planDraft=null;
       if(payload.room){
-        data=payload;roomId=payload.room.id;
+        data=payload;window.ArenaUnit.mount(data.units,data.viewer?.actor,$('world-own-help'),()=>busy||!!pendingOrder||!!planDraft);roomId=payload.room.id;
         if(action==='create'){
           deliveryDay=payload.room.delivery_day||null;
           const current=new URL(location.href);if(deliveryDay)current.searchParams.set('delivery_day',deliveryDay);else current.searchParams.delete('delivery_day');history.replaceState(null,'',current);
@@ -281,6 +282,21 @@
     const production=own?.production||{},productionRows=production?.task_mwh!=null||production?.task_units!=null?[production]:Object.values(production).filter(x=>x&&typeof x==='object'&&(x.task_mwh!=null||x.task_units!=null)),mwhProduction=productionRows.some(x=>x.task_mwh!=null),taskKey=mwhProduction?'task_mwh':'task_units',deliveredKey=mwhProduction?'delivered_mwh':'produced_units',backlogKey=mwhProduction?'backlog_mwh':'remaining_units',portfolio=['retailer','vpp'].includes(kind),clients=own?.portfolio_clients||[];
     text('world-production',productionRows.length?`${portfolio?(kind==='retailer'?'代理客户任务合计':'聚合客户任务合计'):'累计任务'} ${fmt(productionRows.reduce((s,x)=>s+Number(x[taskKey]||0),0))} ${mwhProduction?'MWh':'任务单位'}；已交付 ${fmt(productionRows.reduce((s,x)=>s+Number(x[deliveredKey]??x.produced_units??0),0))}，待完成 ${fmt(productionRows.reduce((s,x)=>s+Number(x[backlogKey]??x.remaining_units??0),0))}。${portfolio?`${kind==='retailer'?'代理':'聚合'} ${clients.length} 家客户：${clients.map(c=>c.name||c.id).join('、')}。${kind==='retailer'?'小时计划与合同敞口为客户组合合计，非售电公司自有生产。':'任务来自聚合客户；小时计划还包含电池设定点，非虚拟电厂自有生产。'}`:productionRows.length>1?`含 ${productionRows.length} 项组合生产。`:''}`:own?.production_summary?`生产计划：${safe(JSON.stringify(own.production_summary))}`:'');
     if(kind==='industrial'&&own?.plan){const movable=own.plan.can_shift_load,capacity=Number(own.plan.recovery_capacity_mwh||0);$('world-plan-mode').querySelector('[value=avoid_peak]').disabled=movable===false;$('world-plan-mode').querySelector('[value=catch_up]').disabled=capacity<=0;text('world-plan-help',$('world-plan-help').textContent+` ${movable===false?'本主体没有可移动的生产时段，削峰不会改变用电曲线；该模式不可新选。':'削峰可移动弹性生产时段。'} 可恢复产能 ${fmt(capacity,3)} MWh；追赶进度还受剩余任务约束。`);}
+    const company=own?.generation_company;
+    if($('generation-company-panel')){
+      hide('generation-company-panel',!company);
+      if(company){text('generation-company-description',`${company.name} · ${company.unit_count} 个交易单元 · 总装机 ${fmt(company.capacity_mw)} MW；装机比例 ${Object.entries(company.capacity_share_by_type).map(([k,v])=>`${({solar:'光伏',wind:'风电',thermal:'火电',hydro:'水电'})[k]} ${fmt(v*100,1)}%`).join('、')}（不代表发电量比例）`);
+        text('generation-company-statement',`企业已知净付款合计 ${fmt(company.statement.known_amount_yuan,2)} 元（负数为净收款），其中已出日账单 ${fmt(company.statement.closed_day_statement_yuan,2)} 元；待参考价点数 ${company.statement.pending_reference_points}。`);}
+    }
+    const retail=own?.retail_statement;
+    if($('retail-contract-panel')){
+      hide('retail-contract-panel',!retail);
+      if(retail){
+        text('retail-contract-terms',`合同：${retail.contract.mode==='fixed_price'?'固定电能价':'采购成本＋服务费'}；${fmt(retail.contract.rate_yuan_per_mwh,2)} 元/MWh（开房时确定的仿真参数）。`);
+        text('retail-contract-summary',`已实现用电 ${fmt(retail.actual_meter_mwh)} MWh；零售应收 ${fmt(retail.retail_revenue_yuan,2)} 元；批发电能费用 ${fmt(retail.wholesale_energy_cost_yuan,2)} 元；电能量毛差 ${fmt(retail.energy_margin_yuan,2)} 元。待参考价点数 ${retail.recovery_pending_points}；未分摊费用与舍入差 ${fmt(retail.unallocated_cost_and_rounding_yuan,2)} 元。`);
+        html('retail-client-bills',retail.clients.map(c=>`<tr><td>${safe(c.name)}</td><td>${fmt(c.meter_mwh)}</td><td>${fmt(c.allocated_wholesale_yuan,2)}</td><td>${fmt(c.retail_bill_yuan,2)}</td></tr>`).join(''));
+      }
+    }
     const r=own?.resources||{},battery=r.battery,hydro=r.hydro;text('world-resources',battery?`电池库存 ${fmt(battery.stored_mwh)} / ${fmt(battery.capacity_mwh)} MWh；功率上限 ${fmt(battery.power_mw)} MW，计划 ${fmt(battery.planned_mw)} MW（正充电、负放电），效率 ${fmt(Number(battery.efficiency)*100,0)}%。`:hydro?`水库库存 ${fmt(hydro.reservoir_m3,0)} / ${fmt(hydro.capacity_m3,0)} m³；机组状态按物理模型推进。`:'');
     html('world-exposure',own?(own.hourly||[]).map(h=>`<tr><td>${period(h.hour??h.period)}</td><td>${fmt(h.forecast_mwh??h.forecast)}</td><td>${fmt(h.planned_meter_mwh)}</td><td>${fmt(h.contract_mwh)}</td><td>${fmt(h.uncovered_mwh)}</td><td>${fmt(h.open_quantity_mwh)}</td><td>${availableText(h,own.side)}</td><td><a href="${link('trade',h.hour??h.period)}" aria-label="${period(h.hour??h.period)}进入该小时交易">进入该小时交易</a></td></tr>`).join(''):'<tr><td colspan="8">选择主体后查看本企业计划与敞口。</td></tr>');
     const supply=hourInfo(own,selectedHour);
@@ -390,7 +406,7 @@
       $('world-practice-comparison').innerHTML = `<h3>本人与上一局的同题比较</h3><p>上局 ${safe(comparison.parent_room_id || data.room.parent_room_id)}；本局净付款−上局 ${fmt(comparison.difference_statement_yuan,2)} 元。保留相同初始条件和外部天气故障，策略可以改变实际调度、价格、产出与成本；这是已知题目的练习，不是公平比赛成绩或最优策略证明。付款较低不等于任务完成更好，发电收款不等于经营利润。</p><div class="table-scroll"><table class="world-table"><thead><tr><th>本人指标</th><th>上一局</th><th>本次练习</th></tr></thead><tbody>${metrics.map(([label,key,digits]) => `<tr><td>${safe(label)}</td><td>${fmt(previous[key],digits)}</td><td>${fmt(current[key],digits)}</td></tr>`).join('')}</tbody></table></div>`;
     }
   }
-  function draftKey(){return `arena-world-draft:${data.account.username}:${roomId}:${selectedHour}`;}
+  function draftKey(){return `arena-world-draft:${data.account.username}:${roomId}:${data.own?.actor}:${selectedHour}`;}
   function draft(){try{return JSON.parse(sessionStorage.getItem(draftKey())||'null');}catch(_){return null;}}
   function saveDraft(){if(data?.own?.actor&&$('world-order-qty'))sessionStorage.setItem(draftKey(),JSON.stringify({quantity:$('world-order-qty').value,price:$('world-order-price').value,side:$('world-order-side').value}));}
   on('world-horizon-days','change',()=>{const custom=$('world-horizon-days').value==='custom';hide('world-end-field',!custom);disable('world-end-day',!custom);});
@@ -430,7 +446,7 @@
     const rid=data.room.id,actor=data.own.actor,query=new URLSearchParams({view:'enterprise',delivery_day:data.room.delivery_day});
     decisionDownloading=true;disable('world-decision-download',true);message('正在读取本人完整原始复盘证据，请保持此页。');
     try{
-      const response=await fetch(`/api/world/rooms/${encodeURIComponent(rid)}/review-export?${query}`,{headers:{'Content-Type':'application/json',Authorization:`Bearer ${token}`}});
+      const response=await fetch(`/api/world/rooms/${encodeURIComponent(rid)}/review-export?${query}`,{headers:{...window.ArenaUnit.headers(),'Content-Type':'application/json',Authorization:`Bearer ${token}`}});
       const responseText=await response.text();let exported;
       if(isLeaving())return;
       try{exported=JSON.parse(responseText);}catch{throw new Error('本人复盘返回内容无效，请刷新核对。');}
@@ -448,7 +464,7 @@
     if(!status){status=document.createElement('p');status.id='world-archive-feedback';status.setAttribute('role','status');status.setAttribute('aria-live','polite');button.after(status);}
     archiveDownloading=true;button.disabled=true;status.textContent='正在生成完整教师 ZIP，完成后自动下载，请保持此页。';
     try{
-      const response=await fetch(`/api/manage/decision-archive?room_id=${encodeURIComponent(data.room.id)}`,{headers:{Authorization:`Bearer ${token}`}});
+      const response=await fetch(`/api/manage/decision-archive?room_id=${encodeURIComponent(data.room.id)}`,{headers:{...window.ArenaUnit.headers(),Authorization:`Bearer ${token}`}});
       if(!response.ok)throw new Error(`教师档案下载失败（HTTP ${response.status}）`);
       const blob=await response.blob();if(isLeaving())return;
       downloadBlob(blob,`training-${data.room.id}.zip`);status.textContent='已下载完整教师 ZIP。';

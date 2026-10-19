@@ -104,7 +104,7 @@ def main():
                         raise AssertionError('Room restore timeout')
                     assert overview['room']['id'] == room_id
                     if not overview['room']['started']:
-                        seat_id = next(s['id'] for s in overview['seats'] if s['available'] and s['kind']=='generator')
+                        seat_id = next(s['id'] for s in overview['seats'] if s['available'] and s['kind']=='generator' and len(s.get('unit_ids', [s['id']])) == 1)
                         request('/api/manage/member', {'username':'package_member', 'password':password, 'name':'Package synthetic member'}, 201)
                         request('/api/manage/assign', {'username':'package_member', 'seat_id':seat_id})
                         request('/api/manage/start', {'room_id':room_id})
@@ -144,6 +144,9 @@ def main():
                     request('/api/manage/overview', expected=403)
                     token = None
                     print(f'PASS cycle={cycle}: authenticated room overview, world projections, pages, logout', flush=True)
+                except Exception:
+                    print(log.read_text(encoding='utf-8', errors='replace'), flush=True)
+                    raise
                 finally:
                     if process.poll() is None:
                         process.terminate()

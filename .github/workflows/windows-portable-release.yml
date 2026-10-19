@@ -13,7 +13,7 @@ jobs:
     runs-on: windows-latest
     permissions:
       contents: write
-    timeout-minutes: 25
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
         with:
@@ -21,9 +21,9 @@ jobs:
       - name: Build pinned offline package
         shell: pwsh
         run: |
-          python scripts/build_windows_portable.py --version 0.2.0-rc.2 --vendor-dir "$env:RUNNER_TEMP/vendors" --output "$env:RUNNER_TEMP/tradeArena-0.2.0-rc.2-Windows-x64-portable.zip"
+          python scripts/build_windows_portable.py --version 0.2.0-rc.3 --vendor-dir "$env:RUNNER_TEMP/vendors" --output "$env:RUNNER_TEMP/tradeArena-0.2.0-rc.3-Windows-x64-portable.zip"
           if ($LASTEXITCODE -ne 0) { throw "Build failed" }
-          Expand-Archive "$env:RUNNER_TEMP/tradeArena-0.2.0-rc.2-Windows-x64-portable.zip" "$env:RUNNER_TEMP/verify with spaces/训练包"
+          Expand-Archive "$env:RUNNER_TEMP/tradeArena-0.2.0-rc.3-Windows-x64-portable.zip" "$env:RUNNER_TEMP/verify with spaces/训练包"
       - name: Verify native Windows runtime and HTTP startup
         shell: pwsh
         run: |
@@ -47,7 +47,7 @@ jobs:
             if (-not $ok) { throw "Login page not reachable" }
             $bootstrap = Invoke-RestMethod 'http://127.0.0.1:18791/api/manage/bootstrap'
             if (-not $bootstrap.required) { throw "Package must not contain accounts" }
-            foreach ($path in @('static/login.js','static/room.js','static/room-pages.js','static/training-status.js','static/training-status.css')) {
+            foreach ($path in @('static/login.js','static/room.js','static/room-pages.js','static/training-status.js','static/training-status.css','static/unit-context.js')) {
               $asset=Invoke-WebRequest "http://127.0.0.1:18791/$path"
               if ($asset.StatusCode -ne 200) { throw "Asset missing: $path" }
             }
@@ -78,10 +78,44 @@ jobs:
           $root = "$env:RUNNER_TEMP/verify with spaces/训练包/tradeArena"
           & "$root/runtime/python/python.exe" "$env:GITHUB_WORKSPACE/scripts/verify_market_calibration.py" --root $root
           if ($LASTEXITCODE -ne 0) { throw "Market calibration regression failed" }
+      - name: Verify packaged company ownership, recovery and cross-month accounts
+        shell: pwsh
+        run: |
+          $root = "$env:RUNNER_TEMP/verify with spaces/训练包/tradeArena"
+          $exe = "$root/runtime/python/python.exe"
+          $manifest = Get-Content "$root/RELEASE-MANIFEST.json" -Raw | ConvertFrom-Json
+          if ($manifest.version -ne '0.2.0-rc.3' -or $manifest.source_commit -ne $env:GITHUB_SHA) { throw "Wrong package identity" }
+          foreach ($name in @('arena/generation_portfolio.py','arena/retail_contracts.py','arena/assignment_commit.py','static/unit-context.js')) {
+            if (-not $manifest.files.PSObject.Properties[$name]) { throw "Missing package feature: $name" }
+          }
+          & $exe -c "import sys; sys.path.insert(0, r'$root'); import arena; from pathlib import Path; assert Path(arena.__file__).resolve().is_relative_to(Path(r'$root').resolve()); print('PASS packaged modules')"
+          if ($LASTEXITCODE -ne 0) { throw "Wrong module origin" }
+          foreach ($test in @('check_assignment_recovery.py','check_portfolio_integration.py','check_company_settlement_cycle.py')) {
+            & $exe -c "import sys, runpy; sys.path.insert(0, r'$root'); runpy.run_path(r'$env:GITHUB_WORKSPACE/tests/$test', run_name='__main__')"
+            if ($LASTEXITCODE -ne 0) { throw "Packaged feature test failed: $test" }
+          }
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify rendered desktop and mobile flows against extracted package
+        shell: pwsh
+        run: |
+          npm install --no-save --package-lock=false playwright@1.62.1
+          npx playwright install chromium
+          if ($LASTEXITCODE -ne 0) { throw "Browser installation failed" }
+          $env:TA_PACKAGE_ROOT = "$env:RUNNER_TEMP/verify with spaces/训练包/tradeArena"
+          $env:PYTHON = "$env:TA_PACKAGE_ROOT/runtime/python/python.exe"
+          node tests/browser_portfolio_workflow.cjs
+          if ($LASTEXITCODE -ne 0) { throw "Packaged browser acceptance failed" }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: portable-company-acceptance
+          path: output/portfolio-ui
       - name: Publish prerelease assets after verification
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create v0.2.0-rc.2 --repo "${{ github.repository }}" --target "$env:GITHUB_SHA" --prerelease --title 'tradeArena 0.2.0-rc.2 Windows免安装候选' --notes-file release/GITHUB-RELEASE-NOTES.md "$env:RUNNER_TEMP/tradeArena-0.2.0-rc.2-Windows-x64-portable.zip" "$env:RUNNER_TEMP/tradeArena-0.2.0-rc.2-Windows-x64-portable.zip.sha256"
+          gh release create v0.2.0-rc.3 --repo "${{ github.repository }}" --target "$env:GITHUB_SHA" --prerelease --title 'tradeArena 0.2.0-rc.3 Windows免安装候选' --notes-file release/GITHUB-RELEASE-NOTES.md "$env:RUNNER_TEMP/tradeArena-0.2.0-rc.3-Windows-x64-portable.zip" "$env:RUNNER_TEMP/tradeArena-0.2.0-rc.3-Windows-x64-portable.zip.sha256"
           if ($LASTEXITCODE -ne 0) { throw "Release publishing failed; do not overwrite an existing release" }

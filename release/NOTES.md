@@ -1,6 +1,6 @@
 # Windows 免安装内部候选
 
-0.2.0-rc.1 为 Windows x64 解压运行候选，内置官方Python嵌入式运行时、NumPy、SciPy；程序无需安装系统Python或启动时下载依赖。Start.cmd启动、Configure.cmd选择本机/可信内网地址、Backup.cmd在停服后私有备份。
+0.2.0-rc.3 为 Windows x64 解压运行候选，内置官方Python嵌入式运行时、NumPy、SciPy；程序无需安装系统Python或启动时下载依赖。Start.cmd启动、Configure.cmd选择本机/可信内网地址、Backup.cmd在停服后私有备份。
 
 当前包含统一虚拟青海、交易与账本，三节点合成物理模型，组织者和成员流程，以及按提供的离线HTML复刻的交易中心前端。个人画像只统计本场，不是能力评级；Office格式为常规导出，CSV/JSON在高级入口。
 

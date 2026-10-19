@@ -29,6 +29,8 @@ class Management:
         return {"secret": token_bytes(32).hex(), "accounts": {}, "sessions": {}, "room_id": None}
 
     def save(self, data: dict) -> None:
+        if (self.path.parent / '.assignment-commit' / 'pending.json').exists():
+            raise OSError('assignment publication pending; retry after recovery')
         self.path.parent.mkdir(parents=True, exist_ok=True)
         temp = self.path.with_suffix(".tmp")
         temp.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
@@ -131,7 +133,7 @@ class Management:
 
     @staticmethod
     def public_account(account: dict) -> dict:
-        return {key: account.get(key) for key in ("username", "name", "role", "mode", "seat_id", "room_id", "enabled")}
+        return {key: account.get(key) for key in ("username", "name", "role", "mode", "seat_id", "room_id", "enabled", "portfolio_id")}
 
     @staticmethod
     def revoke_sessions(data: dict, username: str) -> None:
