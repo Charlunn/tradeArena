@@ -104,7 +104,7 @@ def main():
                         raise AssertionError('Room restore timeout')
                     assert overview['room']['id'] == room_id
                     if not overview['room']['started']:
-                        seat_id = next(s['id'] for s in overview['seats'] if s['available'] and s['kind']=='generator' and not s.get('unit_ids'))
+                        seat_id = next(s['id'] for s in overview['seats'] if s['available'] and s['kind']=='generator' and len(s.get('unit_ids', [s['id']])) == 1)
                         request('/api/manage/member', {'username':'package_member', 'password':password, 'name':'Package synthetic member'}, 201)
                         request('/api/manage/assign', {'username':'package_member', 'seat_id':seat_id})
                         request('/api/manage/start', {'room_id':room_id})
