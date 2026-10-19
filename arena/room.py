@@ -248,6 +248,18 @@ class TrainingRoom:
                                       generation_snapshot, self.scenario_controls, scale, self.physical_options,
                                       (rules.spot_price_min*1000, rules.spot_price_max*1000),
                                       quantity_multiplier=quantity_multiplier)
+        # Ownership metadata does not create assets or consolidate settlement.
+        from .generation_portfolio import validate_portfolios, build_training_portfolios
+        if (self.physical_options.get("synthetic_mixed_generation") is True
+                and "generation_portfolios" not in self.physical_options):
+            self.physical_options["generation_portfolios"] = build_training_portfolios(
+                self.participants, self.physical.assets, seed)
+        self.generation_portfolios = validate_portfolios(
+            self.physical_options.get("generation_portfolios", []),
+            self.participants, self.physical.assets)
+        if "retail_contract" in self.physical_options:
+            from .retail_contracts import terms
+            terms(self.physical_options["retail_contract"])
         self.scenario = _CommittedScenario(self.physical)
         self.interval_ledger = []
         self._contract_slots = {}
@@ -386,14 +398,53 @@ class TrainingRoom:
         day = self.trading_day + timedelta(days=self.rules.earliest_delivery_offset_days)
         return day if day <= self.month_end else None
 
-    def authenticate(self, token: str) -> tuple[bool, str | None]:
+    def authenticate(self, token: str, unit_id: str | None = None, *, require_unit: bool = False) -> tuple[bool, str | None]:
         digest = token_hash(token)
         if compare_digest(digest, self.host_digest) or digest in self.additional_host_digests:
             return True, None
-        for seat in self.seats.values():
-            if seat.token_digest and compare_digest(digest, seat.token_digest):
-                return False, seat.id
-        raise PermissionError("invalid room access token")
+        owned = tuple(seat.id for seat in self.seats.values()
+                      if seat.token_digest and compare_digest(digest, seat.token_digest))
+        if not owned:
+            raise PermissionError("invalid room access token")
+        if len(owned) > 1:
+            if require_unit and unit_id is None:
+                raise PermissionError("请明确选择本次操作的交易单元")
+            portfolio = next((row for row in self.generation_portfolios.values()
+                              if set(row.unit_ids) == set(owned)), None)
+            if portfolio is None:
+                raise PermissionError("ambiguous room subject ownership")
+            owned = portfolio.unit_ids
+        if unit_id is not None and unit_id not in owned:
+            raise PermissionError("本账号无权操作此交易单元")
+        return False, unit_id if unit_id is not None else owned[0]
+
+    def assign_generation_portfolio(self, portfolio_id: str, name: str,
+                                    token_digest: str, telemetry_mode: str = "delayed") -> None:
+        """Claim every independent unit together on an unpublished candidate.
+
+        Callers must persist the candidate and account assignment before exposing
+        it. These checks prevent partial in-memory claims on ordinary rejection;
+        this method alone is not a cross-file persistence transaction.
+        """
+        portfolio = self.generation_portfolios.get(portfolio_id)
+        if portfolio is None:
+            raise ValueError("未知发电企业组合")
+        if self.started or (self.preseason["enabled"] and self.preseason["phase"] != "preparation"):
+            raise ValueError("集中竞价开始或正式开赛后不能更换主体")
+        if not isinstance(name, str) or not 1 <= len(name.strip()) <= 30:
+            raise ValueError("participant name must be 1-30 characters")
+        if telemetry_mode not in {"iot", "delayed"}:
+            raise ValueError("unknown telemetry mode")
+        if not isinstance(token_digest, str) or len(token_digest) != 64 or any(
+                char not in "0123456789abcdef" for char in token_digest):
+            raise ValueError("invalid portfolio token digest")
+        if any(seat.token_digest == token_digest for seat in self.seats.values()):
+            raise ValueError("此账号已有主体")
+        if any(not self.seats[unit].claimable or self.seats[unit].is_human
+               for unit in portfolio.unit_ids):
+            raise ValueError("发电企业组合中已有被占用的交易单元")
+        for unit in portfolio.unit_ids:
+            self.assign_seat(unit, name, token_digest, telemetry_mode)
 
     def check_invite(self, code: str) -> None:
         if not isinstance(code, str) or not code.strip():
@@ -1085,8 +1136,8 @@ class TrainingRoom:
                 "latest_grid": (self.scenario.grid_at(self.trading_day, self.current_point - 1)
                                 if self.started and self.current_point > 0 else None)}
 
-    def snapshot(self, token: str, target_day: date | None = None, *, issue_observation: bool = True) -> dict:
-        is_host, seat_id = self.authenticate(token)
+    def snapshot(self, token: str, target_day: date | None = None, *, issue_observation: bool = True, unit_id: str | None = None) -> dict:
+        is_host, seat_id = self.authenticate(token, unit_id)
         if target_day and not self.start_day <= target_day <= self.training_end_day:
             raise ValueError("delivery day is outside the configured room range")
         payload = self._public()

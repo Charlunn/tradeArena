@@ -4,7 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>融合交易模拟训练 · 培训房间</title>
-  <script>if(!sessionStorage.getItem('arena-management-token'))location.replace('/login');</script>
+  <script src="/static/unit-context.js"></script>
+<script>if(!sessionStorage.getItem('arena-management-token'))location.replace('/login');</script>
 
   <link rel="stylesheet" href="/static/reference-components.css">
   <link rel="stylesheet" href="/static/room-reference.css">
@@ -20,7 +21,7 @@
   <div class="workspace-tabs"><a href="#home" class="workspace-home">首页</a><a href="#announcements" class="workspace-link">连续竞价交易公告</a><span class="workspace-tab active">滚动撮合交易申报</span></div>
   <button id="source-sidebar-toggle" type="button" aria-label="收起菜单" aria-expanded="true">‹</button><div class="breadcrumb">当前位置： 首页 / 融合交易 / 连续竞价交易申报</div>
   <div id="delivery-tabs" class="delivery-tabs" aria-label="交易日期"></div>
-  <main class="shell">
+  <main class="shell"><span id="trading-unit-anchor" hidden></span>
     <section id="query-screen" hidden></section>
     <section id="room-screen">
       <div class="room-head"><div><p class="eyebrow">TRAINING ROOM · <span id="room-id-label"></span></p><h1>共享交易台 <span id="room-day"></span></h1><p id="room-status" class="note">正在读取房间，请稍候…</p><p id="room-next" class="note" role="status" aria-live="polite"></p></div><button id="leave-room" class="secondary" type="button">返回管理</button></div>
