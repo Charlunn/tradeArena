@@ -24,7 +24,10 @@ def owned_units(room, rid, account, token):
             raise PermissionError('企业交易单元授权不完整')
         return expected
     if len(matched) > 1:
-        raise PermissionError('多个交易单元缺少企业归属记录')
+        portfolio = next((p for p in room.generation_portfolios.values() if set(p.unit_ids) == set(matched)), None)
+        if portfolio is None:
+            raise PermissionError('多个交易单元缺少企业归属记录')
+        return portfolio.unit_ids
     if matched:
         return matched
     if account.get('room_id') == rid and assigned in room.seats and room.seats[assigned].is_human:

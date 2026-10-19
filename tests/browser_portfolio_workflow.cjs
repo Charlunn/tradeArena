@@ -1,0 +1,37 @@
+/* Rendered UI acceptance, synthetic fixtures only. Not a claim of blind testing. */
+const {chromium}=require('playwright'),{spawn}=require('node:child_process'),fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
+const root=path.resolve(__dirname,'..'),out=path.join(root,'output/portfolio-ui');fs.mkdirSync(out,{recursive:true});
+const origin='http://127.0.0.1:18884',log=fs.openSync(path.join(out,'service.log'),'w');
+const service=spawn(process.env.PYTHON||'python',['tests/serve_live_fixture.py','--port','18884','--full','--selection','--portfolios'],{cwd:root,stdio:['ignore',log,log]});
+let browser;const errors=[],reports=[];
+async function login(page,name){await page.goto(origin+'/login');await page.getByRole('textbox',{name:'训练账号'}).fill(name);await page.locator('input[type=password]').first().fill('fixture-password-123');await page.getByRole('button',{name:/^登\s*录$/}).click();await page.waitForURL('**/manage');}
+(async()=>{
+ for(let i=0;i<120;i++){try{if((await fetch(origin+'/api/manage/bootstrap')).ok)break;}catch{}if(service.exitCode!==null)throw Error('fixture stopped');await new Promise(r=>setTimeout(r,500));}
+ browser=await chromium.launch({headless:true,chromiumSandbox:true});
+ for(const [index,width] of [1440,390].entries()){
+  const ctx=await browser.newContext({viewport:{width,height:900}}),page=await ctx.newPage();page.on('pageerror',e=>errors.push(e.message));
+  await login(page,'chooser'+(index+1));
+  await page.getByLabel('我的任务身份').selectOption('generator');await page.getByLabel('发电类型／用电行业').selectOption('mixed');
+  const size=page.locator('#self-panel').getByLabel('主体规模');await size.selectOption({label:await size.locator('option').nth(1).innerText()});
+  await page.screenshot({path:path.join(out,`${width}-mixed-selection.png`),fullPage:true});
+  await page.getByRole('button',{name:'确认并分配主体'}).click();await page.getByLabel('当前企业交易单元').waitFor();
+  const units=await page.getByLabel('当前企业交易单元').locator('option').evaluateAll(nodes=>nodes.map(n=>({value:n.value,label:n.textContent})));
+  assert.ok(units.length>=2);const first=units[0].value,second=units[1].value;
+  await page.getByLabel('当前企业交易单元').selectOption(second);await page.waitForURL(url=>url.searchParams.get('unit')===second);await page.getByLabel('当前企业交易单元').waitFor();
+  await page.locator('#member-workbench').click();await page.waitForURL('**/enterprise?**');await page.locator('#generation-company-panel').waitFor({state:'visible'});
+  assert.equal(new URL(page.url()).searchParams.get('unit'),second);assert.equal(await page.getByLabel('当前企业交易单元').inputValue(),second);
+  await page.screenshot({path:path.join(out,`${width}-company-statement.png`),fullPage:true});
+  await page.getByRole('link',{name:'交易中心',exact:true}).click();await page.waitForURL('**/room?**');await page.getByLabel('当前企业交易单元').waitFor();assert.equal(await page.getByLabel('当前企业交易单元').inputValue(),second);
+  const tab2=await ctx.newPage();tab2.on('pageerror',e=>errors.push(e.message));await tab2.goto(page.url().replace('unit='+second,'unit='+first));
+  // A new tab needs its own authenticated login (sessionStorage is not shared).
+  if(new URL(tab2.url()).pathname==='/login'){await login(tab2,'chooser'+(index+1));await tab2.getByRole('button',{name:'进入融合交易房间'}).click();}
+  await tab2.getByLabel('当前企业交易单元').waitFor();await tab2.getByLabel('当前企业交易单元').selectOption(first);await tab2.waitForURL(url=>url.searchParams.get('unit')===first);
+  await page.reload();await page.getByLabel('当前企业交易单元').waitFor();assert.equal(await page.getByLabel('当前企业交易单元').inputValue(),second);
+  await page.screenshot({path:path.join(out,`${width}-independent-trading-unit.png`),fullPage:true});
+  reports.push({width,units,checks:['category claim','company statement','unit-preserving navigation','independent tab selection','refresh preservation']});
+  await ctx.close();
+ }
+ const ctx=await browser.newContext({viewport:{width:1440,height:900}}),p=await ctx.newPage();p.on('pageerror',e=>errors.push(e.message));await login(p,'chooser3');
+ await p.getByLabel('我的任务身份').selectOption('retailer');const category=p.getByLabel('发电类型／用电行业');await category.selectOption({label:await category.locator('option').nth(1).innerText()});const size=p.locator('#self-panel').getByLabel('主体规模');await size.selectOption({label:await size.locator('option').nth(1).innerText()});await p.getByRole('button',{name:'确认并分配主体'}).click();await p.locator('#member-workbench').waitFor({state:'visible'});await p.locator('#member-workbench').click();await p.locator('#retail-contract-panel').waitFor({state:'visible'});assert.ok(await p.locator('#retail-client-bills tr').count()>0);await p.screenshot({path:path.join(out,'retailer-contract-clients.png'),fullPage:true});
+ assert.deepEqual(errors,[]);fs.writeFileSync(path.join(out,'results.json'),JSON.stringify({status:'passed',reports,retailer_contract_panel:true,errors},null,2));
+})().catch(async e=>{fs.writeFileSync(path.join(out,'failure.txt'),e.stack);if(browser)for(const [i,c] of browser.contexts().entries())for(const [j,p] of c.pages().entries())await p.screenshot({path:path.join(out,`failure-${i}-${j}.png`),fullPage:true}).catch(()=>{});console.error(e);process.exitCode=1;}).finally(async()=>{if(browser)await browser.close();service.kill();});

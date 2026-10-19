@@ -257,6 +257,9 @@ class TrainingRoom:
         self.generation_portfolios = validate_portfolios(
             self.physical_options.get("generation_portfolios", []),
             self.participants, self.physical.assets)
+        if "retail_contract" in self.physical_options:
+            from .retail_contracts import terms
+            terms(self.physical_options["retail_contract"])
         self.scenario = _CommittedScenario(self.physical)
         self.interval_ledger = []
         self._contract_slots = {}

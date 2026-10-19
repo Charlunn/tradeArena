@@ -156,6 +156,16 @@ def snapshot(server, rid, room, account, data, view, query, *, issue_observation
                                     "can_shift_load": (0 < room.production[seat].profile["flex_hours"] < 24 and room.production[seat].profile["fixed_share"] < 1 and room.production[seat].load_factor > 0) if seat in room.production else None,
                                     "recovery_capacity_mwh": room.production[seat].recovery_capacity_mwh() if seat in room.production else None,
                                     "available_fraction": room.generation_plans.get((seat, target), 1.), "battery_mw": room.battery_plans.get(seat, 0)})
+            from .enterprise_identity import owned_units
+            company_units = owned_units(room, rid, account, token)
+            if len(company_units) > 1:
+                from .generation_portfolio import company_statement, describe_portfolio
+                portfolio = next(p for p in room.generation_portfolios.values() if set(p.unit_ids) == set(company_units))
+                out["own"]["generation_company"] = {**describe_portfolio(portfolio, room.participants, room.physical.assets),
+                    "statement": company_statement(room, company_units, seat, world.get("own_ledger", []))}
+            if room.participants[seat].kind == "retailer":
+                from .retail_contracts import statement
+                out["own"]["retail_statement"] = statement(room, seat, world.get("own_ledger", []))
             out["review"] = (server.decision_store().member_review(rid, seat, room.pending_decisions)
                              if include_review_events else {"events": [], "evidence_scope": "complete_original_records"})
             out["review"].update(contract_impacts=room.contract_impacts(seat) if room.finished else [],

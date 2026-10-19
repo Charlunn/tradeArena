@@ -111,3 +111,26 @@ def build_training_portfolios(participants, assets, seed):
                             'unit_ids': units})
     validate_portfolios(records, participants, assets)
     return records
+
+
+def company_statement(room, units, selected, selected_ledger):
+    """Sum already separate unit accounts; never net meter/contract deviations."""
+    ledgers = {unit: selected_ledger if unit == selected else [] for unit in units}
+    for row in room.physical.settlement_rows():
+        for unit in units:
+            if unit != selected:
+                ledgers[unit].append(room._interval_account(unit, row))
+    details = []
+    for unit in units:
+        totals = room.statement_totals(unit, ledgers[unit])
+        details.append({'unit_id': unit, 'name': room.seats[unit].name,
+                        'archetype': room.seats[unit].archetype,
+                        'known_amount_yuan': totals['cumulative_known_yuan'],
+                        'closed_day_statement_yuan': totals['closed_day_statement_yuan'],
+                        'pending_reference_points': totals['pending_reference_points'],
+                        'phase': totals['phase']})
+    return {'units': details,
+            'known_amount_yuan': round(fsum(row['known_amount_yuan'] for row in details), 2),
+            'closed_day_statement_yuan': round(fsum(row['closed_day_statement_yuan'] for row in details), 2),
+            'pending_reference_points': sum(row['pending_reference_points'] for row in details),
+            'scope': 'sum_of_separately_settled_units_no_deviation_netting'}

@@ -282,6 +282,21 @@
     const production=own?.production||{},productionRows=production?.task_mwh!=null||production?.task_units!=null?[production]:Object.values(production).filter(x=>x&&typeof x==='object'&&(x.task_mwh!=null||x.task_units!=null)),mwhProduction=productionRows.some(x=>x.task_mwh!=null),taskKey=mwhProduction?'task_mwh':'task_units',deliveredKey=mwhProduction?'delivered_mwh':'produced_units',backlogKey=mwhProduction?'backlog_mwh':'remaining_units',portfolio=['retailer','vpp'].includes(kind),clients=own?.portfolio_clients||[];
     text('world-production',productionRows.length?`${portfolio?(kind==='retailer'?'代理客户任务合计':'聚合客户任务合计'):'累计任务'} ${fmt(productionRows.reduce((s,x)=>s+Number(x[taskKey]||0),0))} ${mwhProduction?'MWh':'任务单位'}；已交付 ${fmt(productionRows.reduce((s,x)=>s+Number(x[deliveredKey]??x.produced_units??0),0))}，待完成 ${fmt(productionRows.reduce((s,x)=>s+Number(x[backlogKey]??x.remaining_units??0),0))}。${portfolio?`${kind==='retailer'?'代理':'聚合'} ${clients.length} 家客户：${clients.map(c=>c.name||c.id).join('、')}。${kind==='retailer'?'小时计划与合同敞口为客户组合合计，非售电公司自有生产。':'任务来自聚合客户；小时计划还包含电池设定点，非虚拟电厂自有生产。'}`:productionRows.length>1?`含 ${productionRows.length} 项组合生产。`:''}`:own?.production_summary?`生产计划：${safe(JSON.stringify(own.production_summary))}`:'');
     if(kind==='industrial'&&own?.plan){const movable=own.plan.can_shift_load,capacity=Number(own.plan.recovery_capacity_mwh||0);$('world-plan-mode').querySelector('[value=avoid_peak]').disabled=movable===false;$('world-plan-mode').querySelector('[value=catch_up]').disabled=capacity<=0;text('world-plan-help',$('world-plan-help').textContent+` ${movable===false?'本主体没有可移动的生产时段，削峰不会改变用电曲线；该模式不可新选。':'削峰可移动弹性生产时段。'} 可恢复产能 ${fmt(capacity,3)} MWh；追赶进度还受剩余任务约束。`);}
+    const company=own?.generation_company;
+    if($('generation-company-panel')){
+      hide('generation-company-panel',!company);
+      if(company){text('generation-company-description',`${company.name} · ${company.unit_count} 个交易单元 · 总装机 ${fmt(company.capacity_mw)} MW；装机比例 ${Object.entries(company.capacity_share_by_type).map(([k,v])=>`${({solar:'光伏',wind:'风电',thermal:'火电',hydro:'水电'})[k]} ${fmt(v*100,1)}%`).join('、')}（不代表发电量比例）`);
+        text('generation-company-statement',`企业已知净付款合计 ${fmt(company.statement.known_amount_yuan,2)} 元（负数为净收款），其中已出日账单 ${fmt(company.statement.closed_day_statement_yuan,2)} 元；待参考价点数 ${company.statement.pending_reference_points}。`);}
+    }
+    const retail=own?.retail_statement;
+    if($('retail-contract-panel')){
+      hide('retail-contract-panel',!retail);
+      if(retail){
+        text('retail-contract-terms',`合同：${retail.contract.mode==='fixed_price'?'固定电能价':'采购成本＋服务费'}；${fmt(retail.contract.rate_yuan_per_mwh,2)} 元/MWh（开房时确定的仿真参数）。`);
+        text('retail-contract-summary',`已实现用电 ${fmt(retail.actual_meter_mwh)} MWh；零售应收 ${fmt(retail.retail_revenue_yuan,2)} 元；批发电能费用 ${fmt(retail.wholesale_energy_cost_yuan,2)} 元；电能量毛差 ${fmt(retail.energy_margin_yuan,2)} 元。待参考价点数 ${retail.recovery_pending_points}；未分摊费用与舍入差 ${fmt(retail.unallocated_cost_and_rounding_yuan,2)} 元。`);
+        html('retail-client-bills',retail.clients.map(c=>`<tr><td>${safe(c.name)}</td><td>${fmt(c.meter_mwh)}</td><td>${fmt(c.allocated_wholesale_yuan,2)}</td><td>${fmt(c.retail_bill_yuan,2)}</td></tr>`).join(''));
+      }
+    }
     const r=own?.resources||{},battery=r.battery,hydro=r.hydro;text('world-resources',battery?`电池库存 ${fmt(battery.stored_mwh)} / ${fmt(battery.capacity_mwh)} MWh；功率上限 ${fmt(battery.power_mw)} MW，计划 ${fmt(battery.planned_mw)} MW（正充电、负放电），效率 ${fmt(Number(battery.efficiency)*100,0)}%。`:hydro?`水库库存 ${fmt(hydro.reservoir_m3,0)} / ${fmt(hydro.capacity_m3,0)} m³；机组状态按物理模型推进。`:'');
     html('world-exposure',own?(own.hourly||[]).map(h=>`<tr><td>${period(h.hour??h.period)}</td><td>${fmt(h.forecast_mwh??h.forecast)}</td><td>${fmt(h.planned_meter_mwh)}</td><td>${fmt(h.contract_mwh)}</td><td>${fmt(h.uncovered_mwh)}</td><td>${fmt(h.open_quantity_mwh)}</td><td>${availableText(h,own.side)}</td><td><a href="${link('trade',h.hour??h.period)}" aria-label="${period(h.hour??h.period)}进入该小时交易">进入该小时交易</a></td></tr>`).join(''):'<tr><td colspan="8">选择主体后查看本企业计划与敞口。</td></tr>');
     const supply=hourInfo(own,selectedHour);

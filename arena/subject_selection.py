@@ -47,7 +47,7 @@ def catalog(room, *, available_only=False):
         # Same coarse training size labels as existing firms; composition and MW
         # remain visible after assignment, never inferred from the size label.
         size = max((room.seats[u].size for u in portfolio.unit_ids),
-                   key=lambda value: {'small': 0, 'medium': 1, 'large': 2}.get(value, -1))
+                   key=lambda value: {'small': 0, 'medium': 1, 'large': 2, '小型': 0, '中型': 1, '大型': 2}.get(value, -1))
         rows.append({**detail, 'kind': 'generator', 'side': 'sell', 'size': size,
                      'category_name': GENERATION_LABELS[detail['archetype']],
                      'available': all(not room.seats[u].is_human for u in portfolio.unit_ids)})

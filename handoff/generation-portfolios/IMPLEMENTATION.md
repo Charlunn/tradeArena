@@ -23,3 +23,13 @@ The first foundation validates explicit disjoint ownership against authoritative
 - Full default roster with a solar/wind/thermal company retains identical physical assets, initial generator states and opening contract quantities compared with the same seed without ownership metadata.
 
 These are focused foundation checks, not a browser or economic acceptance pass. PR16 selection changes remain a separate pending merge.
+
+## 2026-10-19 integration checkpoint (not acceptance)
+- Added request-local X-Arena-Unit across room/world/preseason paths, owned-unit picker and per-tab URL context. Multi-unit mutation requests must explicitly select a unit. Reset rotates all company units; old managed tokens remain revoked.
+- New management-created rooms build deterministic synthetic mixed ownership over existing assets (at most one third of each local technology pool). This is a training mix, not an observed Qinghai population estimate. Component units are removed from standalone selection.
+- Assignment stages room/accounts together with a recoverable roll-forward manifest before publishing. Pending manifests are completed before subsequent HTTP reads/writes. Requires failure/restart verification before acceptance.
+- Added enterprise sum of separate unit statements and installed-capacity composition; no deviation netting or blended hydro exemption.
+- Added synthetic retail contracts: cost plus service fee (default 5 yuan/MWh) or fixed energy price, configured before room creation. Actual represented-client meters allocate wholesale costs; energy margin excludes tax/transmission/operations. Wholesale ledger remains authoritative; zero-load costs/rounding are separately visible.
+- Focused HTTP check passed company allocation, every owned-unit room/world read, foreign rejection, omitted-write-context rejection and password reset/regrant. This does not cover full market/economic/replay or UI acceptance.
+- Local browser service and CUA browser are separate environments; CUA localhost refused. Local sandboxed Chromium failed at socket creation. Escalated launch failed bwrap initialization; no security policy changed. Windows CI browser acceptance added; result pending.
+- Existing test_management suite: 3 passed, 1 failed at legacy ai-round after clock start; needs reconcile against current clock contract, not ignore or mark full suite passed.
