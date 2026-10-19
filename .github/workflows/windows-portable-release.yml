@@ -88,10 +88,10 @@ jobs:
           foreach ($name in @('arena/generation_portfolio.py','arena/retail_contracts.py','arena/assignment_commit.py','static/unit-context.js')) {
             if (-not $manifest.files.PSObject.Properties[$name]) { throw "Missing package feature: $name" }
           }
-          & $exe -c "import arena; from pathlib import Path; assert Path(arena.__file__).resolve().is_relative_to(Path(r'$root').resolve()); print('PASS packaged modules')"
+          & $exe -c "import sys; sys.path.insert(0, r'$root'); import arena; from pathlib import Path; assert Path(arena.__file__).resolve().is_relative_to(Path(r'$root').resolve()); print('PASS packaged modules')"
           if ($LASTEXITCODE -ne 0) { throw "Wrong module origin" }
           foreach ($test in @('check_assignment_recovery.py','check_portfolio_integration.py','check_company_settlement_cycle.py')) {
-            & $exe "$env:GITHUB_WORKSPACE/tests/$test"
+            & $exe -c "import sys, runpy; sys.path.insert(0, r'$root'); runpy.run_path(r'$env:GITHUB_WORKSPACE/tests/$test', run_name='__main__')"
             if ($LASTEXITCODE -ne 0) { throw "Packaged feature test failed: $test" }
           }
       - uses: actions/setup-node@v4
