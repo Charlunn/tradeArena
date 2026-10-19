@@ -1006,12 +1006,13 @@ def _drain_room_clock(room_id: str, room: TrainingRoom) -> bool:
 
 def _clock_worker(data_dir: Path) -> None:
     while not CLOCK_STOP.wait(.25):
-        with ROOM_LOCK, MANAGEMENT_LOCK:
-            try:
-                from .assignment_commit import recover
-                recover(sys.modules[__name__])
-            except OSError:
-                continue
+        with ROOM_LOCK:
+            with MANAGEMENT_LOCK:
+                try:
+                    from .assignment_commit import recover
+                    recover(sys.modules[__name__])
+                except OSError:
+                    continue
             for room_id, room in list(ROOMS.items()):
                 try:
                     _drain_room_clock(room_id, room)
@@ -1128,6 +1129,10 @@ class ArenaHandler(BaseHTTPRequestHandler):
             return match
 
     def _room(self, parts: list[str], body: dict | None = None) -> TrainingRoom:
+        if (MANAGEMENT.path.parent / '.assignment-commit' / 'pending.json').exists():
+            with MANAGEMENT_LOCK:
+                from .assignment_commit import recover
+                recover(sys.modules[__name__])
         if len(parts) < 3 or parts[0:2] != ["api", "rooms"]:
             raise ValueError("invalid room path")
         room_id = parts[2]
@@ -1263,9 +1268,10 @@ class ArenaHandler(BaseHTTPRequestHandler):
 
     def do_GET(self) -> None:
         try:
-            with ROOM_LOCK, MANAGEMENT_LOCK:
-                from .assignment_commit import recover
-                recover(sys.modules[__name__])
+            if (MANAGEMENT.path.parent / '.assignment-commit' / 'pending.json').exists():
+                with ROOM_LOCK, MANAGEMENT_LOCK:
+                    from .assignment_commit import recover
+                    recover(sys.modules[__name__])
             parts = self._parts()
             query = parse_qs(urlparse(self.path).query)
             if parts == ["api", "manage", "events"]:
@@ -1277,6 +1283,8 @@ class ArenaHandler(BaseHTTPRequestHandler):
                 return
             if parts == ["api", "display"]:
                 with ROOM_LOCK, MANAGEMENT_LOCK:
+                    from .assignment_commit import recover
+                    recover(sys.modules[__name__])
                     data = MANAGEMENT.read()
                     account = MANAGEMENT.authenticate(data, self._access_token())
                     rid = query.get("room_id", [account.get("room_id") if account["role"] == "member" else data.get("room_id")])[0]
@@ -1295,6 +1303,8 @@ class ArenaHandler(BaseHTTPRequestHandler):
                 self._json(200, {"required": not bool(MANAGEMENT.read()["accounts"])})
             elif parts == ["api", "manage", "preseason"]:
                 with ROOM_LOCK, MANAGEMENT_LOCK:
+                    from .assignment_commit import recover
+                    recover(sys.modules[__name__])
                     data = MANAGEMENT.read()
                     account = MANAGEMENT.authenticate(data, self._access_token())
                     rid = query.get("room_id", [account.get("room_id") if account["role"] == "member" else data["room_id"]])[0]
@@ -1305,6 +1315,8 @@ class ArenaHandler(BaseHTTPRequestHandler):
                     self._json(200, preseason_snapshot(room, actor, account["role"] in {"admin", "super_admin"}))
             elif parts == ["api", "manage", "overview"]:
                 with ROOM_LOCK, MANAGEMENT_LOCK:
+                    from .assignment_commit import recover
+                    recover(sys.modules[__name__])
                     data = MANAGEMENT.read()
                     account = MANAGEMENT.authenticate(data, self._access_token())
                     room_id = query.get("room_id", [account.get("room_id") if account["role"] == "member" else data["room_id"]])[0]
@@ -1379,6 +1391,8 @@ class ArenaHandler(BaseHTTPRequestHandler):
             elif parts in (["api", "manage", "rooms"], ["api", "manage", "decision-report"],
                            ["api", "manage", "decision-export"], ["api", "manage", "decision-archive"]):
                 with ROOM_LOCK, MANAGEMENT_LOCK:
+                    from .assignment_commit import recover
+                    recover(sys.modules[__name__])
                     data = MANAGEMENT.read()
                     MANAGEMENT.authenticate(data, self._access_token(), admin=True)
                     if parts[-1] == "rooms":
@@ -1543,9 +1557,10 @@ class ArenaHandler(BaseHTTPRequestHandler):
         self._ingress_ticket = None
         context_token = ARRIVAL_REQUEST.set(None)
         try:
-            with ROOM_LOCK, MANAGEMENT_LOCK:
-                from .assignment_commit import recover
-                recover(sys.modules[__name__])
+            if (MANAGEMENT.path.parent / '.assignment-commit' / 'pending.json').exists():
+                with ROOM_LOCK, MANAGEMENT_LOCK:
+                    from .assignment_commit import recover
+                    recover(sys.modules[__name__])
             parts = self._parts()
             body = self._body()
             self._admit_arrival(parts)
@@ -1876,6 +1891,8 @@ class ArenaHandler(BaseHTTPRequestHandler):
                 self._account_post(action, body)
             return
         with ROOM_LOCK, MANAGEMENT_LOCK:
+            from .assignment_commit import recover
+            recover(sys.modules[__name__])
             data = MANAGEMENT.read()
             token = self._access_token()
             account = MANAGEMENT.authenticate(data, token)

@@ -382,6 +382,8 @@ def handle_request(method, parts, query, body, account, directory=None, *, serve
     if method == "GET" and len(parts) == 5 and parts[:3] == ["api", "world", "rooms"] and parts[4] == "review-export":
         if view != "enterprise": raise ValueError("本人复盘导出须使用企业视图")
         with server.ROOM_LOCK, server.MANAGEMENT_LOCK:
+            from .assignment_commit import recover
+            recover(server)
             data = server.MANAGEMENT.read(); account = {**data["accounts"][account["username"]], "_active_unit": account.get("_active_unit"), "_require_unit": account.get("_require_unit", False)}
             rid = parts[3]; room = resolve(server, rid, account, data); server._drain_room_clock(rid, room)
             _, seat = identity(room, rid, account, data)
@@ -405,6 +407,8 @@ def handle_request(method, parts, query, body, account, directory=None, *, serve
                 "statement_totals": own["statement_totals"], "initial_contracts": own["initial_contracts"],
                 "settlement_adjustments": own["settlement_adjustments"], "ledger": own["ledger"]}}
     with server.ROOM_LOCK, server.MANAGEMENT_LOCK:
+        from .assignment_commit import recover
+        recover(server)
         data = server.MANAGEMENT.read(); account = {**data["accounts"][account["username"]], "_active_unit": account.get("_active_unit"), "_require_unit": account.get("_require_unit", False)}
         if parts == ["api", "world", "rooms"] and method == "POST":
             rid, room = create(server, data, account, body); return 201, snapshot(server, rid, room, account, data, view, query)
