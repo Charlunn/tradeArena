@@ -5,6 +5,14 @@ from pathlib import Path
 import sys
 from tempfile import TemporaryDirectory
 ROOT=Path(__file__).resolve().parents[1];sys.path.insert(0,str(ROOT))
+# Release acceptance may use fixture helpers from checkout, but all production
+# imports and rendered static assets must come from the extracted package.
+import os
+if os.environ.get('TA_PACKAGE_ROOT'):
+ package_root=Path(os.environ['TA_PACKAGE_ROOT']).resolve();sys.path.insert(0,str(package_root))
+ import arena
+ assert Path(arena.__file__).resolve().is_relative_to(package_root), 'fixture imported checkout instead of package'
+ print('PASS fixture uses extracted production package',flush=True)
 from arena.management import Management
 from arena.room import TrainingRoom,token_hash
 from arena.config import load_rules_for_date
