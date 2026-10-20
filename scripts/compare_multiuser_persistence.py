@@ -16,6 +16,11 @@ for name in ['normal','contended','login','duplicates']:
         rows.append(dict(metric=name+'.'+metric,baseline=old,candidate=new,ratio=new/old))
 for key in ['cold_restore_seconds','cold_restore_contended_seconds']:
     rows.append(dict(metric=key,baseline=before[key],candidate=after[key],ratio=after[key]/before[key]))
+if before.get('cold_http') and after.get('cold_http'):
+    assert before['cold_http']['initial_status']==after['cold_http']['initial_status']==202
+    for metric in ['initial_seconds','login_seconds','login_during_restore_seconds','ready_seconds']:
+        old,new=before['cold_http'][metric],after['cold_http'][metric]
+        rows.append(dict(metric='cold_http.'+metric,baseline=old,candidate=new,ratio=new/old))
 result={'baseline_commit':before['source_commit'],'candidate_commit':after['source_commit'],
         'financial_digest_equal':True,'both_exact_replay':True,'rows':rows,
         'scope':'one small empirical paired sample; simulated clients, not office LAN acceptance'}

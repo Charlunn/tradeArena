@@ -790,11 +790,38 @@ def _freeze_room_clock(room, error):
         LIVE_EVENTS.publish(room.room_id)
 
 
+def _copy_room_candidate(room):
+    """Detach atomic event dictionaries without traversing immutable leaves.
+
+    Keep a single deepcopy memo for every room field, including aliases/cycles.
+    Unknown mappings and nested values retain ordinary deepcopy semantics.
+    No historical event or event-list identity is shared with the live room.
+    """
+    from .core import _COPY_ATOMIC
+    memo = {}
+    events = room.market.events
+    if type(events) is list:
+        detached = []
+        memo[id(events)] = detached
+        for event in events:
+            if id(event) in memo:
+                copied = memo[id(event)]
+            elif type(event) is dict and all(
+                    type(key) in _COPY_ATOMIC and type(value) in _COPY_ATOMIC
+                    for key, value in event.items()):
+                copied = event.copy()
+                memo[id(event)] = copied
+            else:
+                copied = deepcopy(event, memo)
+            detached.append(copied)
+    return deepcopy(room, memo)
+
+
 def _clock_candidate(room: TrainingRoom, room_id: str, operation, *,
                      freeze_on_operation_error: bool = True, freeze_on_save_error: bool = True) -> TrainingRoom:
     """Persist a clock operation on a private copy before publishing its state."""
     try:
-        candidate = deepcopy(room)
+        candidate = _copy_room_candidate(room)
     except Exception as error:
         _freeze_room_clock(room, error)
         raise

@@ -78,6 +78,8 @@ def main():
         stack.enter_context(patch.object(api,'ROOM_LOCK',ObservedLock(api.ROOM_LOCK,'room_lock_wait')))
         stack.enter_context(patch.object(api,'MANAGEMENT_LOCK',ObservedLock(api.MANAGEMENT_LOCK,'management_lock_wait')))
         stack.enter_context(patch.object(api,'deepcopy',measured('candidate_copy',api.deepcopy)))
+        if hasattr(api,'_copy_room_candidate'):
+            stack.enter_context(patch.object(api,'_copy_room_candidate',measured('candidate_copy_total',api._copy_room_candidate)))
         stack.enter_context(patch.object(api,'save_room',measured('save_room',api.save_room)))
         stack.enter_context(patch.object(api.json,'dump',measured('json_dump',api.json.dump)))
         original_append=DecisionStore.append
