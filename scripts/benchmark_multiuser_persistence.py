@@ -26,6 +26,7 @@ def main():
     p.add_argument('--clients',type=int,default=6)
     p.add_argument('--rounds',type=int,default=3)
     p.add_argument('--lock-seconds',type=float,default=4.)
+    p.add_argument('--cold-http',action='store_true')
     a=p.parse_args();source=a.source_root.resolve()
     if a.output.exists():raise ValueError('refuse to overwrite existing evidence')
     sys.path.insert(0,str(source))
@@ -169,6 +170,27 @@ def main():
             phase='recovery_reconcile';api.save_room(rid,recovered)
             assert not recovered.pending_decisions
             assert {x['id'] for x in DecisionStore(database).decisions(rid)}==all_ids
+            cold_http = None
+            if a.cold_http:
+                phase='cold_http'
+                del api.ROOMS[rid]
+                login_row,_=call('/api/manage/login',{'username':'member0','password':'virtual-password-123'})
+                began=perf_counter()
+                first,_=call('/api/manage/overview',token=tokens[0])
+                assert first['status']==202, first
+                during,_=call('/api/manage/login',{'username':'member1','password':'virtual-password-123'})
+                assert during['status']==200
+                polls=0
+                while perf_counter()-began < 90:
+                    row,value=call('/api/manage/overview',token=tokens[0]);polls+=1
+                    if row['status']==200:break
+                    assert row['status']==202,(row,value)
+                    sleep(.2)
+                else:raise AssertionError('cold HTTP restore exceeded bounded probe deadline')
+                cold_http={'initial_status':first['status'],'initial_seconds':first['seconds'],
+                    'login_seconds':login_row['seconds'],'login_during_restore_seconds':during['seconds'],
+                    'ready_seconds':perf_counter()-began,'polls':polls}
+                assert record_digest(api.ROOMS[rid])==expected
             def stats(rows):
                 vals=sorted(r['seconds'] for r in rows)
                 return {'n':len(vals),'p50_seconds':vals[(len(vals)-1)//2],
@@ -178,7 +200,7 @@ def main():
                 'platform':platform.platform(),'python':platform.python_version(),'subjects':len(room.roster),
                 'clients':a.clients,'rounds':a.rounds,'sqlite_lease_seconds':a.lock_seconds,'build_seconds':build_seconds,
                 'normal':stats(waves),'contended':stats(contended),'login':stats(logins),'duplicates':stats(duplicate),
-                'cold_restore_seconds':cold_seconds,'cold_restore_contended_seconds':cold_contended_seconds,
+                'cold_http':cold_http,'cold_restore_seconds':cold_seconds,'cold_restore_contended_seconds':cold_contended_seconds,
                 'pending_after_contention':pending_after_contention,'pending_after_restore':recovery_pending,
                 'archive_bytes':(api.ROOM_DATA/(rid+'.json')).stat().st_size,
                 'economic_digest':expected,'exact_replay':True,'idempotent':True,'evidence_ids_preserved':True,
