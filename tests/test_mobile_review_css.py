@@ -78,7 +78,7 @@ def header_matches(selector, index):
 def header_style(page, width, index):
     winners = {}
     for path in page.styles:
-        for group, body in blocks(Path("." + path).read_text(), width):
+        for group, body in blocks(Path("." + path).read_text(encoding="utf-8"), width):
             for selector in selectors(group):
                 if not header_matches(selector, index):
                     continue
@@ -95,7 +95,7 @@ def header_style(page, width, index):
 class MobileReviewCSSTests(unittest.TestCase):
     def setUp(self):
         self.page = Page()
-        self.page.feed(Path("static/manage.html").read_text())
+        self.page.feed(Path("static/manage.html").read_text(encoding="utf-8"))
 
     def test_loaded_css_order_does_not_reconstrain_mobile_select_all_header(self):
         self.assertLess(self.page.styles.index("/static/manage.css"), self.page.styles.index("/static/manage-bulk.css"))
@@ -114,14 +114,14 @@ class MobileReviewCSSTests(unittest.TestCase):
             self.assertEqual((header["position"], header["width"], header["height"], header["clip-path"]), ("absolute", "1px", "1px", "inset(50%)"))
 
     def test_desktop_statement_time_identity_stays_compact_and_scoped(self):
-        css = dict(blocks(Path("static/room-reference.css").read_text(), 1188))
+        css = dict(blocks(Path("static/room-reference.css").read_text(encoding="utf-8"), 1188))
         rule = css[".statement-points .query-table :is(th,td):first-child"]
         values = dict(part.split(":", 1) for part in rule.split(";") if ":" in part)
         self.assertEqual((values["position"], values["left"], values["width"], values["min-width"], values["max-width"]), ("sticky", "0", "64px", "64px", "64px"))
         self.assertLess(int(values["width"].removesuffix("px")), 390 // 5)
 
     def test_mobile_point_identity_cannot_overlay_or_clip_amount_values(self):
-        css = dict(blocks(Path("static/room-reference.css").read_text(), 390))
+        css = dict(blocks(Path("static/room-reference.css").read_text(encoding="utf-8"), 390))
         first = dict(part.split(":", 1) for part in css[".statement-points .query-table td:first-child"].split(";") if ":" in part)
         self.assertEqual((first["position"], first["left"], first["width"], first["max-width"]), ("static", "auto", "auto", "none"))
         value = dict(part.split(":", 1) for part in css[".statement-points .point-value"].split(";") if ":" in part)

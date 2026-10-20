@@ -121,7 +121,7 @@ class RequestReceiptTests(WorldAPITestCase):
             self.room.advance_tick()
         server.save_room(self.rid, self.room)
         path = server.ROOM_DATA / (self.rid + '.json')
-        payload = json.loads(path.read_text())
+        payload = json.loads(path.read_text(encoding="utf-8"))
         self.assertTrue(write_finished(self.room, path))
         fresh = server._room_from_archive(payload)
         recovered = read_finished(fresh, path, payload)

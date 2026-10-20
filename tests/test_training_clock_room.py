@@ -254,7 +254,7 @@ class TrainingClockRoomTests(unittest.TestCase):
                                   side_effect=sqlite3.OperationalError("database locked")):
                     arena_server.save_room(room_id, room)
                 self.assertIn(record, room.pending_decisions)
-                archive = json.loads((directory / f"{room_id}.json").read_text())
+                archive = json.loads((directory / f"{room_id}.json").read_text(encoding="utf-8"))
                 self.assertEqual(archive["clock_cursor"]["current_point"], 41)
                 self.assertIn(record["id"], {row["id"] for row in archive["pending_decisions"]})
 

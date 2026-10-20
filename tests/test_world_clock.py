@@ -120,18 +120,18 @@ class WorldClockTests(WorldAPITestCase):
 
     def test_mismatched_clock_cursor_is_rejected_on_replay(self):
         path = server.ROOM_DATA / f"{self.rid}.json"
-        raw = json.loads(path.read_text())
+        raw = json.loads(path.read_text(encoding="utf-8"))
         raw["clock_cursor"]["current_point"] = 90
-        path.write_text(json.dumps(raw))
+        path.write_text(json.dumps(raw), encoding="utf-8")
         with self.assertRaises((ValueError, RuntimeError)):
             server.load_room(self.rid)
 
     def test_archived_claimed_completion_must_match_replayed_physics(self):
         path = server.ROOM_DATA / f"{self.rid}.json"
-        raw = json.loads(path.read_text())
+        raw = json.loads(path.read_text(encoding="utf-8"))
         raw["clock_cursor"]["current_point"] = 96
         raw["clock_cursor"]["finished"] = True
-        path.write_text(json.dumps(raw))
+        path.write_text(json.dumps(raw), encoding="utf-8")
         with self.assertRaises((ValueError, RuntimeError)):
             server.load_room(self.rid)
 

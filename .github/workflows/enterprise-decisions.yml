@@ -26,7 +26,7 @@ jobs:
       - name: Complete Python regression
         run: |
           New-Item -ItemType Directory -Force output/full-regression | Out-Null
-          python -m unittest discover -s tests -v *> output/full-regression/unittest.log
+          python -m unittest discover -s tests -v 2>&1 | Tee-Object -FilePath output/full-regression/unittest.log
           $result = $LASTEXITCODE
           Get-Content output/full-regression/unittest.log -Tail 80
           exit $result

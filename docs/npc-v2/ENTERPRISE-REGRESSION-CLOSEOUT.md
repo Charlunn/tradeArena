@@ -55,14 +55,31 @@ source or weakening economic/security invariants:
 - Passed locally: static HTTP/script checks (4), request receipts/clock/query (19),
   grid/curtailment/replay (1), crossmonth HTTP (2), member scope/cold restore (3),
   full-roster HTTP views/physical bills/storage ledger (3).
-- Full corrected Python suite: running; final result will be appended.
+- Passed locally: complete corrected Python suite, 291 tests in 666.897 seconds,
+  zero failures/errors/skips. Archived as `linux-full-passed.log.gz`.
 - Local rendered browser attempt: blocked before page launch because this Linux
   container cannot provide Chromium's sandbox. Sandbox was not disabled and no
   security setting was changed. Browser plugin is unavailable; existing regular
   Playwright verification is used by Windows CI instead.
-- Final-commit Windows full regression and original browser/paired-replay jobs:
-  pending push and verification. Historical run 39373600610 remains evidence for
-  its exact source only, not a substitute for the new run.
+- Windows run [39384374845](https://github.com/Charlunn/tradeArena/actions/runs/39384374845)
+  at `01ebf521de1a78b3e0417329e5f615d1a10f402b`: all 20 focused tests, three actual
+  browser journeys and both paired simulations/replays passed. Evidence artifact
+  12247356652 verified against SHA-256
+  `59bf467126ce9c1b564fe5f6629db594408ed87d825f5dd6c4d8ec43a23da338`.
+  Inspected desktop/mobile screenshots and reports; no recorded page errors.
+  One opening submission took 1524 ms; this is a single sample.
+- The same Windows run completed all 291 broad tests in 1193.152 seconds:
+  281 passed, zero assertion failures, 10 encoding errors, zero skips. Its JS
+  step did not run after Python failed. All 10 errors were UTF-8 fixture reads
+  implicitly using Windows cp1252. The subsequent fix specifies UTF-8 for those
+  reads/writes; all 10 affected tests pass with cp1252-default Path I/O simulated
+  locally (18.228 seconds). Both successful local and failed Windows logs are
+  archived, not replaced.
+- CI now streams its full log while retaining the artifact. The final source
+  must rerun Windows full regression; its final conclusion and immutable run
+  link are recorded in PR #19. This document is the checked-in checkpoint; the
+  PR final evidence section supersedes pending status here. Historical runs
+  only support their own exact commits.
 
 This work does not establish office-scale many-user latency, resolve all overall
 performance problems, calibrate the synthetic market to production, or implement

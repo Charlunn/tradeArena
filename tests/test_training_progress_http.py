@@ -78,7 +78,7 @@ class TrainingProgressHTTPTests(WorldAPITestCase):
         with patch.object(server.ArenaHandler, "_write", disconnected):
             with self.assertRaises(IncompleteRead):
                 self.request("advance", payload)
-        archived = json.loads((server.ROOM_DATA / (self.rid + ".json")).read_text())
+        archived = json.loads((server.ROOM_DATA / (self.rid + ".json")).read_text(encoding="utf-8"))
         self.assertEqual(archived["clock_cursor"], self.room.clock_cursor())
         self.assertEqual(self.request("advance", payload)[0], 409)
         self.assertEqual(self.room.commands, before.commands)
@@ -172,7 +172,7 @@ class TrainingProgressHTTPTests(WorldAPITestCase):
         self.assertTrue(self.room.started)
         self.assertEqual(len(self.room.commands), len(before) + 1)
         committed = deepcopy(self.room.commands)
-        archived = json.loads((server.ROOM_DATA / (self.rid + ".json")).read_text())
+        archived = json.loads((server.ROOM_DATA / (self.rid + ".json")).read_text(encoding="utf-8"))
         self.assertEqual(archived["clock_cursor"], self.room.clock_cursor())
         self.assertEqual(managed("/api/manage/start", body, admin)[0], 409)
         self.assertEqual(managed("/api/manage/start", {}, admin)[0], 400)
