@@ -792,13 +792,18 @@ function renderSourceDepth(room){
 $('room-detail-box').addEventListener('click',event=>{const b=event.target.closest('[data-depth-step]');if(b){selectDepthPeriod((state.selectedPeriod??0)+Number(b.dataset.depthStep));}});
 $('source-sidebar-toggle').addEventListener('click',()=>{const collapsed=document.body.classList.toggle('sidebar-collapsed');$('source-sidebar-toggle').textContent=collapsed?'›':'‹';$('source-sidebar-toggle').setAttribute('aria-expanded',String(!collapsed));$('source-sidebar-toggle').setAttribute('aria-label',collapsed?'展开菜单':'收起菜单');});
 $('fusion-room-body').addEventListener('keydown',event=>{if(['Enter',' '].includes(event.key)&&event.target.matches('[data-depth-hour]')){event.preventDefault();event.target.click();}});
-// Start narrow displays with the existing menu folded; the same toggle reopens it.
-if(window.matchMedia&&window.matchMedia('(max-width:650px)').matches){
+// Fold on entering a narrow viewport as well as on initial mobile load.
+// Do not fight the user's manual expansion while staying at the same width.
+const narrowRoomViewport=window.matchMedia?.('(max-width:650px)');
+function foldNarrowRoomMenu(){
+ if(!narrowRoomViewport?.matches)return;
   document.body.classList.add('sidebar-collapsed');
   $('source-sidebar-toggle').textContent='›';
   $('source-sidebar-toggle').setAttribute('aria-expanded','false');
   $('source-sidebar-toggle').setAttribute('aria-label','展开菜单');
 }
+foldNarrowRoomMenu();
+narrowRoomViewport?.addEventListener?.('change',foldNarrowRoomMenu);
 
 // Public display carries only the selected room id, never a bearer token.
 document.getElementById("account-display")?.addEventListener("click",function(){const q=new URLSearchParams(location.search);if(q.get("room"))this.href="/display?room="+encodeURIComponent(q.get("room"));});

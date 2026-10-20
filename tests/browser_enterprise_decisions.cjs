@@ -52,7 +52,9 @@ let browser;
  await member.reload();await member.locator('[data-room-trade="12"]').waitFor();
  assert.doesNotMatch(await member.locator('body').innerText(),/hypothetical_objective_improvement_yuan|reason_counts/);
  await member.setViewportSize({width:390,height:900});
+ await member.waitForFunction(()=>document.body.classList.contains('sidebar-collapsed'));
  assert.ok(await member.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+ assert.equal(await member.getByRole('button',{name:'展开菜单',exact:true}).isVisible(),true);
  await member.screenshot({path:path.join(out,'member-mobile-no-private-diagnostics.png'),fullPage:true});
  assert.deepEqual(errors,[]);
  fs.writeFileSync(path.join(out,'results.json'),JSON.stringify({

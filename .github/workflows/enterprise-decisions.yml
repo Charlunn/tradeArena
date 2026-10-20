@@ -32,6 +32,10 @@ jobs:
         run: node tests/browser_portfolio_workflow.cjs
       - name: NPC decision explanations in actual browser
         run: node tests/browser_enterprise_decisions.cjs
+      - name: Full-roster live browser responsiveness
+        run: node tests/browser_live_scale.cjs
+      - name: Paired retail market behavior and exact replay
+        run: python tests/check_enterprise_market_behavior.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -39,3 +43,6 @@ jobs:
           path: |
             output/enterprise-decisions-ui
             output/portfolio-ui
+            output/live-scale-ui
+            output/enterprise-market-v3/*-report.json
+            output/enterprise-market-v3/comparison.json

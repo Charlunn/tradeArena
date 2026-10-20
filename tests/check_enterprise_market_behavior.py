@@ -18,7 +18,7 @@ from arena.engine_version import ENGINE_FINGERPRINT
 from arena.room import TrainingRoom, token_hash
 from arena.server import save_room, load_room
 
-OUT = ROOT / "output/enterprise-market-v2"
+OUT = ROOT / "output/enterprise-market-v3"
 OUT.mkdir(parents=True, exist_ok=True)
 
 
@@ -30,7 +30,8 @@ def state_hashes(room):
     return {
         "events": digest(list(room.market.events)),
         "states": digest({key: value.export() for key, value in room.npc_states.items()}),
-        "retail_statement": digest(room.statement_totals("retailer_001")),
+        "retailer_wholesale_statements": digest({p.id: room.statement_totals(p.id)
+            for p in room.roster if p.kind == "retailer"}),
     }
 
 
@@ -71,6 +72,12 @@ for mode, rate in (("cost_plus", 5.), ("fixed_price", 260.)):
         assert sum(row["outcome"]["reason_counts"].values()) == 24
         assert row["outcome"]["execution_confirmed"] is False
         reasons.update(row["outcome"]["reason_counts"])
+    from arena.retail_contracts import statement
+    sample = max((p.id for p in room.roster if p.kind == "retailer"),
+                 key=lambda actor: sum(o.quantity_mwh for o in retailer_orders if o.agent_id == actor))
+    account_rows = [room._interval_account(sample, row) for row in room.physical.settlement_rows()]
+    retail_bill = statement(room, sample, account_rows)
+    assert retail_bill["actual_meter_mwh"] > 0
     expected = state_hashes(room)
     report = {
         "engine_fingerprint": ENGINE_FINGERPRINT, "mode": mode, "rate": rate,
@@ -82,14 +89,16 @@ for mode, rate in (("cost_plus", 5.), ("fixed_price", 260.)):
         "retailer_original_vwap": (sum(o.price * o.quantity_mwh for o in retailer_orders) /
                                   sum(o.quantity_mwh for o in retailer_orders)
                                   if retailer_orders else None),
+        "retail_sample_actor": sample, "retail_sample_bill": retail_bill,
         "assessment_records": len(assessments), "assessed_period_reasons": dict(reasons),
         "active_trading_actors": len({o.agent_id for o in original}),
-        "max_actions": max(room.market.actions_used(actor) for actor in room.seats),
+        "max_actor_month_actions": max(room.market._actions.values(), default=0),
+        "actor_month_counter_count": len(room.market._actions),
         "hashes": expected,
         "elapsed_simulation_seconds": time.perf_counter() - began,
         "scope": "synthetic paired four-day cross-month run; not real-market calibration",
     }
-    assert report["max_actions"] <= room.rules.max_monthly_actions
+    assert report["max_actor_month_actions"] <= room.rules.max_monthly_actions
     save_room(key, room, directory=OUT)
     del room
     gc.collect()
