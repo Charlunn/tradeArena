@@ -119,3 +119,29 @@ process over a disposable archived1350-entity world, measures readiness/login/20
 and eventual200, checks account-owned positions and the exact cursor, confirms
 archive bytes unchanged, then independently replays and verifies the complete
 economic digest after shutdown. It is not an OS filesystem-cache-cold measurement.
+
+## Completed pre-final checks
+
+Local Python:294 tests passed in692.515s. JavaScript:61 checks passed across10
+files. Fresh-process probe at9facffb:1350 entities/136 points, health readiness
+0.112s, member login0.045s, first overview202 in0.043s, teacher login during
+replay0.046s, eventual ready200 at17.298s. Positions/cursor matched, archive SHA
+was unchanged, independent full replay digest matched. This is one local virtual
+process, with warm OS caches; not LAN or a general startup percentile.
+
+First Windows sequential pair at1f27376 also passed: normal empirical p95
+5.180→4.899s, contended maximum8.287→4.876s, contention-at-index cold replay
+24.517→21.774s. Initial cold-cache202 was about0.015s in both; ready200 was
+21.917→21.993s. Financial digests and exact replay matched. Ordinary/cold replay
+latency remains significant. See windows-first-*.json.
+
+First Windows full suite finished294 tests in687.051s with0 assertion failures
+and1 teardown error (new test's raw sqlite3 writer was not explicitly closed).
+SQLite's connection context manager handles transactions, not connection closure;
+the fixture now uses contextlib.closing. All3 contention checks pass after this
+fix in2.528s. No cleanup failure was ignored. Windows JS was skipped after the
+Python error; final-source full CI must still pass. Failure log is retained.
+
+The four report-race checks were independently run against PR19's original JS;
+they fail there and pass after the targeted UI correction. No browser assertion,
+click retry or timeout was weakened.

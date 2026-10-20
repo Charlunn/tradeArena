@@ -1,5 +1,6 @@
 """Real SQLite contention against a durable synthetic room, never production I/O."""
 from copy import deepcopy
+from contextlib import closing
 import json
 import sqlite3
 from time import perf_counter
@@ -20,7 +21,7 @@ class DecisionIndexContentionTests(WorldAPITestCase):
         body = {'side': 'buy', 'hour': 12, 'quantity_mwh': .001,
                 'price_yuan_per_mwh': 80, 'request_id': 'contention-order-request-0001'}
         database = server.ROOM_DATA / 'decisions.sqlite3'
-        with sqlite3.connect(database) as writer:
+        with closing(sqlite3.connect(database)) as writer:
             writer.execute('BEGIN IMMEDIATE')
             began = perf_counter()
             status, result = self.action(self.rid, 'orders', body, self.alice, view='trade')

@@ -1,0 +1,117 @@
+{
+  "baseline_commit": "b4e7c9642f4e4c0718ce483bd19920d7866c404e",
+  "candidate_commit": "1f27376d60211a19b06efd92b58c826f7e5266bf",
+  "financial_digest_equal": true,
+  "both_exact_replay": true,
+  "rows": [
+    {
+      "metric": "normal.p50_seconds",
+      "baseline": 2.1390825999999947,
+      "candidate": 1.9804100999999719,
+      "ratio": 0.9258221725519046
+    },
+    {
+      "metric": "normal.p95_seconds",
+      "baseline": 5.179922899999951,
+      "candidate": 4.899302799999987,
+      "ratio": 0.9458254291777263
+    },
+    {
+      "metric": "normal.max_seconds",
+      "baseline": 5.643916600000011,
+      "candidate": 4.978803299999981,
+      "ratio": 0.8821539460735425
+    },
+    {
+      "metric": "contended.p50_seconds",
+      "baseline": 5.4398549,
+      "candidate": 1.7578298999999902,
+      "ratio": 0.3231391153466226
+    },
+    {
+      "metric": "contended.p95_seconds",
+      "baseline": 8.287290499999983,
+      "candidate": 4.875953999999979,
+      "ratio": 0.5883652805461554
+    },
+    {
+      "metric": "contended.max_seconds",
+      "baseline": 8.287290499999983,
+      "candidate": 4.875953999999979,
+      "ratio": 0.5883652805461554
+    },
+    {
+      "metric": "login.p50_seconds",
+      "baseline": 0.1346545999999762,
+      "candidate": 0.13466130000000476,
+      "ratio": 1.000049756933878
+    },
+    {
+      "metric": "login.p95_seconds",
+      "baseline": 0.31145679999997355,
+      "candidate": 0.30644040000004225,
+      "ratio": 0.9838937534838483
+    },
+    {
+      "metric": "login.max_seconds",
+      "baseline": 0.31145679999997355,
+      "candidate": 0.30644040000004225,
+      "ratio": 0.9838937534838483
+    },
+    {
+      "metric": "duplicates.p50_seconds",
+      "baseline": 0.39894910000003847,
+      "candidate": 0.39149370000001227,
+      "ratio": 0.9813124030107463
+    },
+    {
+      "metric": "duplicates.p95_seconds",
+      "baseline": 0.40878179999998565,
+      "candidate": 0.4014385000000402,
+      "ratio": 0.9820361376168272
+    },
+    {
+      "metric": "duplicates.max_seconds",
+      "baseline": 0.40878179999998565,
+      "candidate": 0.4014385000000402,
+      "ratio": 0.9820361376168272
+    },
+    {
+      "metric": "cold_restore_seconds",
+      "baseline": 20.335321999999962,
+      "candidate": 20.466074899999967,
+      "ratio": 1.0064298416322104
+    },
+    {
+      "metric": "cold_restore_contended_seconds",
+      "baseline": 24.51664390000002,
+      "candidate": 21.77433670000005,
+      "ratio": 0.888145081717324
+    },
+    {
+      "metric": "cold_http.initial_seconds",
+      "baseline": 0.014793699999984256,
+      "candidate": 0.014991699999995944,
+      "ratio": 1.01338407565463
+    },
+    {
+      "metric": "cold_http.login_seconds",
+      "baseline": 0.1341476000000057,
+      "candidate": 0.14207410000005893,
+      "ratio": 1.0590879001939126
+    },
+    {
+      "metric": "cold_http.login_during_restore_seconds",
+      "baseline": 0.3012944000000175,
+      "candidate": 0.2791750999999749,
+      "ratio": 0.9265857579827528
+    },
+    {
+      "metric": "cold_http.ready_seconds",
+      "baseline": 21.917277900000045,
+      "candidate": 21.992814400000043,
+      "ratio": 1.003446436201824
+    }
+  ],
+  "scope": "one small empirical paired sample; simulated clients, not office LAN acceptance"
+}

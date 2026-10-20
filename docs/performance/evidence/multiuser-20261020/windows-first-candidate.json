@@ -1,0 +1,2281 @@
+{
+  "source_commit": "1f27376d60211a19b06efd92b58c826f7e5266bf",
+  "engine_fingerprint": "bc885b5e6721cb3e1ceac60027afe0e78e1fc4d28024f60d769c110cce98f4d4",
+  "financial_digest": "5aa360882e31678926e30e0eeb9bff9063cb57afd0eb29714819a6a92de4d117",
+  "platform": "Windows-2025Server-10.0.26100-SP0",
+  "python": "3.13.5",
+  "subjects": 1350,
+  "physical_steps": 136,
+  "clients": 6,
+  "rounds": 3,
+  "sqlite_lease_seconds": 4.0,
+  "build_seconds": 21.79984139999999,
+  "normal": {
+    "n": 24,
+    "p50_seconds": 1.9804100999999719,
+    "p95_seconds": 4.899302799999987,
+    "max_seconds": 4.978803299999981
+  },
+  "contended": {
+    "n": 8,
+    "p50_seconds": 1.7578298999999902,
+    "p95_seconds": 4.875953999999979,
+    "max_seconds": 4.875953999999979
+  },
+  "login": {
+    "n": 6,
+    "p50_seconds": 0.13466130000000476,
+    "p95_seconds": 0.30644040000004225,
+    "max_seconds": 0.30644040000004225
+  },
+  "duplicates": {
+    "n": 6,
+    "p50_seconds": 0.39149370000001227,
+    "p95_seconds": 0.4014385000000402,
+    "max_seconds": 0.4014385000000402
+  },
+  "cold_http": {
+    "initial_status": 202,
+    "initial_seconds": 0.014991699999995944,
+    "login_seconds": 0.14207410000005893,
+    "login_during_restore_seconds": 0.2791750999999749,
+    "ready_seconds": 21.992814400000043,
+    "polls": 59
+  },
+  "cold_restore_seconds": 20.466074899999967,
+  "cold_restore_contended_seconds": 21.77433670000005,
+  "pending_after_contention": 0,
+  "pending_after_restore": 1,
+  "archive_bytes": 706032,
+  "economic_digest": "61e1feb5a5ece7914928eae229f384d50704d0f06349f0462508d333e58b10d1",
+  "exact_replay": true,
+  "idempotent": true,
+  "evidence_ids_preserved": true,
+  "stages": [
+    {
+      "phase": "login",
+      "stage": "management_lock_wait",
+      "seconds": 3.899999967416079e-06,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "login",
+      "stage": "management_lock_wait",
+      "seconds": 4.600000011123484e-06,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "login",
+      "stage": "management_lock_wait",
+      "seconds": 3.10000001491062e-06,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "login",
+      "stage": "management_lock_wait",
+      "seconds": 3.4000000255218765e-06,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "login",
+      "stage": "management_lock_wait",
+      "seconds": 4.199999978027336e-06,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "login",
+      "stage": "management_lock_wait",
+      "seconds": 3.4999999911633495e-06,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "normal",
+      "stage": "room_lock_wait",
+      "seconds": 4.699999976764957e-06,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "normal",
+      "stage": "management_lock_wait",
+      "seconds": 1.1000000199601345e-06,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "normal",
+      "stage": "management_lock_wait",
+      "seconds": 0.0027653999999870393,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "normal",
+      "stage": "room_lock_wait",
+      "seconds": 3.4999999911633495e-06,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "normal",
+      "stage": "management_lock_wait",
+      "seconds": 0.0019096000000331514,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "normal",
+      "stage": "management_lock_wait",
+      "seconds": 0.15744680000000244,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "normal",
+      "stage": "candidate_copy",
+      "seconds": 0.23416700000001356,
+      "cpu_seconds": 0.234375
+    },
+    {
+      "phase": "normal",
+      "stage": "json_dump",
+      "seconds": 0.03395510000001423,
+      "cpu_seconds": 0.03125
+    },
+    {
+      "phase": "normal",
+      "stage": "save_room",
+      "seconds": 0.04442660000000842,
+      "cpu_seconds": 0.046875
+    },
+    {
+      "phase": "normal",
+      "stage": "candidate_copy",
+      "seconds": 0.30841029999999137,
+      "cpu_seconds": 0.28125
+    },
+    {
+      "phase": "normal",
+      "stage": "json_dump",
+      "seconds": 0.03483410000001186,
+      "cpu_seconds": 0.03125
+    },
+    {
+      "phase": "normal",
+      "stage": "sqlite_append",
+      "seconds": 0.024603000000013253,
+      "cpu_seconds": 0.015625
+    },
+    {
+      "phase": "normal",
+      "stage": "save_room",
+      "seconds": 0.07260500000001002,
+      "cpu_seconds": 0.078125
+    },
+    {
+      "phase": "normal",
+      "stage": "management_lock_wait",
+      "seconds": 4.799999999249849e-06,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "normal",
+      "stage": "room_lock_wait",
+      "seconds": 3.199999980552093e-06,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "normal",
+      "stage": "management_lock_wait",
+      "seconds": 1.0000000543186616e-06,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "normal",
+      "stage": "candidate_copy",
+      "seconds": 0.22997279999998455,
+      "cpu_seconds": 0.21875
+    },
+    {
+      "phase": "normal",
+      "stage": "json_dump",
+      "seconds": 0.03434900000002017,
+      "cpu_seconds": 0.03125
+    },
+    {
+      "phase": "normal",
+      "stage": "sqlite_append",
+      "seconds": 0.02902399999999261,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "normal",
+      "stage": "save_room",
+      "seconds": 0.07374289999995653,
+      "cpu_seconds": 0.046875
+    },
+    {
+      "phase": "normal",
+      "stage": "management_lock_wait",
+      "seconds": 5.7000000310836185e-06,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "normal",
+      "stage": "room_lock_wait",
+      "seconds": 3.4999999911633495e-06,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "normal",
+      "stage": "management_lock_wait",
+      "seconds": 9.999999974752427e-07,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "normal",
+      "stage": "candidate_copy",
+      "seconds": 0.2257619999999747,
+      "cpu_seconds": 0.234375
+    },
+    {
+      "phase": "normal",
+      "stage": "json_dump",
+      "seconds": 0.042463199999986045,
+      "cpu_seconds": 0.046875
+    },
+    {
+      "phase": "normal",
+      "stage": "sqlite_append",
+      "seconds": 0.028294899999991685,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "normal",
+      "stage": "save_room",
+      "seconds": 0.081784300000038,
+      "cpu_seconds": 0.046875
+    },
+    {
+      "phase": "normal",
+      "stage": "management_lock_wait",
+      "seconds": 5.100000009861105e-06,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "normal",
+      "stage": "room_lock_wait",
+      "seconds": 4.499999988638592e-06,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "normal",
+      "stage": "management_lock_wait",
+      "seconds": 1.0999999631167157e-06,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "normal",
+      "stage": "candidate_copy",
+      "seconds": 0.251720999999975,
+      "cpu_seconds": 0.25
+    },
+    {
+      "phase": "normal",
+      "stage": "json_dump",
+      "seconds": 0.03414679999997361,
+      "cpu_seconds": 0.015625
+    },
+    {
+      "phase": "normal",
+      "stage": "sqlite_append",
+      "seconds": 0.025553000000002157,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "normal",
+      "stage": "save_room",
+      "seconds": 0.07001210000004221,
+      "cpu_seconds": 0.03125
+    },
+    {
+      "phase": "normal",
+      "stage": "management_lock_wait",
+      "seconds": 5.499999986113835e-06,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "normal",
+      "stage": "room_lock_wait",
+      "seconds": 4.099999955542444e-06,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "normal",
+      "stage": "management_lock_wait",
+      "seconds": 1.3000000080864993e-06,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "normal",
+      "stage": "candidate_copy",
+      "seconds": 0.30343720000001895,
+      "cpu_seconds": 0.296875
+    },
+    {
+      "phase": "normal",
+      "stage": "json_dump",
+      "seconds": 0.03423409999999194,
+      "cpu_seconds": 0.03125
+    },
+    {
+      "phase": "normal",
+      "stage": "sqlite_append",
+      "seconds": 0.03261850000001232,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "normal",
+      "stage": "save_room",
+      "seconds": 0.07733189999999013,
+      "cpu_seconds": 0.046875
+    },
+    {
+      "phase": "normal",
+      "stage": "management_lock_wait",
+      "seconds": 5.499999986113835e-06,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "normal",
+      "stage": "room_lock_wait",
+      "seconds": 3.900000024259498e-06,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "normal",
+      "stage": "management_lock_wait",
+      "seconds": 9.999999974752427e-07,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "normal",
+      "stage": "candidate_copy",
+      "seconds": 0.22736120000001847,
+      "cpu_seconds": 0.234375
+    },
+    {
+      "phase": "normal",
+      "stage": "json_dump",
+      "seconds": 0.03419990000003281,
+      "cpu_seconds": 0.03125
+    },
+    {
+      "phase": "normal",
+      "stage": "sqlite_append",
+      "seconds": 0.02892679999996517,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "normal",
+      "stage": "save_room",
+      "seconds": 0.07329279999999017,
+      "cpu_seconds": 0.046875
+    },
+    {
+      "phase": "normal",
+      "stage": "management_lock_wait",
+      "seconds": 3.6000000136482413e-06,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "normal",
+      "stage": "room_lock_wait",
+      "seconds": 2.900000026784255e-06,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "normal",
+      "stage": "management_lock_wait",
+      "seconds": 0.236596899999995,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "normal",
+      "stage": "management_lock_wait",
+      "seconds": 0.23492959999998675,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "normal",
+      "stage": "room_lock_wait",
+      "seconds": 0.0019383000000061656,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "normal",
+      "stage": "management_lock_wait",
+      "seconds": 2.1000000174353772e-06,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "normal",
+      "stage": "candidate_copy",
+      "seconds": 0.25958899999994856,
+      "cpu_seconds": 0.25
+    },
+    {
+      "phase": "normal",
+      "stage": "json_dump",
+      "seconds": 0.04318189999997912,
+      "cpu_seconds": 0.03125
+    },
+    {
+      "phase": "normal",
+      "stage": "sqlite_append",
+      "seconds": 0.3027259999999501,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "normal",
+      "stage": "save_room",
+      "seconds": 0.35847260000002734,
+      "cpu_seconds": 0.046875
+    },
+    {
+      "phase": "normal",
+      "stage": "management_lock_wait",
+      "seconds": 6.300000052306132e-06,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "normal",
+      "stage": "room_lock_wait",
+      "seconds": 3.3000000030369847e-06,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "normal",
+      "stage": "management_lock_wait",
+      "seconds": 1.3999999737279722e-06,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "normal",
+      "stage": "candidate_copy",
+      "seconds": 0.24139359999998078,
+      "cpu_seconds": 0.234375
+    },
+    {
+      "phase": "normal",
+      "stage": "json_dump",
+      "seconds": 0.035276199999998425,
+      "cpu_seconds": 0.03125
+    },
+    {
+      "phase": "normal",
+      "stage": "sqlite_append",
+      "seconds": 0.03381810000001906,
+      "cpu_seconds": 0.015625
+    },
+    {
+      "phase": "normal",
+      "stage": "save_room",
+      "seconds": 0.0794668999999999,
+      "cpu_seconds": 0.0625
+    },
+    {
+      "phase": "normal",
+      "stage": "management_lock_wait",
+      "seconds": 5.999999984851456e-06,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "normal",
+      "stage": "room_lock_wait",
+      "seconds": 3.3000000030369847e-06,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "normal",
+      "stage": "management_lock_wait",
+      "seconds": 1.499999996212864e-06,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "normal",
+      "stage": "candidate_copy",
+      "seconds": 0.2279459000000088,
+      "cpu_seconds": 0.21875
+    },
+    {
+      "phase": "normal",
+      "stage": "json_dump",
+      "seconds": 0.05297309999997424,
+      "cpu_seconds": 0.046875
+    },
+    {
+      "phase": "normal",
+      "stage": "sqlite_append",
+      "seconds": 0.030934800000011364,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "normal",
+      "stage": "save_room",
+      "seconds": 0.09532239999998637,
+      "cpu_seconds": 0.0625
+    },
+    {
+      "phase": "normal",
+      "stage": "management_lock_wait",
+      "seconds": 5.499999986113835e-06,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "normal",
+      "stage": "room_lock_wait",
+      "seconds": 3.10000001491062e-06,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "normal",
+      "stage": "management_lock_wait",
+      "seconds": 9.000000318337698e-07,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "normal",
+      "stage": "candidate_copy",
+      "seconds": 0.311770499999966,
+      "cpu_seconds": 0.3125
+    },
+    {
+      "phase": "normal",
+      "stage": "json_dump",
+      "seconds": 0.03497590000000628,
+      "cpu_seconds": 0.03125
+    },
+    {
+      "phase": "normal",
+      "stage": "sqlite_append",
+      "seconds": 0.02714859999997543,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "normal",
+      "stage": "save_room",
+      "seconds": 0.07286860000004936,
+      "cpu_seconds": 0.046875
+    },
+    {
+      "phase": "normal",
+      "stage": "management_lock_wait",
+      "seconds": 6.400000017947605e-06,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "normal",
+      "stage": "room_lock_wait",
+      "seconds": 2.999999992425728e-06,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "normal",
+      "stage": "management_lock_wait",
+      "seconds": 9.999999974752427e-07,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "normal",
+      "stage": "candidate_copy",
+      "seconds": 0.2331360000000018,
+      "cpu_seconds": 0.234375
+    },
+    {
+      "phase": "normal",
+      "stage": "json_dump",
+      "seconds": 0.03503219999998919,
+      "cpu_seconds": 0.03125
+    },
+    {
+      "phase": "normal",
+      "stage": "sqlite_append",
+      "seconds": 0.05243590000003451,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "normal",
+      "stage": "save_room",
+      "seconds": 0.09787299999999277,
+      "cpu_seconds": 0.046875
+    },
+    {
+      "phase": "normal",
+      "stage": "management_lock_wait",
+      "seconds": 6.299999995462713e-06,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "normal",
+      "stage": "room_lock_wait",
+      "seconds": 3.199999980552093e-06,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "normal",
+      "stage": "management_lock_wait",
+      "seconds": 9.999999974752427e-07,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "normal",
+      "stage": "candidate_copy",
+      "seconds": 0.24463599999995722,
+      "cpu_seconds": 0.25
+    },
+    {
+      "phase": "normal",
+      "stage": "json_dump",
+      "seconds": 0.0428602000000069,
+      "cpu_seconds": 0.03125
+    },
+    {
+      "phase": "normal",
+      "stage": "sqlite_append",
+      "seconds": 0.025963799999999537,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "normal",
+      "stage": "save_room",
+      "seconds": 0.08527119999996557,
+      "cpu_seconds": 0.0625
+    },
+    {
+      "phase": "normal",
+      "stage": "management_lock_wait",
+      "seconds": 4.500000045482011e-06,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "normal",
+      "stage": "room_lock_wait",
+      "seconds": 3.10000001491062e-06,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "normal",
+      "stage": "management_lock_wait",
+      "seconds": 8.999999749903509e-07,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "normal",
+      "stage": "candidate_copy",
+      "seconds": 0.2520896999999991,
+      "cpu_seconds": 0.234375
+    },
+    {
+      "phase": "normal",
+      "stage": "json_dump",
+      "seconds": 0.03466529999997192,
+      "cpu_seconds": 0.03125
+    },
+    {
+      "phase": "normal",
+      "stage": "sqlite_append",
+      "seconds": 0.04716689999997925,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "normal",
+      "stage": "save_room",
+      "seconds": 0.09196809999997413,
+      "cpu_seconds": 0.046875
+    },
+    {
+      "phase": "normal",
+      "stage": "room_lock_wait",
+      "seconds": 0.736700600000006,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "normal",
+      "stage": "management_lock_wait",
+      "seconds": 0.7348113999999555,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "normal",
+      "stage": "management_lock_wait",
+      "seconds": 0.13821649999999863,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "normal",
+      "stage": "management_lock_wait",
+      "seconds": 0.13986429999999928,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "normal",
+      "stage": "room_lock_wait",
+      "seconds": 3.4000000255218765e-06,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "normal",
+      "stage": "management_lock_wait",
+      "seconds": 1.3000000080864993e-06,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "normal",
+      "stage": "candidate_copy",
+      "seconds": 0.30487670000002254,
+      "cpu_seconds": 0.296875
+    },
+    {
+      "phase": "normal",
+      "stage": "json_dump",
+      "seconds": 0.03650190000001885,
+      "cpu_seconds": 0.046875
+    },
+    {
+      "phase": "normal",
+      "stage": "sqlite_append",
+      "seconds": 0.033342800000013995,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "normal",
+      "stage": "save_room",
+      "seconds": 0.08576880000003939,
+      "cpu_seconds": 0.0625
+    },
+    {
+      "phase": "normal",
+      "stage": "management_lock_wait",
+      "seconds": 5.600000008598727e-06,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "normal",
+      "stage": "room_lock_wait",
+      "seconds": 3.800000001774606e-06,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "normal",
+      "stage": "management_lock_wait",
+      "seconds": 1.1999999856016075e-06,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "normal",
+      "stage": "candidate_copy",
+      "seconds": 0.2649438999999916,
+      "cpu_seconds": 0.25
+    },
+    {
+      "phase": "normal",
+      "stage": "json_dump",
+      "seconds": 0.035671499999978096,
+      "cpu_seconds": 0.03125
+    },
+    {
+      "phase": "normal",
+      "stage": "sqlite_append",
+      "seconds": 0.03147480000001224,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "normal",
+      "stage": "save_room",
+      "seconds": 0.07790319999998019,
+      "cpu_seconds": 0.046875
+    },
+    {
+      "phase": "normal",
+      "stage": "management_lock_wait",
+      "seconds": 5.6999999742402e-06,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "normal",
+      "stage": "room_lock_wait",
+      "seconds": 3.6999999792897142e-06,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "normal",
+      "stage": "management_lock_wait",
+      "seconds": 1.0999999631167157e-06,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "normal",
+      "stage": "candidate_copy",
+      "seconds": 0.22990720000001375,
+      "cpu_seconds": 0.234375
+    },
+    {
+      "phase": "normal",
+      "stage": "json_dump",
+      "seconds": 0.034817900000007285,
+      "cpu_seconds": 0.046875
+    },
+    {
+      "phase": "normal",
+      "stage": "sqlite_append",
+      "seconds": 0.045579700000018875,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "normal",
+      "stage": "save_room",
+      "seconds": 0.09090049999997518,
+      "cpu_seconds": 0.046875
+    },
+    {
+      "phase": "normal",
+      "stage": "management_lock_wait",
+      "seconds": 6.499999983589078e-06,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "normal",
+      "stage": "room_lock_wait",
+      "seconds": 3.4000000255218765e-06,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "normal",
+      "stage": "management_lock_wait",
+      "seconds": 9.999999974752427e-07,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "normal",
+      "stage": "candidate_copy",
+      "seconds": 0.23897520000002714,
+      "cpu_seconds": 0.234375
+    },
+    {
+      "phase": "normal",
+      "stage": "json_dump",
+      "seconds": 0.053317399999968984,
+      "cpu_seconds": 0.046875
+    },
+    {
+      "phase": "normal",
+      "stage": "sqlite_append",
+      "seconds": 0.025787900000011632,
+      "cpu_seconds": 0.015625
+    },
+    {
+      "phase": "normal",
+      "stage": "save_room",
+      "seconds": 0.09022140000001855,
+      "cpu_seconds": 0.078125
+    },
+    {
+      "phase": "normal",
+      "stage": "management_lock_wait",
+      "seconds": 5.7999999967250915e-06,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "normal",
+      "stage": "room_lock_wait",
+      "seconds": 2.8999999699408363e-06,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "normal",
+      "stage": "management_lock_wait",
+      "seconds": 9.999999974752427e-07,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "normal",
+      "stage": "candidate_copy",
+      "seconds": 0.2487447999999972,
+      "cpu_seconds": 0.234375
+    },
+    {
+      "phase": "normal",
+      "stage": "json_dump",
+      "seconds": 0.034269599999959155,
+      "cpu_seconds": 0.03125
+    },
+    {
+      "phase": "normal",
+      "stage": "sqlite_append",
+      "seconds": 0.03422920000002705,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "normal",
+      "stage": "save_room",
+      "seconds": 0.07904049999996232,
+      "cpu_seconds": 0.046875
+    },
+    {
+      "phase": "sqlite_contended",
+      "stage": "room_lock_wait",
+      "seconds": 4.799999999249849e-06,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "sqlite_contended",
+      "stage": "management_lock_wait",
+      "seconds": 9.999999974752427e-07,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "sqlite_contended",
+      "stage": "management_lock_wait",
+      "seconds": 0.004431999999951586,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "sqlite_contended",
+      "stage": "room_lock_wait",
+      "seconds": 2.6999999818144715e-06,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "sqlite_contended",
+      "stage": "management_lock_wait",
+      "seconds": 1.4000000305713911e-06,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "sqlite_contended",
+      "stage": "candidate_copy",
+      "seconds": 0.29650589999999966,
+      "cpu_seconds": 0.296875
+    },
+    {
+      "phase": "sqlite_contended",
+      "stage": "json_dump",
+      "seconds": 0.03523259999997208,
+      "cpu_seconds": 0.03125
+    },
+    {
+      "phase": "sqlite_contended",
+      "stage": "sqlite_append",
+      "seconds": 0.08799779999998236,
+      "cpu_seconds": 0.015625
+    },
+    {
+      "phase": "sqlite_contended",
+      "stage": "save_room",
+      "seconds": 0.13426889999999503,
+      "cpu_seconds": 0.0625
+    },
+    {
+      "phase": "sqlite_contended",
+      "stage": "management_lock_wait",
+      "seconds": 0.8285852000000204,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "sqlite_contended",
+      "stage": "management_lock_wait",
+      "seconds": 0.13723010000001068,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "sqlite_contended",
+      "stage": "room_lock_wait",
+      "seconds": 3.3000000030369847e-06,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "sqlite_contended",
+      "stage": "management_lock_wait",
+      "seconds": 1.0999999631167157e-06,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "sqlite_contended",
+      "stage": "candidate_copy",
+      "seconds": 0.2514507000000208,
+      "cpu_seconds": 0.25
+    },
+    {
+      "phase": "sqlite_contended",
+      "stage": "json_dump",
+      "seconds": 0.0347697999999923,
+      "cpu_seconds": 0.03125
+    },
+    {
+      "phase": "sqlite_contended",
+      "stage": "sqlite_append",
+      "seconds": 0.09130360000000337,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "sqlite_contended",
+      "stage": "save_room",
+      "seconds": 0.13703510000004826,
+      "cpu_seconds": 0.046875
+    },
+    {
+      "phase": "sqlite_contended",
+      "stage": "management_lock_wait",
+      "seconds": 5.499999986113835e-06,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "sqlite_contended",
+      "stage": "room_lock_wait",
+      "seconds": 3.800000001774606e-06,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "sqlite_contended",
+      "stage": "management_lock_wait",
+      "seconds": 9.000000318337698e-07,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "sqlite_contended",
+      "stage": "candidate_copy",
+      "seconds": 0.2316381999999635,
+      "cpu_seconds": 0.234375
+    },
+    {
+      "phase": "sqlite_contended",
+      "stage": "json_dump",
+      "seconds": 0.034682599999996455,
+      "cpu_seconds": 0.03125
+    },
+    {
+      "phase": "sqlite_contended",
+      "stage": "sqlite_append",
+      "seconds": 0.08905859999998711,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "sqlite_contended",
+      "stage": "save_room",
+      "seconds": 0.1339392999999518,
+      "cpu_seconds": 0.046875
+    },
+    {
+      "phase": "sqlite_contended",
+      "stage": "management_lock_wait",
+      "seconds": 4.899999964891322e-06,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "sqlite_contended",
+      "stage": "room_lock_wait",
+      "seconds": 3.4999999911633495e-06,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "sqlite_contended",
+      "stage": "management_lock_wait",
+      "seconds": 1.3000000080864993e-06,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "sqlite_contended",
+      "stage": "candidate_copy",
+      "seconds": 0.2580521999999519,
+      "cpu_seconds": 0.25
+    },
+    {
+      "phase": "sqlite_contended",
+      "stage": "json_dump",
+      "seconds": 0.03520120000001725,
+      "cpu_seconds": 0.03125
+    },
+    {
+      "phase": "sqlite_contended",
+      "stage": "sqlite_append",
+      "seconds": 0.08806390000000874,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "sqlite_contended",
+      "stage": "save_room",
+      "seconds": 0.13401849999996784,
+      "cpu_seconds": 0.046875
+    },
+    {
+      "phase": "sqlite_contended",
+      "stage": "management_lock_wait",
+      "seconds": 4.700000033608376e-06,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "sqlite_contended",
+      "stage": "room_lock_wait",
+      "seconds": 3.199999980552093e-06,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "sqlite_contended",
+      "stage": "management_lock_wait",
+      "seconds": 1.3999999737279722e-06,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "sqlite_contended",
+      "stage": "candidate_copy",
+      "seconds": 0.3042698000000428,
+      "cpu_seconds": 0.28125
+    },
+    {
+      "phase": "sqlite_contended",
+      "stage": "json_dump",
+      "seconds": 0.03667030000002569,
+      "cpu_seconds": 0.03125
+    },
+    {
+      "phase": "sqlite_contended",
+      "stage": "sqlite_append",
+      "seconds": 0.08421730000003436,
+      "cpu_seconds": 0.015625
+    },
+    {
+      "phase": "sqlite_contended",
+      "stage": "save_room",
+      "seconds": 0.13160780000004024,
+      "cpu_seconds": 0.0625
+    },
+    {
+      "phase": "sqlite_contended",
+      "stage": "management_lock_wait",
+      "seconds": 4.9999999873762135e-06,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "sqlite_contended",
+      "stage": "room_lock_wait",
+      "seconds": 3.900000024259498e-06,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "sqlite_contended",
+      "stage": "management_lock_wait",
+      "seconds": 9.000000318337698e-07,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "sqlite_contended",
+      "stage": "candidate_copy",
+      "seconds": 0.2537240000000338,
+      "cpu_seconds": 0.265625
+    },
+    {
+      "phase": "sqlite_contended",
+      "stage": "json_dump",
+      "seconds": 0.036040700000000925,
+      "cpu_seconds": 0.03125
+    },
+    {
+      "phase": "sqlite_contended",
+      "stage": "sqlite_append",
+      "seconds": 0.03734709999997676,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "sqlite_contended",
+      "stage": "save_room",
+      "seconds": 0.08355949999997847,
+      "cpu_seconds": 0.046875
+    },
+    {
+      "phase": "duplicate",
+      "stage": "management_lock_wait",
+      "seconds": 3.6999999792897142e-06,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "duplicate",
+      "stage": "room_lock_wait",
+      "seconds": 2.999999992425728e-06,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "duplicate",
+      "stage": "management_lock_wait",
+      "seconds": 1.3999999737279722e-06,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "duplicate",
+      "stage": "management_lock_wait",
+      "seconds": 3.10000001491062e-06,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "duplicate",
+      "stage": "room_lock_wait",
+      "seconds": 2.8000000042993634e-06,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "duplicate",
+      "stage": "management_lock_wait",
+      "seconds": 9.000000318337698e-07,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "duplicate",
+      "stage": "management_lock_wait",
+      "seconds": 3.899999967416079e-06,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "duplicate",
+      "stage": "room_lock_wait",
+      "seconds": 2.4999999936881068e-06,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "duplicate",
+      "stage": "management_lock_wait",
+      "seconds": 8.999999749903509e-07,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "duplicate",
+      "stage": "management_lock_wait",
+      "seconds": 4.300000000512227e-06,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "duplicate",
+      "stage": "room_lock_wait",
+      "seconds": 2.4999999936881068e-06,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "duplicate",
+      "stage": "management_lock_wait",
+      "seconds": 8.000000093488779e-07,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "duplicate",
+      "stage": "management_lock_wait",
+      "seconds": 4.400000022997119e-06,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "duplicate",
+      "stage": "room_lock_wait",
+      "seconds": 3.199999980552093e-06,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "duplicate",
+      "stage": "management_lock_wait",
+      "seconds": 8.000000093488779e-07,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "duplicate",
+      "stage": "management_lock_wait",
+      "seconds": 4.3999999661537e-06,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "duplicate",
+      "stage": "room_lock_wait",
+      "seconds": 3.4000000255218765e-06,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "duplicate",
+      "stage": "management_lock_wait",
+      "seconds": 8.999999749903509e-07,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "reconcile",
+      "stage": "json_dump",
+      "seconds": 0.04131110000002991,
+      "cpu_seconds": 0.015625
+    },
+    {
+      "phase": "reconcile",
+      "stage": "save_room",
+      "seconds": 0.05164969999998448,
+      "cpu_seconds": 0.03125
+    },
+    {
+      "phase": "reconcile",
+      "stage": "json_dump",
+      "seconds": 0.03513279999998531,
+      "cpu_seconds": 0.03125
+    },
+    {
+      "phase": "reconcile",
+      "stage": "save_room",
+      "seconds": 0.04482609999996612,
+      "cpu_seconds": 0.046875
+    },
+    {
+      "phase": "cold_restore",
+      "stage": "candidate_copy",
+      "seconds": 0.000657899999964684,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "cold_restore",
+      "stage": "sqlite_append",
+      "seconds": 0.028455099999973754,
+      "cpu_seconds": 0.015625
+    },
+    {
+      "phase": "cold_restore_contended",
+      "stage": "candidate_copy",
+      "seconds": 0.0011617000000114786,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "cold_restore_contended",
+      "stage": "sqlite_append",
+      "seconds": 0.07677690000002713,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "recovery_reconcile",
+      "stage": "json_dump",
+      "seconds": 0.03573340000002645,
+      "cpu_seconds": 0.03125
+    },
+    {
+      "phase": "recovery_reconcile",
+      "stage": "sqlite_append",
+      "seconds": 0.0012189999999918655,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "recovery_reconcile",
+      "stage": "save_room",
+      "seconds": 0.048105500000019674,
+      "cpu_seconds": 0.046875
+    },
+    {
+      "phase": "cold_http",
+      "stage": "management_lock_wait",
+      "seconds": 3.800000058618025e-06,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "cold_http",
+      "stage": "room_lock_wait",
+      "seconds": 3.6000000136482413e-06,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "cold_http",
+      "stage": "management_lock_wait",
+      "seconds": 1.0999999631167157e-06,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "cold_http",
+      "stage": "management_lock_wait",
+      "seconds": 4.300000000512227e-06,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "cold_http",
+      "stage": "room_lock_wait",
+      "seconds": 3.700000092976552e-06,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "cold_http",
+      "stage": "management_lock_wait",
+      "seconds": 9.999999974752427e-07,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "cold_http",
+      "stage": "room_lock_wait",
+      "seconds": 5.29999999798747e-06,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "cold_http",
+      "stage": "management_lock_wait",
+      "seconds": 1.4999999393694452e-06,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "cold_http",
+      "stage": "room_lock_wait",
+      "seconds": 4.800000056093268e-06,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "cold_http",
+      "stage": "management_lock_wait",
+      "seconds": 1.3999999737279722e-06,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "cold_http",
+      "stage": "room_lock_wait",
+      "seconds": 5.599999894911889e-06,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "cold_http",
+      "stage": "management_lock_wait",
+      "seconds": 1.3000000080864993e-06,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "cold_http",
+      "stage": "room_lock_wait",
+      "seconds": 5.29999999798747e-06,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "cold_http",
+      "stage": "management_lock_wait",
+      "seconds": 1.3000000080864993e-06,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "cold_http",
+      "stage": "room_lock_wait",
+      "seconds": 4.600000011123484e-06,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "cold_http",
+      "stage": "management_lock_wait",
+      "seconds": 1.3000000080864993e-06,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "cold_http",
+      "stage": "room_lock_wait",
+      "seconds": 6.20000002982124e-06,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "cold_http",
+      "stage": "management_lock_wait",
+      "seconds": 1.0999999631167157e-06,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "cold_http",
+      "stage": "room_lock_wait",
+      "seconds": 6.5000000404324965e-06,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "cold_http",
+      "stage": "management_lock_wait",
+      "seconds": 9.999999974752427e-07,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "cold_http",
+      "stage": "room_lock_wait",
+      "seconds": 7.2999999929379555e-06,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "cold_http",
+      "stage": "management_lock_wait",
+      "seconds": 1.3999999737279722e-06,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "cold_http",
+      "stage": "room_lock_wait",
+      "seconds": 5.100000066704524e-06,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "cold_http",
+      "stage": "management_lock_wait",
+      "seconds": 9.999999974752427e-07,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "cold_http",
+      "stage": "room_lock_wait",
+      "seconds": 5.80000005356851e-06,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "cold_http",
+      "stage": "management_lock_wait",
+      "seconds": 9.999999974752427e-07,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "cold_http",
+      "stage": "room_lock_wait",
+      "seconds": 5.0999999530176865e-06,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "cold_http",
+      "stage": "management_lock_wait",
+      "seconds": 9.999999974752427e-07,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "cold_http",
+      "stage": "room_lock_wait",
+      "seconds": 5.499999929270416e-06,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "cold_http",
+      "stage": "management_lock_wait",
+      "seconds": 1.2000000424450263e-06,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "cold_http",
+      "stage": "room_lock_wait",
+      "seconds": 9.69999996414117e-06,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "cold_http",
+      "stage": "management_lock_wait",
+      "seconds": 1.3999999737279722e-06,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "cold_http",
+      "stage": "room_lock_wait",
+      "seconds": 6.100000064179767e-06,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "cold_http",
+      "stage": "management_lock_wait",
+      "seconds": 9.999999974752427e-07,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "cold_http",
+      "stage": "room_lock_wait",
+      "seconds": 6.099999950492929e-06,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "cold_http",
+      "stage": "management_lock_wait",
+      "seconds": 9.999999974752427e-07,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "cold_http",
+      "stage": "room_lock_wait",
+      "seconds": 5.999999984851456e-06,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "cold_http",
+      "stage": "management_lock_wait",
+      "seconds": 1.0999999631167157e-06,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "cold_http",
+      "stage": "room_lock_wait",
+      "seconds": 5.0999999530176865e-06,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "cold_http",
+      "stage": "management_lock_wait",
+      "seconds": 1.3000000080864993e-06,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "cold_http",
+      "stage": "room_lock_wait",
+      "seconds": 4.600000011123484e-06,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "cold_http",
+      "stage": "management_lock_wait",
+      "seconds": 1.4999999393694452e-06,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "cold_http",
+      "stage": "room_lock_wait",
+      "seconds": 4.79999994240643e-06,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "cold_http",
+      "stage": "management_lock_wait",
+      "seconds": 1.40000008741481e-06,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "cold_http",
+      "stage": "room_lock_wait",
+      "seconds": 4.500000045482011e-06,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "cold_http",
+      "stage": "management_lock_wait",
+      "seconds": 1.3000000080864993e-06,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "cold_http",
+      "stage": "room_lock_wait",
+      "seconds": 4.900000021734741e-06,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "cold_http",
+      "stage": "management_lock_wait",
+      "seconds": 1.3000000080864993e-06,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "cold_http",
+      "stage": "room_lock_wait",
+      "seconds": 4.3999999661537e-06,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "cold_http",
+      "stage": "management_lock_wait",
+      "seconds": 8.99999918146932e-07,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "cold_http",
+      "stage": "room_lock_wait",
+      "seconds": 5.6999999742402e-06,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "cold_http",
+      "stage": "management_lock_wait",
+      "seconds": 1.2000000424450263e-06,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "cold_http",
+      "stage": "room_lock_wait",
+      "seconds": 5.6999999742402e-06,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "cold_http",
+      "stage": "management_lock_wait",
+      "seconds": 9.999999974752427e-07,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "cold_http",
+      "stage": "room_lock_wait",
+      "seconds": 5.399999963628943e-06,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "cold_http",
+      "stage": "management_lock_wait",
+      "seconds": 9.999999974752427e-07,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "cold_http",
+      "stage": "room_lock_wait",
+      "seconds": 6.799999937356915e-06,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "cold_http",
+      "stage": "management_lock_wait",
+      "seconds": 1.1000000768035534e-06,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "cold_http",
+      "stage": "room_lock_wait",
+      "seconds": 4.79999994240643e-06,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "cold_http",
+      "stage": "management_lock_wait",
+      "seconds": 9.999999974752427e-07,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "cold_http",
+      "stage": "room_lock_wait",
+      "seconds": 3.89999991057266e-06,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "cold_http",
+      "stage": "management_lock_wait",
+      "seconds": 9.999999974752427e-07,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "cold_http",
+      "stage": "room_lock_wait",
+      "seconds": 5.500000042957254e-06,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "cold_http",
+      "stage": "management_lock_wait",
+      "seconds": 1.1000000768035534e-06,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "cold_http",
+      "stage": "room_lock_wait",
+      "seconds": 4.199999921183917e-06,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "cold_http",
+      "stage": "management_lock_wait",
+      "seconds": 9.999999974752427e-07,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "cold_http",
+      "stage": "room_lock_wait",
+      "seconds": 5.29999999798747e-06,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "cold_http",
+      "stage": "management_lock_wait",
+      "seconds": 9.999999974752427e-07,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "cold_http",
+      "stage": "room_lock_wait",
+      "seconds": 4.099999955542444e-06,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "cold_http",
+      "stage": "management_lock_wait",
+      "seconds": 1.3999999737279722e-06,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "cold_http",
+      "stage": "room_lock_wait",
+      "seconds": 4.400000079840538e-06,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "cold_http",
+      "stage": "management_lock_wait",
+      "seconds": 1.3000000080864993e-06,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "cold_http",
+      "stage": "room_lock_wait",
+      "seconds": 5.29999999798747e-06,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "cold_http",
+      "stage": "management_lock_wait",
+      "seconds": 1.3000000080864993e-06,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "cold_http",
+      "stage": "room_lock_wait",
+      "seconds": 3.6999999792897142e-06,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "cold_http",
+      "stage": "management_lock_wait",
+      "seconds": 9.999999974752427e-07,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "cold_http",
+      "stage": "room_lock_wait",
+      "seconds": 5.799999939881673e-06,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "cold_http",
+      "stage": "management_lock_wait",
+      "seconds": 9.000000318337698e-07,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "cold_http",
+      "stage": "room_lock_wait",
+      "seconds": 5.200000032345997e-06,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "cold_http",
+      "stage": "management_lock_wait",
+      "seconds": 9.000000318337698e-07,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "cold_http",
+      "stage": "room_lock_wait",
+      "seconds": 5.200000032345997e-06,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "cold_http",
+      "stage": "management_lock_wait",
+      "seconds": 9.999999974752427e-07,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "cold_http",
+      "stage": "room_lock_wait",
+      "seconds": 6.4000000747910235e-06,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "cold_http",
+      "stage": "management_lock_wait",
+      "seconds": 1.4999999393694452e-06,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "cold_http",
+      "stage": "room_lock_wait",
+      "seconds": 6.099999950492929e-06,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "cold_http",
+      "stage": "management_lock_wait",
+      "seconds": 9.999999974752427e-07,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "cold_http",
+      "stage": "room_lock_wait",
+      "seconds": 4.9999999873762135e-06,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "cold_http",
+      "stage": "management_lock_wait",
+      "seconds": 1.40000008741481e-06,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "cold_http",
+      "stage": "room_lock_wait",
+      "seconds": 4.800000056093268e-06,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "cold_http",
+      "stage": "management_lock_wait",
+      "seconds": 1.0999999631167157e-06,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "cold_http",
+      "stage": "room_lock_wait",
+      "seconds": 3.999999989900971e-06,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "cold_http",
+      "stage": "management_lock_wait",
+      "seconds": 1.0999999631167157e-06,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "cold_http",
+      "stage": "room_lock_wait",
+      "seconds": 4.9999999873762135e-06,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "cold_http",
+      "stage": "management_lock_wait",
+      "seconds": 1.3999999737279722e-06,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "cold_http",
+      "stage": "room_lock_wait",
+      "seconds": 5.6999999742402e-06,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "cold_http",
+      "stage": "management_lock_wait",
+      "seconds": 1.2000000424450263e-06,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "cold_http",
+      "stage": "room_lock_wait",
+      "seconds": 7.699999969190685e-06,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "cold_http",
+      "stage": "management_lock_wait",
+      "seconds": 1.4999999393694452e-06,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "cold_http",
+      "stage": "room_lock_wait",
+      "seconds": 4.1000000692292815e-06,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "cold_http",
+      "stage": "management_lock_wait",
+      "seconds": 9.000000318337698e-07,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "cold_http",
+      "stage": "room_lock_wait",
+      "seconds": 4.600000011123484e-06,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "cold_http",
+      "stage": "management_lock_wait",
+      "seconds": 1.3999999737279722e-06,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "cold_http",
+      "stage": "room_lock_wait",
+      "seconds": 4.2000000348707545e-06,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "cold_http",
+      "stage": "management_lock_wait",
+      "seconds": 1.0999999631167157e-06,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "cold_http",
+      "stage": "room_lock_wait",
+      "seconds": 5.499999929270416e-06,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "cold_http",
+      "stage": "management_lock_wait",
+      "seconds": 1.3999999737279722e-06,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "cold_http",
+      "stage": "room_lock_wait",
+      "seconds": 6.600000006073969e-06,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "cold_http",
+      "stage": "management_lock_wait",
+      "seconds": 8.99999918146932e-07,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "cold_http",
+      "stage": "room_lock_wait",
+      "seconds": 5.399999963628943e-06,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "cold_http",
+      "stage": "management_lock_wait",
+      "seconds": 1.3000000080864993e-06,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "cold_http",
+      "stage": "room_lock_wait",
+      "seconds": 5.29999999798747e-06,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "cold_http",
+      "stage": "management_lock_wait",
+      "seconds": 1.3000000080864993e-06,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "cold_http",
+      "stage": "room_lock_wait",
+      "seconds": 5.400000077315781e-06,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "cold_http",
+      "stage": "management_lock_wait",
+      "seconds": 1.3000000080864993e-06,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "cold_http",
+      "stage": "room_lock_wait",
+      "seconds": 5.29999999798747e-06,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "cold_http",
+      "stage": "management_lock_wait",
+      "seconds": 1.3000000080864993e-06,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "cold_http",
+      "stage": "room_lock_wait",
+      "seconds": 4.900000021734741e-06,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "cold_http",
+      "stage": "management_lock_wait",
+      "seconds": 9.999999974752427e-07,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "cold_http",
+      "stage": "room_lock_wait",
+      "seconds": 4.79999994240643e-06,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "cold_http",
+      "stage": "management_lock_wait",
+      "seconds": 9.999999974752427e-07,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "cold_http",
+      "stage": "candidate_copy",
+      "seconds": 0.000706499999978405,
+      "cpu_seconds": 0.015625
+    },
+    {
+      "phase": "cold_http",
+      "stage": "sqlite_append",
+      "seconds": 0.0012626000000182103,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "cold_http",
+      "stage": "room_lock_wait",
+      "seconds": 2.100000074278796e-06,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "cold_http",
+      "stage": "room_lock_wait",
+      "seconds": 2.6999999818144715e-06,
+      "cpu_seconds": 0.0
+    },
+    {
+      "phase": "cold_http",
+      "stage": "management_lock_wait",
+      "seconds": 1.0000001111620804e-06,
+      "cpu_seconds": 0.0
+    }
+  ],
+  "requests": {
+    "normal": [
+      {
+        "path": "/api/world/rooms/perfroom0001/orders?view=trade",
+        "status": 200,
+        "seconds": 1.3674131000000216
+      },
+      {
+        "path": "/api/world/rooms/perfroom0001/orders?view=trade",
+        "status": 200,
+        "seconds": 2.669540500000039
+      },
+      {
+        "path": "/api/world/rooms/perfroom0001/orders?view=trade",
+        "status": 200,
+        "seconds": 4.157879600000001
+      },
+      {
+        "path": "/api/world/rooms/perfroom0001/orders?view=trade",
+        "status": 200,
+        "seconds": 4.978803299999981
+      },
+      {
+        "path": "/api/world/rooms/perfroom0001/orders?view=trade",
+        "status": 200,
+        "seconds": 1.9704988999999955
+      },
+      {
+        "path": "/api/world/rooms/perfroom0001/orders?view=trade",
+        "status": 200,
+        "seconds": 3.523669699999971
+      },
+      {
+        "path": "/api/manage/overview",
+        "status": 200,
+        "seconds": 0.021120200000041223
+      },
+      {
+        "path": "/api/manage/login",
+        "status": 200,
+        "seconds": 0.18051029999998036
+      },
+      {
+        "path": "/api/world/rooms/perfroom0001/orders?view=trade",
+        "status": 200,
+        "seconds": 1.3094587000000502
+      },
+      {
+        "path": "/api/world/rooms/perfroom0001/orders?view=trade",
+        "status": 200,
+        "seconds": 1.9804100999999719
+      },
+      {
+        "path": "/api/world/rooms/perfroom0001/orders?view=trade",
+        "status": 200,
+        "seconds": 4.899302799999987
+      },
+      {
+        "path": "/api/world/rooms/perfroom0001/orders?view=trade",
+        "status": 200,
+        "seconds": 2.6792130000000043
+      },
+      {
+        "path": "/api/world/rooms/perfroom0001/orders?view=trade",
+        "status": 200,
+        "seconds": 4.308682599999997
+      },
+      {
+        "path": "/api/world/rooms/perfroom0001/orders?view=trade",
+        "status": 200,
+        "seconds": 3.6087058999999613
+      },
+      {
+        "path": "/api/manage/overview",
+        "status": 200,
+        "seconds": 0.288359899999989
+      },
+      {
+        "path": "/api/manage/login",
+        "status": 200,
+        "seconds": 0.24259829999999738
+      },
+      {
+        "path": "/api/world/rooms/perfroom0001/orders?view=trade",
+        "status": 200,
+        "seconds": 2.402467100000024
+      },
+      {
+        "path": "/api/world/rooms/perfroom0001/orders?view=trade",
+        "status": 200,
+        "seconds": 0.7721968000000174
+      },
+      {
+        "path": "/api/world/rooms/perfroom0001/orders?view=trade",
+        "status": 200,
+        "seconds": 1.7402983000000063
+      },
+      {
+        "path": "/api/world/rooms/perfroom0001/orders?view=trade",
+        "status": 200,
+        "seconds": 3.829118199999982
+      },
+      {
+        "path": "/api/world/rooms/perfroom0001/orders?view=trade",
+        "status": 200,
+        "seconds": 3.2448221000000217
+      },
+      {
+        "path": "/api/world/rooms/perfroom0001/orders?view=trade",
+        "status": 200,
+        "seconds": 4.551752799999974
+      },
+      {
+        "path": "/api/manage/overview",
+        "status": 200,
+        "seconds": 0.883525499999962
+      },
+      {
+        "path": "/api/manage/login",
+        "status": 200,
+        "seconds": 0.8826609999999846
+      }
+    ],
+    "contended": [
+      {
+        "path": "/api/world/rooms/perfroom0001/orders?view=trade",
+        "status": 200,
+        "seconds": 2.6348670999999513
+      },
+      {
+        "path": "/api/world/rooms/perfroom0001/orders?view=trade",
+        "status": 200,
+        "seconds": 1.7578298999999902
+      },
+      {
+        "path": "/api/world/rooms/perfroom0001/orders?view=trade",
+        "status": 200,
+        "seconds": 3.3659336000000053
+      },
+      {
+        "path": "/api/world/rooms/perfroom0001/orders?view=trade",
+        "status": 200,
+        "seconds": 4.875953999999979
+      },
+      {
+        "path": "/api/world/rooms/perfroom0001/orders?view=trade",
+        "status": 200,
+        "seconds": 4.140149100000031
+      },
+      {
+        "path": "/api/world/rooms/perfroom0001/orders?view=trade",
+        "status": 200,
+        "seconds": 0.8431117999999742
+      },
+      {
+        "path": "/api/manage/overview",
+        "status": 200,
+        "seconds": 0.008891299999959301
+      },
+      {
+        "path": "/api/manage/login",
+        "status": 200,
+        "seconds": 0.9729179000000272
+      }
+    ]
+  },
+  "scope": "isolated synthetic HTTP clients; controlled SQLite write lease; not office LAN acceptance"
+}
