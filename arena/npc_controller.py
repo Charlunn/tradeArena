@@ -338,7 +338,8 @@ def run_enterprise_actor(room, actor_id, eligible):
     declaration_budget = remaining - min(profile.reserve_actions, remaining // 4)
     for day in state.select_maturities(eligible, remaining, profile.reserve_actions):
         if declaration_budget <= 0:
-            trace_plan_block(room, actor_id, profile, remaining, "reserved_action_budget", day)
+            trace_plan_block(room, actor_id, profile, remaining,
+                             "quota_exhausted" if remaining <= 0 else "reserved_action_budget", day)
             break
         orders = assess_delivery_plan(room, actor_id, day, profile, remaining)
         state.attempted_maturities.add(day.isoformat())

@@ -1,5 +1,6 @@
 """Economic consequences, evidence boundaries and company identity."""
 from dataclasses import replace
+from datetime import timedelta
 from types import SimpleNamespace
 import unittest
 
@@ -91,6 +92,17 @@ class EnterpriseDecisionTests(unittest.TestCase):
         self.assertEqual(traces[0][5]["reason_code"], "quota_exhausted")
         self.assertEqual(traces[0][5]["assessed_periods"], 0)
         self.assertEqual(room.market.actions_used(actor), 1)
+
+    def test_last_action_consumed_is_exhaustion_not_reserved_capacity(self):
+        room, actor, day, _, _ = amendment_fixture.AmendmentUtilityTests().fixture({0: .3}, max_actions=1)
+        room.current_point = 40
+        room.npc_states = {}
+        traces = []
+        room.trace = lambda *args: traces.append(args)
+        self.assertEqual(run_enterprise_actor(room, actor, (day, day + timedelta(days=1))), 1)
+        blocked = [row for row in traces if row[2] == "enterprise_plan_blocked"]
+        self.assertEqual(blocked[0][3]["actions_remaining"], 0)
+        self.assertEqual(blocked[0][5]["reason_code"], "quota_exhausted")
 
 
 if __name__ == "__main__":
