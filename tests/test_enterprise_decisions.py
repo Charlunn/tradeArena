@@ -6,7 +6,7 @@ import unittest
 from arena.npc_utility import HedgeObservation, PriceLoadScenario, choose_hedge, score_hedge
 from arena.npc_schedule import policy_identity, profile_for_room
 from arena.npc_controller import assess_delivery_plan
-from tests.test_npc_amendment_utility import AmendmentUtilityTests
+from tests import test_npc_amendment_utility as amendment_fixture
 
 
 class EnterpriseDecisionTests(unittest.TestCase):
@@ -57,7 +57,7 @@ class EnterpriseDecisionTests(unittest.TestCase):
         self.assertEqual(room._npc_company_ids, {"s": "portfolio:p", "w": "portfolio:p"})
 
     def test_empty_plan_has_explicit_reasons_and_no_orders(self):
-        room, actor, day, profile, _ = AmendmentUtilityTests().fixture({})
+        room, actor, day, profile, _ = amendment_fixture.AmendmentUtilityTests().fixture({})
         room.current_point = 40
         traces = []
         room.trace = lambda *args: traces.append(args)
@@ -70,7 +70,7 @@ class EnterpriseDecisionTests(unittest.TestCase):
         self.assertEqual(len(room.market.orders), 0)
 
     def test_working_orders_not_reported_as_spot_speculation(self):
-        room, actor, day, profile, _ = AmendmentUtilityTests().fixture({0: .3})
+        room, actor, day, profile, _ = amendment_fixture.AmendmentUtilityTests().fixture({0: .3})
         room.current_point = 40
         room.market.submit(actor, "buy", day, 0, .1, 10.)
         traces = []
