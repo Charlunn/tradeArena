@@ -67,7 +67,9 @@ class ManagementRoomConfigurationTests(unittest.TestCase):
         self.assertEqual(snapshot["room"]["total_physical_steps"], 768)
         self.assertEqual(snapshot["organizer"]["config"]["start_day"], "2026-10-29")
         self.assertEqual(snapshot["organizer"]["config"]["end_day"], "2026-11-05")
-        self.assertEqual(snapshot["organizer"]["config"]["scenario"], {"scenario": "outage", "npc_enabled": False})
+        self.assertEqual(snapshot["organizer"]["config"]["scenario"], {
+            "scenario": "outage", "npc_enabled": False, "synthetic_mixed_generation": True,
+            "generation_portfolios": []})
         self.assertFalse(snapshot["room"]["scripted_opponent"])
         self.assertEqual(snapshot["room"]["clock"]["mode"], "manual")
         self.assertEqual(self.request("/api/manage/member", {

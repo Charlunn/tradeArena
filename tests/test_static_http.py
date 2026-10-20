@@ -10,6 +10,7 @@ from threading import Thread
 import unittest
 from unittest.mock import patch
 from urllib.request import Request, urlopen
+from urllib.parse import urlsplit
 
 from arena import server
 from arena.management import Management
@@ -76,9 +77,10 @@ class StaticHTTPTests(unittest.TestCase):
             path = min(paths - checked)
             with self.subTest(asset=path):
                 status, content_type, body = self.read(path)
-                expected_type = {".js": "text/javascript", ".css": "text/css", ".png": "image/png", ".svg": "image/svg+xml"}[Path(path).suffix]
+                asset_path = Path(urlsplit(path).path)
+                expected_type = {".js": "text/javascript", ".css": "text/css", ".png": "image/png", ".svg": "image/svg+xml"}[asset_path.suffix]
                 self.assertEqual((status, content_type), (200, expected_type))
-                self.assertEqual(body, (server.STATIC / Path(path).name).read_bytes())
+                self.assertEqual(body, (server.STATIC / asset_path.name).read_bytes())
                 if content_type == "text/css":
                     paths.update(re.findall(r"url\(['\"]?(/static/[^'\"\s)]+)", body.decode()))
             checked.add(path)

@@ -45,7 +45,7 @@ class CrossMonthHttpTests(unittest.TestCase):
         self.assertEqual(result[0],200,result[1]);return result[1]
 
     def test_real_creation_month_window_old_reads_new_month_trade_and_download(self):
-        status,data=self.request("/api/world/rooms?view=organizer",{"delivery_day":"2026-10-31","training_end_day":"2026-11-05","scripted_opponent":False},self.admin)
+        status,data=self.request("/api/world/rooms?view=organizer",{"delivery_day":"2026-10-31","training_end_day":"2026-11-05","scripted_opponent":False,"clock":{"mode":"manual"}},self.admin)
         self.assertEqual(status,201,data);self.rid=data["room"]["id"]
         self.assertEqual(data["room"]["training_end_day"],"2026-11-05")
         self.assertEqual(data["room"]["current_month_end"],"2026-10-31")

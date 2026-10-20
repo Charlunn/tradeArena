@@ -5,9 +5,9 @@ test('the room page declares the helper needed to start its account read and sho
   const html=fs.readFileSync('static/room.html','utf8'),source=fs.readFileSync('static/room.js','utf8');
   const scripts=[...html.matchAll(/<script\b[^>]*src="([^"]+)"[^>]*>/g)].map(match=>match[1]);
   const status={textContent:''},messages=[],calls=[];
-  const ctx={window:{},document:{body:{dataset:{}}},sessionStorage:{getItem:()=> 'synthetic-token'},localStorage:{getItem:()=>null},
-    state:{},STORAGE:'elec-trade-arena-room-v1',requestedRoom:'synthetic-room',
-    $:()=>status,notice:message=>messages.push(message),location:{replace(){throw Error('unexpected navigation');}},
+  const ctx={window:{addEventListener(){}},document:{body:{dataset:{}}},sessionStorage:{getItem:()=> 'synthetic-token'},localStorage:{getItem:()=>null},
+    URLSearchParams,AbortController,setInterval:()=>1,clearInterval(){},setTimeout:()=>1,clearTimeout(){},state:{},STORAGE:'elec-trade-arena-room-v1',requestedRoom:'synthetic-room',
+    $:()=>status,notice:message=>messages.push(message),location:{search:'',replace(){throw Error('unexpected navigation');}},
     fetch:async(path,options)=>{calls.push({path,options});return {status:403,ok:false,json:async()=>({error:'synthetic read failure'})};}};
   vm.createContext(ctx);
   for(const path of scripts.slice(0,scripts.indexOf('/static/room.js'))){
@@ -15,11 +15,12 @@ test('the room page declares the helper needed to start its account read and sho
   }
   const isLeaving=source.split('\n').find(line=>line.startsWith('const isLeaving='));
   const start=source.indexOf('async function restoreRoomSession()'),end=source.indexOf('\nrestoreRoomSession();',start);
-  vm.runInContext(isLeaving+'\n'+source.slice(start,end),ctx);
+  const apiSource=source.slice(source.indexOf('async function api('),source.indexOf('function saveSession('));
+  vm.runInContext(isLeaving+'\n'+apiSource+'\n'+source.slice(start,end),ctx);
   await ctx.restoreRoomSession();
-  assert.equal(calls.length,1);
-  assert.equal(calls[0].path,'/api/manage/overview?room_id=synthetic-room');
-  assert.equal(calls[0].options.headers.Authorization,'Bearer synthetic-token');
+  assert.equal(calls.filter(c=>c.path.includes('/api/manage/overview')).length,1);
+  assert.equal(calls.find(c=>c.path.includes('/api/manage/overview')).path,'/api/manage/overview?room_id=synthetic-room');
+  assert.equal(calls.find(c=>c.path.includes('/api/manage/overview')).options.headers.Authorization,'Bearer synthetic-token');
   assert.equal(ctx.state.syncUnavailable,true);
   assert.match(status.textContent,/房间连接失败：synthetic read failure/);
   assert.deepEqual(messages,['房间连接失败：synthetic read failure']);
@@ -49,10 +50,10 @@ test('unmodified room HTML and every declared production script initialize with 
   }
   await new Promise(setImmediate);
   for(const method of ['isLeaving','logout','consumeLogoutFeedback','request'])assert.equal(typeof ctx.window.TrainingOperation?.[method],'function',method);
-  assert.equal(calls.length,1);assert.equal(calls[0].path,'/api/manage/overview?room_id=synthetic-room');
+  assert.equal(calls.filter(c=>c.path.includes('/api/manage/overview')).length,1);assert.equal(calls.find(c=>c.path.includes('/api/manage/overview')).path,'/api/manage/overview?room_id=synthetic-room');
   assert.match(nodes.get('room-status').textContent,/房间连接失败：synthetic read failure/);
   assert.match(nodes.get('notice').textContent,/房间连接失败：synthetic read failure/);
-  assert.equal(intervals.length,1);await intervals[0]();
+  assert.equal(intervals.length,2);for(const tick of intervals)await tick();
   await nodes.get('room-refresh').handlers.get('click')();
-  assert.equal(calls.length,1);
+  assert.equal(calls.filter(c=>c.path.includes('/api/manage/overview')).length,1);
 });

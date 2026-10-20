@@ -77,7 +77,8 @@ class AuctionTests(unittest.TestCase):
                 with urlopen(request) as response:
                     return json.load(response)
             try:
-                created = call("/api/rooms", {"start_day": "2026-10-28", "seed": 13})
+                created = call("/api/rooms", {"start_day": "2026-10-28", "seed": 13,
+                                                   "clock": {"mode": "manual"}})
                 path = "/api/rooms/" + created["id"]
                 joined = call(path + "/join", {"invite_code": created["invite_code"],
                               "seat_id": "load_cement_002", "name": "甲"})

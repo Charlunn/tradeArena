@@ -15,6 +15,7 @@ function environment(bundle){
     prepend(...nodes){nodes.forEach(n=>{n.parentElement=this;});this.children.unshift(...nodes);}
     replaceChildren(...nodes){this.children=[];this.append(...nodes);}
     setAttribute(k,v){this.attrs[k]=String(v);}
+    hasAttribute(k){return k in this.attrs;}
     removeAttribute(k){delete this.attrs[k];}
     addEventListener(type,fn){this.handlers.set(type,fn);}
     dispatchEvent(event){this.handlers.get(event.type)?.(event);this['on'+event.type]?.(event);}
@@ -57,14 +58,18 @@ function environment(bundle){
   }
   const root=new Element('document');parse(bundle.html,root);
   const doc={body:all.find(n=>n.tagName==='BODY'),hidden:false,activeElement:null,getElementById:id=>ids.get(id)||null,createElement:tag=>new Element(tag),addEventListener(){},querySelectorAll:s=>all.filter(n=>matches(n,s)),querySelector:s=>all.find(n=>matches(n,s))||null};
+  doc.activeElement=doc.body;
   const store=()=>{const map=new Map([['arena-management-token','synthetic-token'],['arena-management-username','synthetic-user']]);return {getItem:k=>map.get(k)??null,setItem:(k,v)=>map.set(k,v),removeItem:k=>map.delete(k)};};
   class Downloads extends URL{static createObjectURL(blob){blobs.push(blob);return 'blob:synthetic-download';}static revokeObjectURL(){}}
-  const ctx={window:{addEventListener(){},scrollTo(){}},document:doc,sessionStorage:store(),localStorage:store(),URL:Downloads,URLSearchParams,AbortController,Event,Blob,Date:PageDate,
+  const ctx={window:{addEventListener(){},scrollTo(){}},document:doc,sessionStorage:store(),localStorage:store(),URL:Downloads,URLSearchParams,TextEncoder,TextDecoder,AbortController,Event,Blob,Date:PageDate,performance:{now:()=>clock.now},
     location:{href:'http://127.0.0.1:18769'+bundle.route+'?room=synthetic-room&hour=0&delivery_day=2026-10-14',search:'?room=synthetic-room&hour=0&delivery_day=2026-10-14',hash:'',replace(path){throw Error('unexpected navigation '+path);}},history:{replaceState(){}},
+    ResizeObserver:class {observe(){} unobserve(){} disconnect(){}},
+    requestAnimationFrame:()=>1,cancelAnimationFrame(){},
     setTimeout:()=>1,clearTimeout(){},setInterval:fn=>{intervals.push(fn);return intervals.length;},clearInterval(){},
     console:{log(){},warn:(...v)=>errors.push(v),error:(...v)=>errors.push(v)},
     fetch:async(path,options={})=>{assert.ok(!options.method||options.method==='GET','initialization must not send business POSTs');calls.push(path);
-      const success=bundle.worldPayload&&path.startsWith('/api/world?')?bundle.worldPayload:bundle.managePayload&&path==='/api/manage/overview'?bundle.managePayload:null;
+      if(path.includes('/events'))return {ok:true,status:200,headers:{get:()=> 'text/event-stream'},body:{getReader:()=>({read:()=>new Promise(()=>{})})}};
+      const success=bundle.worldPayload&&path.startsWith('/api/world?')?bundle.worldPayload:bundle.managePayload&&path.startsWith('/api/manage/overview')?bundle.managePayload:null;
       const payload=success||(path==='/api/meta'?{default_start_day:'2026-10-12'}:path==='/api/manage/bootstrap'?{required:false}:{error:'synthetic read failure'});
       return {ok:!!success||['/api/meta','/api/manage/bootstrap'].includes(path),status:success||['/api/meta','/api/manage/bootstrap'].includes(path)?200:503,json:async()=>payload};}};
   vm.createContext(ctx);return {ctx,ids,calls,errors,blobs,tick:async ms=>{clock.now+=ms;intervals.forEach(fn=>fn());await new Promise(setImmediate);}};

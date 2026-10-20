@@ -58,7 +58,7 @@ test('management retains one assignment form per member and every field has its 
   const page=bundle('/manage','manage.html');
   page.managePayload={account:{username:'synthetic-user',name:'合成教师',role:'super_admin'},administrators:[],members:[{username:'member-one',name:'成员一',mode:'assigned',room_id:'synthetic-room'},{username:'member-two',name:'成员二',mode:'self',room_id:'synthetic-room'},{username:'member-three',name:'成员三',mode:'assigned',seat_id:'synthetic-generator',room_id:'synthetic-room'}],seats:[{id:'synthetic-generator',name:'合成发电企业',kind:'generator',side:'sell',available:true}],room:{id:'synthetic-room',started:false,finished:false,start_day:'2026-10-12',training_end_day:'2026-10-14',trading_day:'2026-10-12',earliest_delivery:'2026-10-14',month_end:'2026-10-31'},room_session:{id:'synthetic-room',token:'synthetic-room-token'}};
   const before=JSON.stringify(page.managePayload),env=await boot(page),body=env.ids.get('members-body');
-  assert.equal(body.querySelectorAll('.assignment-controls').length,2);assert.equal(body.querySelectorAll('.assign-select').length,2);
+  assert.equal(body.querySelectorAll('.assignment-controls').length,2);assert.equal(body.querySelectorAll('.assign-kind').length,2);
   assert.equal((body.innerHTML.match(/data-label=/g)||[]).length,21);
   assert.match(body.innerHTML,/data-label="成员账号">member-one/);
   assert.equal(JSON.stringify(page.managePayload),before);

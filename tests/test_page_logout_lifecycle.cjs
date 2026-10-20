@@ -9,7 +9,7 @@ test('each page refuses new requests after logout and rejects late response bodi
     const started=new Promise(yes=>{bodyStarted=yes;});
     const request=async()=>{calls++;return {ok:true,status:200,json:()=>new Promise(yes=>{resolveBody=yes;bodyStarted();})};};
     const ctx={token:'synthetic-token',isLeaving:()=>leaving,state:{session:{token:'synthetic-room-token'}},trainingOperation:{read:()=>null},
-      fetch:request,window:{TrainingOperation:{request:async(path,options)=>{const response=await request(path,options);return {response,payload:await response.json()};}}}};
+      fetch:request,window:{ArenaUnit:{headers:()=>({})},TrainingOperation:{request:async(path,options)=>{const response=await request(path,options);return {response,payload:await response.json()};}}}};
     const start=name==='room'?'async function api(':'  async function api(';
     const end={manage:'  function enterRoom(',world:'  function validISOCalendarDay(',room:'function saveSession('}[name];
     vm.createContext(ctx);vm.runInContext(slice(sources[name],start,end),ctx);
@@ -63,7 +63,7 @@ test('pending-order read failing during logout retains its record without restor
   const ctx={isLeaving:()=>leaving,state:{pendingAttempt:attempt,session:{id:attempt.room},busy:false},persistPending:()=>persisted++,fetchRoom:()=>new Promise((_yes,no)=>{reject=no;}),
     $:id=>id==='fusion-room-modal-content'?{addEventListener:(_type,fn)=>{callback=fn;}}:id==='pending-read-feedback'?feedback:id==='pending-end'?end:null};
   vm.createContext(ctx);
-  vm.runInContext(sources.room.slice(sources.room.lastIndexOf("$('fusion-room-modal-content').addEventListener('click'")),ctx);
+  vm.runInContext(sources.room.slice(sources.room.lastIndexOf("$('fusion-room-modal-content').addEventListener('click'"),sources.room.indexOf("$('room-detail-box').addEventListener('click'")),ctx);
   const pending=callback({target:button});leaving=true;reject(Error('synthetic logout'));await pending;
   assert.equal(button.disabled,true);assert.equal(feedback.textContent,'logout feedback');assert.equal(ctx.state.pendingAttempt,attempt);assert.equal(attempt.checked,false);assert.equal(persisted,1);
 });

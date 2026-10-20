@@ -30,11 +30,12 @@ class WorldClockTests(WorldAPITestCase):
         self.deadline()
         before_revision = len(self.room.commands) + len(self.room.market.events)
         before_physical = self.room.physical.step
-        status, _ = self.world(self.rid, "orders", {
+        status, response = self.world(self.rid, "orders", {
             "revision": before_revision, "side": "buy", "hour": 0,
             "quantity_mwh": .01, "price_yuan_per_mwh": 284}, self.alice,
             method="POST")
-        self.assertEqual(status, 409)
+        self.assertEqual(status, 400)
+        self.assertIn("not open for trading", response["error"])
         self.assertEqual(server.ROOMS[self.rid].clock.phase, "delivery")
         self.assertFalse(server.ROOMS[self.rid].clock.running)
         self.assertEqual(server.ROOMS[self.rid].physical.step, before_physical + 1)
@@ -54,7 +55,7 @@ class WorldClockTests(WorldAPITestCase):
                          before_revision + 1)
         self.assertEqual(self.room.current_point, 41)
 
-    def test_other_member_economic_mutation_rejects_stale_revision(self):
+    def test_live_trade_accepts_stale_revision_but_plan_rejects_it(self):
         revision = len(self.room.commands) + len(self.room.market.events)
         status, _ = self.world(self.rid, "orders", {"revision": revision,
             "side": "buy", "hour": 0, "quantity_mwh": .01,
@@ -62,11 +63,16 @@ class WorldClockTests(WorldAPITestCase):
         self.assertEqual(status, 200)
         status, response = self.world(self.rid, "orders", {"revision": revision,
             "side": "sell", "hour": 0, "quantity_mwh": .01,
-            "price_yuan_per_mwh": 500}, self.bob, method="POST")
+            "price_yuan_per_mwh": 200}, self.bob, method="POST")
+        self.assertEqual(status, 200, response)
+        self.assertEqual(self.room.market.actions_used("load_cement_002"), 1)
+        self.assertEqual(self.room.market.actions_used("gen_hydro_001"), 1)
+        before = len(self.room.commands)
+        status, response = self.world(self.rid, "plan", {"revision": revision,
+            "available_fraction": .5}, self.bob, method="POST")
         self.assertEqual(status, 409)
         self.assertEqual(response["error"], "stale revision")
-        self.assertEqual(self.room.market.actions_used("load_cement_002"), 1)
-        self.assertEqual(self.room.market.actions_used("gen_hydro_001"), 0)
+        self.assertEqual(len(self.room.commands), before)
 
     def test_physical_delivery_tick_invalidates_old_revision_and_member_cannot_control_phase(self):
         self.assertEqual(self.action(self.rid, "clock-end-trading", account=self.alice)[0], 403)

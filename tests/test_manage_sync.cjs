@@ -6,9 +6,9 @@ const loadSource=source.slice(source.indexOf('  function load('),source.indexOf(
 const actionSource=source.slice(source.indexOf('  async function runTrainingAction('),source.indexOf("  for(const [id,action] of [['manage-ai'"));
 function context(extra={}) {
   const messages=[],nodes=new Map();
-  const ctx={messages,overview:null,restoreTimer:null,loadTask:null,trainingBusy:false,isLeaving:()=>false,
+  const ctx={messages,liveRoom:null,stopLive:null,overview:null,restoreTimer:null,loadTask:null,trainingBusy:false,isLeaving:()=>false,
     clockButtons:['start-room'],clearTimeout(){},setTimeout(){return 1;},URLSearchParams,
-    location:{search:''},window:{},document:{},friendlyError:x=>x,
+    location:{search:''},window:{connectRoomLive:()=>()=>{},ArenaUnit:{get:()=>null},TrainingStatus:{render(){}}},document:{},friendlyError:x=>x,
     $:id=>{if(!nodes.has(id))nodes.set(id,{textContent:'',disabled:false,hidden:false,removeAttribute(){},before(){}});return nodes.get(id);},
     message:(value,error)=>messages.push({value,error}),renderClock(){},
     trainingOperation:{read:()=>null,draw(){},failed(){},reconcile(){}},...extra};

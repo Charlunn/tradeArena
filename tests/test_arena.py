@@ -282,10 +282,24 @@ class MarketTests(unittest.TestCase):
         self.assertEqual(limited.scenario.prices(day),[])
         comparison=deepcopy(limited)
         limited.advance();open_grid.advance()
-        self.assertGreater(sum(r["unserved_mw"]["east"] for r in limited.physical.rows),
-                           sum(r["unserved_mw"]["east"] for r in open_grid.physical.rows))
-        self.assertLess(sum(limited.scenario.actual_consumption("industrial_user",day)),
-                        sum(open_grid.scenario.actual_consumption("industrial_user",day)))
+        # DC redispatch can move shedding between nodes. A tighter line does
+        # not imply monotone shedding or factory consumption at one node.
+        self.assertTrue(any(abs(r["flows_mw"]["central-east"]) > .5 + 1e-8
+                            for r in open_grid.physical.rows))
+        self.assertNotEqual([r["unserved_mw"] for r in limited.physical.rows],
+                            [r["unserved_mw"] for r in open_grid.physical.rows])
+        self.assertNotEqual(limited.scenario.actual_consumption("industrial_user",day),
+                            open_grid.scenario.actual_consumption("industrial_user",day))
+        for match in (limited, open_grid):
+            for row in match.physical.rows:
+                self.assertLess(row["max_residual_mw"], 1e-7)
+                self.assertAlmostEqual(sum(row["meters_mwh"].values()), 0., places=7)
+                for line in row["lines"]:
+                    self.assertLessEqual(abs(row["flows_mw"][line["id"]]),
+                                         line["capacity_mw"] + 1e-8)
+                for node, demand in row["requested_mw"].items():
+                    self.assertGreaterEqual(row["unserved_mw"][node], -1e-8)
+                    self.assertLessEqual(row["unserved_mw"][node], demand + 1e-8)
         limited=comparison
         with self.assertRaisesRegex(ValueError, "process capability"):
             limited.curtail_production(4, 1.0)

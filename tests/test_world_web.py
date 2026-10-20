@@ -73,9 +73,8 @@ class WorldWebTests(WorldAPITestCase):
         status, _ = self.action(rid, "orders", {"side": "buy", "hour": 11,
                               "quantity_mwh": 1000, "price_yuan_per_mwh": 284}, self.alice)
         self.assertEqual(status, 400)
-        status, _ = self.world(rid, "orders", {"revision": before["room"]["revision"] - 1,
-                              "side": "buy", "hour": 11, "quantity_mwh": 1,
-                              "price_yuan_per_mwh": 284}, self.alice, method="POST")
+        status, _ = self.world(rid, "plan", {"revision": before["room"]["revision"] - 1,
+                              "mode": "avoid_peak"}, self.alice, method="POST")
         self.assertEqual(status, 409)
 
         status, _ = self.action(rid, "orders", {"side": "sell", "hour": 11,

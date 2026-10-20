@@ -42,27 +42,30 @@ class WorldConcurrencyTests(unittest.TestCase):
         self.assertEqual(replay.market._actions, current.market._actions)
         self.assertEqual(replay.commands, current.commands)
 
-    def test_same_revision_duplicate_order_commits_once_then_conflicts(self):
+    def test_same_request_duplicate_order_commits_once_then_replays(self):
         revision = self.view('trade')['room']['revision']
-        body = dict(revision=revision, side='buy', hour=0,
+        body = dict(revision=revision, request_id='concurrent-order-request-0001', side='buy', hour=0,
                     quantity_mwh=.001, price_yuan_per_mwh=80)
         call = self.world_path('orders'), body, self.tokens['buyer']
         results = self.race([call, call])
-        self.assertEqual(sorted(status for status, _ in results), [200, 409])
-        self.assertEqual(next(body for status, body in results if status == 409),
-                         {'error': 'stale revision'})
+        self.assertEqual([status for status, _ in results], [200, 200], results)
+        self.assertEqual(sum(bool(body['request_replayed']) for _, body in results), 1)
+        self.assertEqual(results[0][1]['request_receipt'], results[1][1]['request_receipt'])
         self.assertEqual(self.room.market.actions_used(self.buyer), 1)
         self.assertEqual(len(self.room.market.orders), 1)
         self.assert_replay()
 
-    def test_same_revision_duplicate_cancel_commits_once_then_conflicts(self):
+    def test_same_request_duplicate_cancel_commits_once_then_replays(self):
         token = self.terminal_token('seller')
         self.assertEqual(self.request(f'/api/rooms/{self.rid}/orders',
             dict(side='sell', delivery_day='2026-10-31', period=0,
                  price=.2, quantity_mwh=.001), token)[0], 200)
         revision = self.view('trade', 'seller')['room']['revision']
-        call = self.world_path('cancel'), dict(revision=revision, order_id=1), self.tokens['seller']
-        self.assertEqual(sorted(status for status, _ in self.race([call, call])), [200, 409])
+        call = self.world_path('cancel'), dict(revision=revision, order_id=1, request_id='concurrent-cancel-request-0001'), self.tokens['seller']
+        results = self.race([call, call])
+        self.assertEqual([status for status, _ in results], [200, 200], results)
+        self.assertEqual(sum(bool(body['request_replayed']) for _, body in results), 1)
+        self.assertEqual(results[0][1]['request_receipt'], results[1][1]['request_receipt'])
         self.assertEqual(self.room.market.orders[1].status, 'cancelled')
         self.assertEqual(self.room.market.actions_used(self.seller), 2)
         self.assert_replay()

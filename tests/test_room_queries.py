@@ -45,8 +45,10 @@ class RoomQueryTests(TestCase):
         room.start()
         with patch.object(room.scenario, "prices", side_effect=AssertionError("future actual accessed")):
             first = room.snapshot("member")["query_data"]
-            self.assertEqual([row["day"] for row in first["day_ahead"]], ["2026-10-29"])
-            self.assertTrue(first["day_ahead"][0]["forecast"])
+            self.assertEqual([row["day"] for row in first["day_ahead"]], ["2026-10-28"])
+            self.assertFalse(first["day_ahead"][0]["forecast"])
+            self.assertEqual(first["day_ahead"][0]["source"], "forecast-sequential-dc-v2")
+            self.assertEqual(first["day_ahead"][0]["published_step"], 0)
             self.assertEqual(first["day_ahead"], room.snapshot("member")["query_data"]["day_ahead"])
         self.assertEqual(len(first["realtime"][0]["prices"]), 40)
         room.advance_tick()
@@ -55,7 +57,8 @@ class RoomQueryTests(TestCase):
         room.advance_day()
         query = room.snapshot("member")["query_data"]
         self.assertEqual(len(query["realtime"][0]["prices"]), room.rules.periods_per_day * room.rules.points_per_period)
-        self.assertEqual([row["day"] for row in query["day_ahead"]], ["2026-10-29", "2026-10-30"])
+        self.assertEqual([row["day"] for row in query["day_ahead"]], ["2026-10-28", "2026-10-29"])
+        self.assertEqual(query["day_ahead"][1]["published_step"], 96)
         self.assertEqual(query["day_ahead"][0], first["day_ahead"][0])
         self.assertEqual(len(query["settlements"]), 1)
         self.assertEqual(len(query["settlements"][0]["point_rows"]), room.rules.periods_per_day * room.rules.points_per_period)

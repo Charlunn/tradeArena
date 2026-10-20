@@ -333,7 +333,8 @@ class RoomTests(unittest.TestCase):
                     return json.load(response)
 
             try:
-                created = call("/api/rooms", {"start_day": "2026-10-28", "seed": 13})
+                created = call("/api/rooms", {"start_day": "2026-10-28", "seed": 13,
+                                                   "clock": {"mode": "manual"}})
                 path = f"/api/rooms/{created['id']}"
                 lobby = call(path + "/lobby", {"invite_code": created["invite_code"]})
                 self.assertTrue(lobby["seats"][0]["available"])

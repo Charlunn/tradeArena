@@ -70,6 +70,7 @@ class RequestReceiptTests(WorldAPITestCase):
 
     def legacy(self, action, body):
         handler = server.ArenaHandler.__new__(server.ArenaHandler)
+        handler.command = "POST"
         token = self.manager.room_token(self.data, self.rid, "alice")
         handler.headers = {"Authorization": "Bearer " + token}
         return handler._room_post(["api", "rooms", self.rid, action], body)

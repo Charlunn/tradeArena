@@ -22,7 +22,7 @@ class WorldHttpViewTests(unittest.TestCase):
         self.admin=self.request("/api/manage/bootstrap",{"username":"teacher","password":"LocalOnly-Pr8-379a","name":"Teacher"})[1]["token"]
         for user in ("buyer","seller","vpp"):
             self.request("/api/manage/member",{"username":user,"password":"LocalOnly-Pr8-379a","name":user},self.admin)
-        payload=self.request("/api/manage/room",{"start_day":"2026-10-29","seed":42,"horizon_days":1,"physical_options":{"npc_enabled":False}},self.admin)[1]
+        payload=self.request("/api/manage/room",{"start_day":"2026-10-29","seed":42,"horizon_days":1,"clock":{"mode":"manual"},"physical_options":{"npc_enabled":False}},self.admin)[1]
         self.rid=payload["room"]["id"]; self.room=s.ROOMS[self.rid]
         self.buyer=next(p.id for p in self.room.roster if p.kind=="industrial")
         self.seller=next(p.id for p in self.room.roster if p.kind=="generator" and p.archetype=="hydro")
@@ -30,7 +30,11 @@ class WorldHttpViewTests(unittest.TestCase):
         for user,seat in (("buyer",self.buyer),("seller",self.seller),("vpp","vpp_001")):
             self.request("/api/manage/assign",{"username":user,"seat_id":seat},self.admin)
             self.tokens[user]=self.request("/api/manage/login",{"username":user,"password":"LocalOnly-Pr8-379a"})[1]["token"]
-        self.request("/api/manage/start",{},self.admin)
+        status, started = self.request("/api/manage/start",{},self.admin)
+        self.assertEqual(status, 200, started)
+        # Assignment commits publish a replacement room. Read the current
+        # authority rather than the instance captured before assignments.
+        self.room = s.ROOMS[self.rid]
     def tearDown(self):
         self.http.shutdown(); self.http.server_close(); self.thread.join()
         s.MANAGEMENT,s.ROOM_DATA,s.ROOMS=self.old
