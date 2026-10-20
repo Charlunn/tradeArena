@@ -78,8 +78,6 @@ def main():
         stack.enter_context(patch.object(api,'ROOM_LOCK',ObservedLock(api.ROOM_LOCK,'room_lock_wait')))
         stack.enter_context(patch.object(api,'MANAGEMENT_LOCK',ObservedLock(api.MANAGEMENT_LOCK,'management_lock_wait')))
         stack.enter_context(patch.object(api,'deepcopy',measured('candidate_copy',api.deepcopy)))
-        if hasattr(api,'_copy_room_candidate'):
-            stack.enter_context(patch.object(api,'_copy_room_candidate',measured('candidate_copy_total',api._copy_room_candidate)))
         stack.enter_context(patch.object(api,'save_room',measured('save_room',api.save_room)))
         stack.enter_context(patch.object(api.json,'dump',measured('json_dump',api.json.dump)))
         original_append=DecisionStore.append
@@ -200,7 +198,7 @@ def main():
             report={'source_commit':subprocess.check_output(['git','rev-parse','HEAD'],cwd=source,text=True).strip(),
                 'engine_fingerprint':ENGINE_FINGERPRINT,'financial_digest':financial.hexdigest(),
                 'platform':platform.platform(),'python':platform.python_version(),'subjects':len(room.roster),
-                'clients':a.clients,'rounds':a.rounds,'sqlite_lease_seconds':a.lock_seconds,'build_seconds':build_seconds,
+                'physical_steps':room.physical.step,'clients':a.clients,'rounds':a.rounds,'sqlite_lease_seconds':a.lock_seconds,'build_seconds':build_seconds,
                 'normal':stats(waves),'contended':stats(contended),'login':stats(logins),'duplicates':stats(duplicate),
                 'cold_http':cold_http,'cold_restore_seconds':cold_seconds,'cold_restore_contended_seconds':cold_contended_seconds,
                 'pending_after_contention':pending_after_contention,'pending_after_restore':recovery_pending,

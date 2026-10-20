@@ -1,0 +1,93 @@
+{
+  "baseline_commit": "b4e7c9642f4e4c0718ce483bd19920d7866c404e",
+  "candidate_commit": "b218a7da48294c0851feb9a304d6491f1ae3287b",
+  "financial_digest_equal": true,
+  "both_exact_replay": true,
+  "rows": [
+    {
+      "metric": "normal.p50_seconds",
+      "baseline": 0.9806232240007375,
+      "candidate": 1.0927520739996908,
+      "ratio": 1.1143444773227897
+    },
+    {
+      "metric": "normal.p95_seconds",
+      "baseline": 2.394280618999801,
+      "candidate": 2.442876604999583,
+      "ratio": 1.0202966960573245
+    },
+    {
+      "metric": "normal.max_seconds",
+      "baseline": 2.4502432790004605,
+      "candidate": 2.6726649749998614,
+      "ratio": 1.0907753519438832
+    },
+    {
+      "metric": "contended.p50_seconds",
+      "baseline": 4.550268469000002,
+      "candidate": 0.9495354230002704,
+      "ratio": 0.2086767911540276
+    },
+    {
+      "metric": "contended.p95_seconds",
+      "baseline": 6.085185939000439,
+      "candidate": 2.7853142919993843,
+      "ratio": 0.4577204903712283
+    },
+    {
+      "metric": "contended.max_seconds",
+      "baseline": 6.085185939000439,
+      "candidate": 2.7853142919993843,
+      "ratio": 0.4577204903712283
+    },
+    {
+      "metric": "login.p50_seconds",
+      "baseline": 0.03700506299992412,
+      "candidate": 0.04202374200031045,
+      "ratio": 1.1356214148425208
+    },
+    {
+      "metric": "login.p95_seconds",
+      "baseline": 0.04494252300082735,
+      "candidate": 0.05690178800068679,
+      "ratio": 1.2661013267910946
+    },
+    {
+      "metric": "login.max_seconds",
+      "baseline": 0.04494252300082735,
+      "candidate": 0.05690178800068679,
+      "ratio": 1.2661013267910946
+    },
+    {
+      "metric": "duplicates.p50_seconds",
+      "baseline": 0.1369812559996717,
+      "candidate": 0.1368673389997639,
+      "ratio": 0.9991683752709343
+    },
+    {
+      "metric": "duplicates.p95_seconds",
+      "baseline": 0.23552777100030653,
+      "candidate": 0.15172121500017965,
+      "ratio": 0.6441754802663258
+    },
+    {
+      "metric": "duplicates.max_seconds",
+      "baseline": 0.23552777100030653,
+      "candidate": 0.15172121500017965,
+      "ratio": 0.6441754802663258
+    },
+    {
+      "metric": "cold_restore_seconds",
+      "baseline": 15.112382585000887,
+      "candidate": 13.661757189000127,
+      "ratio": 0.9040108078364485
+    },
+    {
+      "metric": "cold_restore_contended_seconds",
+      "baseline": 18.237497750999864,
+      "candidate": 13.334038742999837,
+      "ratio": 0.7311331261038156
+    }
+  ],
+  "scope": "one small empirical paired sample; simulated clients, not office LAN acceptance"
+}

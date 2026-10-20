@@ -57,3 +57,43 @@ lock wait reached3.272s and management lock wait4.298s. Normal candidate copies
 sum3.942s versus0.600s total saves and0.009s index append: ordinary state-copy
 latency is separate and remains a clear follow-up. Each baseline replay and all
 receipt/action/evidence-ID checks passed.
+
+## Sequential Linux paired result
+
+Pinned original b4e7c96 and index candidate b218a7d ran sequentially, with no
+other test process running. Six distinct virtual members, three normal waves
+(24 requests) and one eight-request contention wave, 1350 entities and136 already
+committed physical intervals. Candidate business files match c37cec5.
+
+| Sample metric | Original | Index candidate |
+| --- | ---: | ---: |
+| Normal empirical p95 | 2.394s | 2.443s |
+| Contended max / empirical p95 | 6.085s | 2.785s |
+| Maximum contended SQLite append | 3.736s | 0.052s |
+| Direct cold replay | 15.112s | 13.662s |
+| Cold replay with writer lease at indexing | 18.237s | 13.334s |
+
+Financial/physical digest matched across versions; both replayed their own full
+command streams exactly. Arrival order can legitimately differ. Receipts consumed
+one action per accepted request and duplicate retries consumed none. Candidate
+retained six pending originals after the contended wave and one on contended
+restore, then reconciled exactly once; the original waited for indexing instead.
+These are small observed samples, not statistical confidence intervals. Ordinary
+latency did not improve, and no cold replay CPU speedup is established.
+
+An additional profile identified candidate-copy CPU work, especially Market.
+An isolated atomic-event-copy experiment (9a54ab4) retained alias/cycle isolation,
+but normal empirical p95 was2.370s versus2.394s and p50 worsened. This does not
+establish useful ordinary-request improvement; that implementation was withdrawn.
+Its evidence and profile are retained as explicitly unadopted experiments.
+
+The final benchmark additionally measures authenticated HTTP cold launch:
+initial202 response, a second login during replay, ready200, and exact equality
+with the archived economic state. Windows CI runs original and candidate
+sequentially with the same final probe and pinned dependencies. This is still a
+short136-point live archive, not a month-long cold-start result.
+
+Completed focused checks:24 existing persistence/receipt/clock tests and3 new
+real-SQLite outbox/receipt/restore/ack-ID/failed-publication tests. Final complete
+regression, browser and Windows paired results remain pending at this checkpoint;
+PR20 records the exact final source, CI and evidence when complete.
