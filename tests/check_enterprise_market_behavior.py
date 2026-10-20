@@ -18,7 +18,10 @@ from arena.engine_version import ENGINE_FINGERPRINT
 from arena.room import TrainingRoom, token_hash
 from arena.server import save_room, load_room
 
-OUT = ROOT / "output/enterprise-market-v3"
+import argparse
+parser = argparse.ArgumentParser()
+parser.add_argument("--output", default="output/enterprise-market-v3")
+OUT = ROOT / parser.parse_args().output
 OUT.mkdir(parents=True, exist_ok=True)
 
 

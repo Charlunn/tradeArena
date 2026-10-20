@@ -1,7 +1,7 @@
 # Enterprise decision verification — 2026-10-20
 
 Status: draft candidate, final browser/scale verification in progress.
-Engine fingerprint:
+Initial reviewed engine fingerprint (before budget-skip evidence correction):
 `1442151ef9dd763500c585156206e4b976a59d6b03558e6f50805a08a95ae82b`.
 
 ## Business semantics
@@ -115,3 +115,18 @@ Observed stale expectations include:
 The broad suite has not been rewritten or declared green in this iteration.
 New behavior must be judged against the explicit focused, paired-engine and
 real-browser evidence, with its coverage limits retained.
+
+## Review correction and final rerun
+
+Read-only review found that exhausted actors returned before assessment,
+so the existing quota classification was unreachable in normal dispatch.
+The correction emits a separate `enterprise_plan_blocked` record with
+`assessed_periods=0`, from synchronous and scheduled paths. Exhausted quota
+and reserved amendment opportunities are distinct; neither is described
+as a decision to gamble on spot. The real-dispatch reproduction is now a
+passing regression. Focused economic/arrival suite: 19 tests passed locally.
+
+Corrected engine fingerprint:
+`0bf009f086c68d1846e47157b72b48c9642e78fb585db74cd543954573e28324`.
+Final paired simulation/replay and Windows/browser run are in progress;
+earlier results above do not substitute for the final rerun.

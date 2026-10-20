@@ -5,7 +5,7 @@ import unittest
 
 from arena.npc_utility import HedgeObservation, PriceLoadScenario, choose_hedge, score_hedge
 from arena.npc_schedule import policy_identity, profile_for_room
-from arena.npc_controller import assess_delivery_plan
+from arena.npc_controller import assess_delivery_plan, run_enterprise_actor
 from tests import test_npc_amendment_utility as amendment_fixture
 
 
@@ -78,6 +78,19 @@ class EnterpriseDecisionTests(unittest.TestCase):
         self.assertEqual(assess_delivery_plan(room, actor, day, profile, 10), [])
         self.assertEqual(traces[0][5]["reason_counts"],
                          {"covered_by_working_orders": 1, "no_uncovered_exposure": 23})
+
+    def test_real_dispatch_exhaustion_has_skip_evidence_not_fake_assessment(self):
+        room, actor, day, _, _ = amendment_fixture.AmendmentUtilityTests().fixture({0: .3}, max_actions=1)
+        room.current_point = 40
+        room.npc_states = {}
+        room.market.submit(actor, "buy", day, 0, .1, 1.)
+        traces = []
+        room.trace = lambda *args: traces.append(args)
+        self.assertEqual(run_enterprise_actor(room, actor, (day,)), 0)
+        self.assertEqual(traces[0][2], "enterprise_plan_blocked")
+        self.assertEqual(traces[0][5]["reason_code"], "quota_exhausted")
+        self.assertEqual(traces[0][5]["assessed_periods"], 0)
+        self.assertEqual(room.market.actions_used(actor), 1)
 
 
 if __name__ == "__main__":

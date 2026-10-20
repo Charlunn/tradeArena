@@ -159,6 +159,17 @@ def assess_delivery_plan(room, actor_id, day, profile, remaining):
     return orders
 
 
+def trace_plan_block(room, actor_id, profile, remaining, reason, day=None):
+    """Budget failure is a planning skip, never a fabricated 24-period review."""
+    room.trace(actor_id, "ai", "enterprise_plan_blocked",
+        {"trading_day": room.trading_day.isoformat(), "point": room.current_point,
+         "actions_remaining": remaining},
+        {"delivery_day": day.isoformat() if day else None},
+        {"reason_code": reason, "assessed_periods": 0, "execution_confirmed": False},
+        {"policy_id": "enterprise-decisions-v2",
+         "company_id": policy_identity(room, actor_id), "attention": profile.attention})
+
+
 def _revise_plan(room, actor_id, eligible, profile, state, remaining):
     """One material amendment per attended round; retain queue position otherwise.
 
@@ -320,12 +331,14 @@ def run_enterprise_actor(room, actor_id, eligible):
     remaining = room.rules.max_monthly_actions - room.market.actions_used(actor_id)
     if remaining <= 0:
         state.status = "quota_exhausted"
+        trace_plan_block(room, actor_id, profile, remaining, "quota_exhausted")
         return 0
     placed += _revise_plan(room, actor_id, eligible, profile, state, remaining)
     remaining = room.rules.max_monthly_actions - room.market.actions_used(actor_id)
     declaration_budget = remaining - min(profile.reserve_actions, remaining // 4)
     for day in state.select_maturities(eligible, remaining, profile.reserve_actions):
         if declaration_budget <= 0:
+            trace_plan_block(room, actor_id, profile, remaining, "reserved_action_budget", day)
             break
         orders = assess_delivery_plan(room, actor_id, day, profile, remaining)
         state.attempted_maturities.add(day.isoformat())

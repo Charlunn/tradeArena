@@ -9,7 +9,7 @@ from datetime import date, timedelta
 from .core import MarketError
 from .npc_beliefs import public_beliefs
 from .npc_arrivals import ArrivalQueue, attendance_times, preparation_delay, POINT, CLOSE
-from .npc_controller import _declaration, _revise_plan, assess_delivery_plan
+from .npc_controller import _declaration, _revise_plan, assess_delivery_plan, trace_plan_block
 from .npc_schedule import EnterpriseState, profile_for_room
 from .npc_production import prepare_factory_plan
 
@@ -82,6 +82,7 @@ def _attention(room, event):
     remaining = room.rules.max_monthly_actions - room.market.actions_used(actor_id)
     if remaining <= 0:
         state.status = "quota_exhausted"
+        trace_plan_block(room, actor_id, profile, remaining, "quota_exhausted")
         return 0
     eligible = _eligible(room)
     placed = _revise_plan(room, actor_id, eligible, profile, state, remaining)
@@ -108,6 +109,8 @@ def _plan_day(room, event):
     remaining = room.rules.max_monthly_actions - room.market.actions_used(actor_id)
     profile = profile_for_room(room, actor_id)
     if remaining <= 0 or room.npc_arrival_budgets[payload["budget"]] <= 0:
+        trace_plan_block(room, actor_id, profile, remaining,
+                         "quota_exhausted" if remaining <= 0 else "reserved_action_budget", day)
         return
     prepare_factory_plan(room, actor_id, day, profile, state)
     orders = assess_delivery_plan(room, actor_id, day, profile, remaining)
