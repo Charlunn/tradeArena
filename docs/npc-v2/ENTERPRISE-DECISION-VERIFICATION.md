@@ -1,6 +1,6 @@
 # Enterprise decision verification — 2026-10-20
 
-Status: draft candidate, final browser/scale verification in progress.
+Status: bounded enterprise-decision acceptance passed; broader suite debt remains. Not merged or released.
 Initial reviewed engine fingerprint (before budget-skip evidence correction):
 `1442151ef9dd763500c585156206e4b976a59d6b03558e6f50805a08a95ae82b`.
 
@@ -78,7 +78,7 @@ https://github.com/Charlunn/tradeArena/actions/runs/39370050402
 Root inspected the actual teacher and member screenshots. Resizing an already
 open desktop terminal to mobile left its menu expanded, constricting the work
 area. The candidate now folds on entering narrow width while preserving the
-user's ability to reopen it. This later change requires fresh browser verification.
+user's ability to reopen it. Final Windows browser verification passed.
 
 The first diagnostic UI run correctly encountered a disabled end-trading button
 while automatic progression was running. The test now pauses through the
@@ -130,3 +130,36 @@ Corrected engine fingerprint:
 `0bf009f086c68d1846e47157b72b48c9642e78fb585db74cd543954573e28324`.
 Final paired simulation/replay and Windows/browser run are in progress;
 earlier results above do not substitute for the final rerun.
+
+
+## Final source verification
+
+A second review caught a final-action boundary: after consuming the last
+available action, the synchronous planner must report quota exhaustion rather
+than reserved amendment capacity. This is fixed and independently reviewed.
+The focused suite now passes 20 tests locally.
+
+Final business-code commit: `f2e0257056c350a7fd3897e516790a7976065ede`.
+Final engine fingerprint:
+`e6ff752c4e9abf99b55caf5acb7c9ad846bf6824d66ed336b0f8094c5fdba56c`.
+Both final-source paired rooms and independent replay passed locally; market
+counts above are unchanged. Durable synthetic reports are in
+`docs/npc-v2/evidence/enterprise-decision-20261020/`.
+
+The preceding full Windows workflow (39372187835) passed all browser, scale,
+and paired-replay steps. Its inspected mobile screenshot confirms the sidebar
+folds correctly. Its single visible opening submission took 1822 ms; this is
+one sample, not a latency percentile or evidence of sub-second performance.
+Final-source workflow 39373600610 completed successfully on 2026-10-20 at
+05:21 UTC. All 20 focused checks, mixed-company/retailer browser journey,
+NPC explanations and member isolation, 1350-entity live browser check, and
+paired retail simulations with exact replay passed. Artifact 12243090850
+(SHA-256 5f2ffbb6850b7d6a8ee3fc1ef365b639edca2786a6e67bc654eee11466b7ad75)
+was downloaded and verified. Root inspected actual rendered screenshots.
+The final run opening request took 880 ms; again, one sample only.
+https://github.com/Charlunn/tradeArena/actions/runs/39373600610
+
+The historical in-progress checkpoints above are superseded by this section.
+No claim is made that the 21 baseline broad-suite failures were repaired,
+that office many-user latency is established, or that company-wide joint
+optimization has been implemented.

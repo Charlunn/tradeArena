@@ -1,0 +1,53 @@
+{
+  "status": "passed",
+  "reports": [
+    {
+      "width": 1440,
+      "units": [
+        {
+          "value": "gen_solar_124",
+          "label": "光伏 · 光伏场站 124（仿真）"
+        },
+        {
+          "value": "gen_wind_065",
+          "label": "风电 · 风电场站 065（仿真）"
+        }
+      ],
+      "checks": [
+        "category claim",
+        "company statement",
+        "unit-preserving navigation",
+        "independent tab selection",
+        "refresh preservation"
+      ]
+    },
+    {
+      "width": 390,
+      "units": [
+        {
+          "value": "gen_solar_013",
+          "label": "光伏 · 光伏场站 013（仿真）"
+        },
+        {
+          "value": "gen_wind_169",
+          "label": "风电 · 风电场站 169（仿真）"
+        }
+      ],
+      "checks": [
+        "category claim",
+        "company statement",
+        "unit-preserving navigation",
+        "independent tab selection",
+        "refresh preservation"
+      ]
+    },
+    {
+      "full_visible_cycle": "three simulated days, two company unit sells matched by buyer, final company and retailer statements"
+    },
+    {
+      "next_room_configuration": "fixed retail price 260 yuan/MWh selected in organizer UI and confirmed in member UI"
+    }
+  ],
+  "retailer_contract_panel": true,
+  "errors": []
+}

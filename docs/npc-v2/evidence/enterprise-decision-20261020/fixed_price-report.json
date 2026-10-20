@@ -1,0 +1,93 @@
+{
+  "engine_fingerprint": "e6ff752c4e9abf99b55caf5acb7c9ad846bf6824d66ed336b0f8094c5fdba56c",
+  "mode": "fixed_price",
+  "rate": 260.0,
+  "physical_entities": 1350,
+  "steps": 384,
+  "companies": 60,
+  "original_orders": 1938,
+  "trades": 1167,
+  "retailer_original_orders": 161,
+  "retailer_original_quantity_mwh": 13915.826,
+  "retailer_original_vwap": 0.16108585892781355,
+  "retail_sample_actor": "retailer_009",
+  "retail_sample_bill": {
+    "contract": {
+      "version": "synthetic-retail-energy-v1",
+      "mode": "fixed_price",
+      "rate_yuan_per_mwh": 260.0,
+      "synthetic": true,
+      "excludes": [
+        "transmission",
+        "tax",
+        "government_funds"
+      ],
+      "cost_allocation": "actual_meter_share_per_quarter_hour"
+    },
+    "clients": [
+      {
+        "id": "load_electrolytic_aluminum_001",
+        "name": "\u7535\u89e3\u94dd 001\uff08\u4eff\u771f\uff09",
+        "meter_mwh": 29524.32000000002,
+        "allocated_wholesale_yuan": 5860738.19,
+        "retail_bill_yuan": 7676323.2
+      },
+      {
+        "id": "load_data_center_002",
+        "name": "\u6570\u636e\u4e2d\u5fc3 002\uff08\u4eff\u771f\uff09",
+        "meter_mwh": 12762.348107000002,
+        "allocated_wholesale_yuan": 2537549.28,
+        "retail_bill_yuan": 3318210.51
+      },
+      {
+        "id": "load_lithium_carbonate_020",
+        "name": "\u76d0\u6e56\u63d0\u9502 020\uff08\u4eff\u771f\uff09",
+        "meter_mwh": 831.431964,
+        "allocated_wholesale_yuan": 165781.41,
+        "retail_bill_yuan": 216172.31
+      },
+      {
+        "id": "load_silicon_metal_017",
+        "name": "\u5de5\u4e1a\u7845 017\uff08\u4eff\u771f\uff09",
+        "meter_mwh": 1032.733520702174,
+        "allocated_wholesale_yuan": 205310.55,
+        "retail_bill_yuan": 268510.72
+      },
+      {
+        "id": "load_ferroalloy_010",
+        "name": "\u94c1\u5408\u91d1 010\uff08\u4eff\u771f\uff09",
+        "meter_mwh": 4561.113751577371,
+        "allocated_wholesale_yuan": 905543.13,
+        "retail_bill_yuan": 1185889.58
+      }
+    ],
+    "actual_meter_mwh": 48711.94734327957,
+    "retail_revenue_yuan": 12665106.32,
+    "wholesale_energy_cost_yuan": 9674922.55,
+    "energy_margin_yuan": 2990183.77,
+    "unallocated_cost_and_rounding_yuan": -0.01,
+    "raw_interval_cost_yuan": 9674922.558322895,
+    "statement_rounding_bridge_yuan": -0.01,
+    "status": "as_of_provisional",
+    "scope": "published_intervals_energy_only_not_company_net_profit",
+    "recovery_pending_points": 0
+  },
+  "assessment_records": 104,
+  "assessed_period_reasons": {
+    "proposed_order": 1933,
+    "no_economic_improvement": 347,
+    "no_uncovered_exposure": 216
+  },
+  "active_trading_actors": 104,
+  "max_actor_month_actions": 2,
+  "actor_month_counter_count": 104,
+  "hashes": {
+    "events": "4da8a41f5e708d5bbdbedebc0e34a1d58739c732b20d6438d2e86c879634055a",
+    "states": "bb8c6d1b4bd0dcf06c1783d30aba191a01ef009509530abf1c35c17cab27ba22",
+    "retailer_wholesale_statements": "49a0bfb7c31deb42369eb0cfb2e0ca7ddf6aa84530cece48baa4c48554fa0a12"
+  },
+  "elapsed_simulation_seconds": 37.25395411199861,
+  "scope": "synthetic paired four-day cross-month run; not real-market calibration",
+  "exact_replay": true,
+  "elapsed_replay_seconds": 43.6229949510016
+}

@@ -1,0 +1,285 @@
+{
+  "passed": true,
+  "scope": "1350 entities, automatic enterprise NPC arrivals, visible browser order at opening and 65 seconds of unrefreshed second-client observation; not a many-human concurrency benchmark",
+  "requests": [
+    {
+      "status": 200,
+      "ms": 880,
+      "receipt": {
+        "request_id": "58247e6fa4ac9c0999adada493ae85ed",
+        "action": "orders",
+        "accepted": true,
+        "order_ids": [
+          432
+        ],
+        "actions_used": 1,
+        "market_event_index_after": 682,
+        "trading_day": "2026-10-01",
+        "point": 40,
+        "arrival": {
+          "server_sequence": 1,
+          "trading_day": "2026-10-01",
+          "published_point_at_receipt": 40,
+          "microseconds": 8062770,
+          "tie": "03842bf582460e0d089d311c1c8953f8096f9d29bdb6f2f3bec57082ef435d2a",
+          "phase_at_receipt": "trading"
+        }
+      }
+    }
+  ],
+  "snapshots": [
+    {
+      "user": "buyer",
+      "at": 1792473401973,
+      "point": 36,
+      "phase": "preparation",
+      "tradeCount": 0
+    },
+    {
+      "user": "buyer",
+      "at": 1792473402538,
+      "point": 36,
+      "phase": "preparation",
+      "tradeCount": 0
+    },
+    {
+      "user": "seller",
+      "at": 1792473402552,
+      "point": 36,
+      "phase": "preparation",
+      "tradeCount": 0
+    },
+    {
+      "user": "seller",
+      "at": 1792473402610,
+      "point": 36,
+      "phase": "preparation",
+      "tradeCount": 0
+    },
+    {
+      "user": "buyer",
+      "at": 1792473431860,
+      "point": 40,
+      "phase": "trading",
+      "tradeCount": 0
+    },
+    {
+      "user": "seller",
+      "at": 1792473433528,
+      "point": 40,
+      "phase": "trading",
+      "tradeCount": 0
+    },
+    {
+      "user": "seller",
+      "at": 1792473433722,
+      "point": 40,
+      "phase": "trading",
+      "tradeCount": 0
+    },
+    {
+      "user": "buyer",
+      "at": 1792473433815,
+      "point": 40,
+      "phase": "trading",
+      "tradeCount": 1
+    },
+    {
+      "user": "seller",
+      "at": 1792473434437,
+      "point": 40,
+      "phase": "trading",
+      "tradeCount": 0
+    },
+    {
+      "user": "seller",
+      "at": 1792473435213,
+      "point": 40,
+      "phase": "trading",
+      "tradeCount": 0
+    },
+    {
+      "user": "buyer",
+      "at": 1792473435791,
+      "point": 40,
+      "phase": "trading",
+      "tradeCount": 1
+    },
+    {
+      "user": "buyer",
+      "at": 1792473447248,
+      "point": 41,
+      "phase": "trading",
+      "tradeCount": 1
+    },
+    {
+      "user": "seller",
+      "at": 1792473447725,
+      "point": 41,
+      "phase": "trading",
+      "tradeCount": 0
+    },
+    {
+      "user": "buyer",
+      "at": 1792473448759,
+      "point": 41,
+      "phase": "trading",
+      "tradeCount": 1
+    },
+    {
+      "user": "buyer",
+      "at": 1792473449061,
+      "point": 41,
+      "phase": "trading",
+      "tradeCount": 1
+    },
+    {
+      "user": "seller",
+      "at": 1792473449431,
+      "point": 41,
+      "phase": "trading",
+      "tradeCount": 0
+    },
+    {
+      "user": "buyer",
+      "at": 1792473449981,
+      "point": 41,
+      "phase": "trading",
+      "tradeCount": 1
+    },
+    {
+      "user": "seller",
+      "at": 1792473450000,
+      "point": 41,
+      "phase": "trading",
+      "tradeCount": 0
+    },
+    {
+      "user": "buyer",
+      "at": 1792473461889,
+      "point": 41,
+      "phase": "trading",
+      "tradeCount": 1
+    },
+    {
+      "user": "seller",
+      "at": 1792473462468,
+      "point": 42,
+      "phase": "trading",
+      "tradeCount": 0
+    },
+    {
+      "user": "buyer",
+      "at": 1792473462998,
+      "point": 42,
+      "phase": "trading",
+      "tradeCount": 1
+    },
+    {
+      "user": "seller",
+      "at": 1792473463271,
+      "point": 42,
+      "phase": "trading",
+      "tradeCount": 0
+    },
+    {
+      "user": "seller",
+      "at": 1792473464023,
+      "point": 42,
+      "phase": "trading",
+      "tradeCount": 0
+    },
+    {
+      "user": "seller",
+      "at": 1792473464551,
+      "point": 42,
+      "phase": "trading",
+      "tradeCount": 0
+    },
+    {
+      "user": "seller",
+      "at": 1792473465000,
+      "point": 42,
+      "phase": "trading",
+      "tradeCount": 0
+    },
+    {
+      "user": "buyer",
+      "at": 1792473465637,
+      "point": 42,
+      "phase": "trading",
+      "tradeCount": 1
+    },
+    {
+      "user": "seller",
+      "at": 1792473480987,
+      "point": 43,
+      "phase": "trading",
+      "tradeCount": 0
+    },
+    {
+      "user": "buyer",
+      "at": 1792473480999,
+      "point": 43,
+      "phase": "trading",
+      "tradeCount": 1
+    },
+    {
+      "user": "buyer",
+      "at": 1792473485928,
+      "point": 43,
+      "phase": "trading",
+      "tradeCount": 1
+    },
+    {
+      "user": "seller",
+      "at": 1792473485946,
+      "point": 43,
+      "phase": "trading",
+      "tradeCount": 0
+    },
+    {
+      "user": "buyer",
+      "at": 1792473492011,
+      "point": 43,
+      "phase": "trading",
+      "tradeCount": 1
+    },
+    {
+      "user": "seller",
+      "at": 1792473492476,
+      "point": 43,
+      "phase": "trading",
+      "tradeCount": 0
+    },
+    {
+      "user": "seller",
+      "at": 1792473493836,
+      "point": 44,
+      "phase": "trading",
+      "tradeCount": 0
+    },
+    {
+      "user": "buyer",
+      "at": 1792473494004,
+      "point": 44,
+      "phase": "trading",
+      "tradeCount": 1
+    },
+    {
+      "user": "seller",
+      "at": 1792473495393,
+      "point": 44,
+      "phase": "trading",
+      "tradeCount": 0
+    },
+    {
+      "user": "buyer",
+      "at": 1792473495527,
+      "point": 44,
+      "phase": "trading",
+      "tradeCount": 1
+    }
+  ],
+  "errors": []
+}
