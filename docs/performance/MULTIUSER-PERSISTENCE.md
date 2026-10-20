@@ -49,3 +49,11 @@ HTTP workload, browser flows, exact replay and final complete CI. Preserve all
 baseline outputs. Normal state-copy/projection tails, underlying slow disk commits,
 full cold replay CPU and actual office network/many-human acceptance remain open;
 this milestone must not be described as solving overall performance.
+
+Refined baseline (benchmark-only commit3eaa72d, business source identical to
+b4e7c96): normal p95 2.423s, contested max6.339s; cold replay13.917s and
+replay with a writer lease at indexing17.658s. Under contention, observed room
+lock wait reached3.272s and management lock wait4.298s. Normal candidate copies
+sum3.942s versus0.600s total saves and0.009s index append: ordinary state-copy
+latency is separate and remains a clear follow-up. Each baseline replay and all
+receipt/action/evidence-ID checks passed.

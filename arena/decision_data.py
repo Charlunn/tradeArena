@@ -54,30 +54,31 @@ def new_record(room_id: str, seat_id: str | None, controller: str, kind: str,
 
 
 class DecisionStore:
-    def __init__(self, path: Path):
+    def __init__(self, path: Path, *, timeout: float = 30):
         self.path = path
+        self.timeout = timeout
 
     @contextmanager
     def _connect(self):
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        connection = sqlite3.connect(self.path, timeout=30)
-        connection.row_factory = sqlite3.Row
-        connection.execute("PRAGMA foreign_keys=ON")
-        connection.execute("""CREATE TABLE IF NOT EXISTS decisions (
-            id TEXT PRIMARY KEY, room_id TEXT NOT NULL, schema_version INTEGER NOT NULL,
-            seat_id TEXT, controller TEXT NOT NULL, kind TEXT NOT NULL,
-            recorded_at TEXT NOT NULL, trading_day TEXT, point INTEGER,
-            market_event_index INTEGER, observation_json TEXT NOT NULL,
-            intent_json TEXT NOT NULL, outcome_json TEXT NOT NULL, policy_json TEXT NOT NULL)""")
-        connection.execute("CREATE INDEX IF NOT EXISTS decisions_room_seat ON decisions(room_id, seat_id, recorded_at)")
-        connection.execute("""CREATE TABLE IF NOT EXISTS annotations (
-            id INTEGER PRIMARY KEY AUTOINCREMENT, decision_id TEXT NOT NULL REFERENCES decisions(id),
-            room_id TEXT NOT NULL, taxonomy_version TEXT NOT NULL, label_key TEXT NOT NULL,
-            label_value TEXT NOT NULL, source TEXT NOT NULL, annotator_id TEXT NOT NULL,
-            model_id TEXT, confidence REAL, rationale TEXT NOT NULL, created_at TEXT NOT NULL,
-            supersedes_id INTEGER REFERENCES annotations(id))""")
-        connection.execute("CREATE INDEX IF NOT EXISTS annotations_room_decision ON annotations(room_id, decision_id)")
+        connection = sqlite3.connect(self.path, timeout=self.timeout)
         try:
+            connection.row_factory = sqlite3.Row
+            connection.execute("PRAGMA foreign_keys=ON")
+            connection.execute("""CREATE TABLE IF NOT EXISTS decisions (
+                id TEXT PRIMARY KEY, room_id TEXT NOT NULL, schema_version INTEGER NOT NULL,
+                seat_id TEXT, controller TEXT NOT NULL, kind TEXT NOT NULL,
+                recorded_at TEXT NOT NULL, trading_day TEXT, point INTEGER,
+                market_event_index INTEGER, observation_json TEXT NOT NULL,
+                intent_json TEXT NOT NULL, outcome_json TEXT NOT NULL, policy_json TEXT NOT NULL)""")
+            connection.execute("CREATE INDEX IF NOT EXISTS decisions_room_seat ON decisions(room_id, seat_id, recorded_at)")
+            connection.execute("""CREATE TABLE IF NOT EXISTS annotations (
+                id INTEGER PRIMARY KEY AUTOINCREMENT, decision_id TEXT NOT NULL REFERENCES decisions(id),
+                room_id TEXT NOT NULL, taxonomy_version TEXT NOT NULL, label_key TEXT NOT NULL,
+                label_value TEXT NOT NULL, source TEXT NOT NULL, annotator_id TEXT NOT NULL,
+                model_id TEXT, confidence REAL, rationale TEXT NOT NULL, created_at TEXT NOT NULL,
+                supersedes_id INTEGER REFERENCES annotations(id))""")
+            connection.execute("CREATE INDEX IF NOT EXISTS annotations_room_decision ON annotations(room_id, decision_id)")
             with connection:
                 yield connection
         finally:

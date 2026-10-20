@@ -56,12 +56,6 @@ def commit(server, rid, candidate, accounts):
     pending.replace(root / 'pending.json')
     recover(server)
     # Pending evidence remains in the committed JSON if index insertion fails.
-    if candidate.pending_decisions:
-        try:
-            server.DecisionStore(server.ROOM_DATA / 'decisions.sqlite3').append(candidate.pending_decisions)
-        except Exception:
-            pass
-        else:
-            candidate.pending_decisions.clear()
+    server._index_room_decisions(rid, candidate, server.ROOM_DATA)
     server.ROOMS[rid] = candidate
     server.LIVE_EVENTS.publish(rid)
