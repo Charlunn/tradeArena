@@ -34,6 +34,8 @@ let browser;
  // Preparation opens automatically; UI waits observe published state, not a
  // hidden request to advance or manipulate the market.
  await admin.locator('#clock-end-trading').waitFor({state:'visible',timeout:45000});
+ await admin.locator('#clock-pause').click();
+ await admin.waitForFunction(()=>!document.querySelector('#clock-end-trading').disabled);
  await admin.locator('#clock-end-trading').click();
  await admin.locator('#manage-day').waitFor({state:'visible',timeout:120000});
  await admin.locator('#decision-panel summary').click();
