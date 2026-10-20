@@ -1,5 +1,6 @@
 """Isolated full-roster HTTP measurements; simulated clients, never site acceptance."""
 import argparse
+import hashlib
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack
 from datetime import date
@@ -29,6 +30,8 @@ def main():
     if a.output.exists():raise ValueError('refuse to overwrite existing evidence')
     sys.path.insert(0,str(source))
     from arena import server as api
+    assert Path(api.__file__).resolve().is_relative_to(source), "wrong production checkout"
+    from arena.engine_version import ENGINE_FINGERPRINT
     from arena.management import Management
     from arena.room import TrainingRoom, token_hash
     from arena.config import load_rules_for_date
@@ -145,6 +148,12 @@ def main():
             all_ids={r['id'] for r in DecisionStore(database).decisions(rid)}|{r['id'] for r in room.pending_decisions}
             assert len({x['id'] for x in indexed})==len(indexed)
             expected=record_digest(room)
+            financial=hashlib.sha256()
+            for rows in (room.physical.rows,room.interval_ledger,room.monthly_adjustment_ledger):
+                for row in rows:financial.update(json.dumps(row,sort_keys=True,default=str).encode())
+            for actor in sorted(room.settlements):
+                from dataclasses import asdict
+                for bill in room.settlements[actor]:financial.update(json.dumps([actor,asdict(bill)],sort_keys=True,default=str).encode())
             phase='cold_restore';started=perf_counter()
             restored=api.load_room(rid)
             cold_seconds=perf_counter()-started
@@ -165,6 +174,7 @@ def main():
                 return {'n':len(vals),'p50_seconds':vals[(len(vals)-1)//2],
                         'p95_seconds':vals[min(len(vals)-1,int(.95*len(vals)))],'max_seconds':max(vals)}
             report={'source_commit':subprocess.check_output(['git','rev-parse','HEAD'],cwd=source,text=True).strip(),
+                'engine_fingerprint':ENGINE_FINGERPRINT,'financial_digest':financial.hexdigest(),
                 'platform':platform.platform(),'python':platform.python_version(),'subjects':len(room.roster),
                 'clients':a.clients,'rounds':a.rounds,'sqlite_lease_seconds':a.lock_seconds,'build_seconds':build_seconds,
                 'normal':stats(waves),'contended':stats(contended),'login':stats(logins),'duplicates':stats(duplicate),

@@ -1,0 +1,113 @@
+name: Multiuser persistence acceptance
+on:
+  push:
+    branches: [perf/multiuser-persistence]
+permissions:
+  contents: read
+concurrency:
+  group: multiuser-persistence-verification
+  cancel-in-progress: true
+jobs:
+  paired-measurement:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: b4e7c9642f4e4c0718ce483bd19920d7866c404e
+          path: baseline
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13.5'
+      - name: Install pinned numerical dependencies
+        run: python -m pip install numpy==2.2.4 scipy==1.15.3
+      - name: Measure original enterprise source
+        run: python scripts/benchmark_multiuser_persistence.py --source-root baseline --output output/persistence-performance/baseline.json
+      - name: Measure performance candidate
+        run: python scripts/benchmark_multiuser_persistence.py --output output/persistence-performance/candidate.json
+      - name: Verify paired invariants and report timings
+        run: python scripts/compare_multiuser_persistence.py output/persistence-performance/baseline.json output/persistence-performance/candidate.json --output output/persistence-performance/comparison.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: persistence-performance
+          path: output/persistence-performance
+  full-regression:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13.5'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install pinned numerical dependencies
+        run: python -m pip install numpy==2.2.4 scipy==1.15.3
+      - name: Complete Python regression
+        run: |
+          New-Item -ItemType Directory -Force output/full-regression | Out-Null
+          python -m unittest discover -s tests -v 2>&1 | Tee-Object -FilePath output/full-regression/unittest.log
+          $result = $LASTEXITCODE
+          Get-Content output/full-regression/unittest.log -Tail 80
+          exit $result
+      - name: JavaScript control-flow regression
+        run: |
+          foreach ($testFile in Get-ChildItem tests/test_*.cjs) {
+            node $testFile.FullName *>> output/full-regression/javascript.log
+            if ($LASTEXITCODE -ne 0) {
+              Get-Content output/full-regression/javascript.log
+              exit $LASTEXITCODE
+            }
+          }
+          Get-Content output/full-regression/javascript.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: enterprise-full-regression
+          path: output/full-regression
+  verify:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13.5'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install pinned verification dependencies
+        run: |
+          python -m pip install numpy==2.2.4 scipy==1.15.3
+          npm install --no-save --package-lock=false playwright@1.62.1
+          npx playwright install chromium
+      - name: Economic and arrival regressions
+        run: python -m unittest tests.test_enterprise_decisions tests.test_npc_amendment_utility tests.test_arrival_budget tests.test_arrival_runtime -v
+      - name: Existing mixed-company and retailer browser journey
+        run: node tests/browser_portfolio_workflow.cjs
+      - name: NPC decision explanations in actual browser
+        run: node tests/browser_enterprise_decisions.cjs
+      - name: Full-roster live browser responsiveness
+        run: node tests/browser_live_scale.cjs
+      - name: Paired retail market behavior and exact replay
+        run: python tests/check_enterprise_market_behavior.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: enterprise-decision-evidence
+          path: |
+            output/enterprise-decisions-ui
+            output/portfolio-ui
+            output/live-scale-ui
+            output/enterprise-market-v3/*-report.json
+            output/enterprise-market-v3/comparison.json
