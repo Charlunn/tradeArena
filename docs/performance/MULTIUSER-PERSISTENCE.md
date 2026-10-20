@@ -97,3 +97,25 @@ Completed focused checks:24 existing persistence/receipt/clock tests and3 new
 real-SQLite outbox/receipt/restore/ack-ID/failed-publication tests. Final complete
 regression, browser and Windows paired results remain pending at this checkpoint;
 PR20 records the exact final source, CI and evidence when complete.
+
+## Browser finding in first candidate CI
+
+Run39397582326 at1f27376 passed its20 focused tests, mixed-company/retailer
+browser journey and sequential Windows performance job. The NPC-evidence browser
+journey failed: automatic panel loading overlapped the explicit report refresh;
+a later successful report response hid the evidence immediately after its button
+was clicked. Both report HTTP responses were200. The failure text and service log
+are retained. Final regression was still running when this finding was inspected.
+
+The repair accepts only the latest report response, keeps evidence visible only
+while its exact original record ID remains in the accepted report, and closes
+stale evidence when that ID disappears. Annotation selection is tracked separately
+from the visible evidence record. Four deterministic response-order tests pass;
+all61 JavaScript checks pass locally. The original browser visibility assertion
+is retained without retrying clicks or extending its timeout.
+
+scripts/verify_process_restart.py additionally launches a genuinely fresh service
+process over a disposable archived1350-entity world, measures readiness/login/202
+and eventual200, checks account-owned positions and the exact cursor, confirms
+archive bytes unchanged, then independently replays and verifies the complete
+economic digest after shutdown. It is not an OS filesystem-cache-cold measurement.

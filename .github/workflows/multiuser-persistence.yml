@@ -31,6 +31,8 @@ jobs:
         run: python scripts/benchmark_multiuser_persistence.py --cold-http --output output/persistence-performance/candidate.json
       - name: Verify paired invariants and report timings
         run: python scripts/compare_multiuser_persistence.py output/persistence-performance/baseline.json output/persistence-performance/candidate.json --output output/persistence-performance/comparison.json
+      - name: Verify fresh service process login and cold replay
+        run: python scripts/verify_process_restart.py --output output/persistence-performance/process-restart.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:

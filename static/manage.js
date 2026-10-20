@@ -16,6 +16,8 @@
   let assignPreview = [];
   let decisionReport;
   let selectedDecisionId;
+  let evidenceDecisionId;
+  let decisionReadSerial=0;
   const message = (text, error=false, leavingFeedback=false) => { if(isLeaving()&&!leavingFeedback)return; $('message').textContent = text; $('message').classList.toggle('error',error); };
   let trainingBusy=false;
   const clockButtons=['start-room','manage-ai','manage-tick','manage-day','manage-auction-clear','clock-pause','clock-resume','clock-step','clock-end-trading'];
@@ -386,8 +388,11 @@
   }
   async function loadDecisionReport(){
     const roomId=$('decision-room').value;if(!roomId)return;
+    const serial=++decisionReadSerial;
     const seat=$('decision-seat').value.trim();
-    decisionReport=await api(`/api/manage/decision-report?room_id=${encodeURIComponent(roomId)}${seat?`&seat_id=${encodeURIComponent(seat)}`:''}`);
+    const fresh=await api(`/api/manage/decision-report?room_id=${encodeURIComponent(roomId)}${seat?`&seat_id=${encodeURIComponent(seat)}`:''}`);
+    if(serial!==decisionReadSerial||isLeaving())return;
+    decisionReport=fresh;
     const {summary,subjects,recent}=decisionReport;
     $('decision-summary').innerHTML=`<span>决策证据 <b>${summary.total}</b> 条</span><span>真人 <b>${summary.by_controller.human||0}</b></span><span>策略 AI <b>${summary.by_controller.ai||0}</b></span><span>人工标注 <b>${summary.expert_annotations}</b></span><small>AI 来源为确定性策略；旧赛事若缺记录，不能反推当时的观察信息。</small>`;
     const matching=subjects.filter(row=>!seat||`${row.seat_id} ${row.name}`.toLowerCase().includes(seat.toLowerCase()));
@@ -395,7 +400,11 @@
     const actionNames={enterprise_assessment:'企业交易计划评估',enterprise_plan_blocked:'企业计划暂缓',enterprise_batch:'企业批量申报',enterprise_amendment:'企业调整委托',participation_selection:'活动池选择',quote_decision:'融合报价',seat_assignment:'主体分配',start:'开赛',orders:'真人挂单',cancel:'撤单','production-plan':'排产计划','generation-plan':'发电计划',curtail:'负荷压减',advance:'推进交易日',tick:'推进时钟','ai-round':'AI 报价轮次'};
     $('decision-body').innerHTML=recent.length?recent.map(row=>`<tr><td>${row.controller==='human'?'真人':row.controller==='ai'?'策略 AI':'管理操作'}</td><td>${safe(row.seat_id||'—')}</td><td>${safe(row.trading_day||'—')} / ${row.point??'—'}</td><td>${safe(actionNames[row.kind]||row.kind)}${row.intent.side?` · ${row.intent.side==='buy'?'买':'卖'}`:''}${row.intent.price!==undefined?` · 报价 ${safe(row.intent.price)}`:''}</td><td>${['enterprise_assessment','enterprise_plan_blocked'].includes(row.kind)?assessmentOutcome(row):row.outcome.accepted===true?'已执行':row.outcome.accepted===false?`已拒绝 · ${safe(row.outcome.reason_code||'')}`:row.outcome.selected===true?'入选':'未入选'}</td><td><button class="show-decision" type="button" data-id="${safe(row.id)}">证据</button><button class="review-decision" type="button" data-id="${safe(row.id)}">标注</button></td></tr>`).join(''):'<tr><td colspan="6">这场比赛暂无新格式的决策记录。</td></tr>';
     $('annotation-form').hidden=true;
-    $('decision-evidence').hidden=true;
+    if(!recent.some(row=>row.id===selectedDecisionId))selectedDecisionId=null;
+    if(!recent.some(row=>row.id===evidenceDecisionId)){
+      evidenceDecisionId=null;
+      $('decision-evidence').hidden=true;
+    }
   }
   $('decision-panel').ontoggle=async()=>{if($('decision-panel').open)try{await loadDecisionRooms();}catch(error){message(error.message);}};
   $('load-decisions').onclick=async()=>{try{await loadDecisionReport();}catch(error){message(error.message);}};
@@ -416,7 +425,7 @@
     const record=decisionReport.recent.find(row=>row.id===selectedDecisionId);
     if(e.target.matches('.show-decision')){
       const observation=record.observation,intent=record.intent,outcome=record.outcome;
-      const evidence=$('decision-evidence');evidence.hidden=false;
+      const evidence=$('decision-evidence');evidenceDecisionId=record.id;evidence.hidden=false;
       evidence.innerHTML=`<h3>决策证据 · ${safe(record.seat_id||'管理操作')}</h3><div class="evidence-grid"><div><b>决策前</b><p>交易日 ${safe(observation.trading_day)} · 第 ${observation.point??'—'} 点 · 市场事件序号 ${observation.market_event_index??'—'}</p><p>交割日 ${safe(observation.delivery_day||'—')} · 时段 ${observation.period??'—'} · 预测 ${observation.forecast_mwh??'—'} MWh · 持仓 ${observation.position_mwh??'—'} MWh</p><p>买卖盘口量 ${observation.book_depth_mwh?.buy??'—'} / ${observation.book_depth_mwh?.sell??'—'} MWh · 剩余操作 ${observation.actions_remaining??'—'}</p></div><div><b>动作与即时结果</b><p>${safe(record.kind==='enterprise_assessment'?'企业交易计划评估':record.kind==='enterprise_plan_blocked'?'企业计划暂缓':intent.action||record.kind)} ${intent.side?intent.side==='buy'?'买':'卖':''} ${intent.price??''} ${intent.quantity_mwh??''}</p><p>${['enterprise_assessment','enterprise_plan_blocked'].includes(record.kind)?assessmentOutcome(record):outcome.accepted===true?'已执行':outcome.accepted===false?'已拒绝':outcome.selected===true?'已入选':'未入选'}${outcome.reason_code&&!['enterprise_assessment','enterprise_plan_blocked'].includes(record.kind)?` · ${safe(outcome.reason_code)}`:''}${outcome.order_id?` · 订单 ${outcome.order_id}`:''}</p><p>来源 ${record.controller==='ai'?safe(record.policy.policy_id||'规则策略'):'真人操作'} · 观察口径 ${safe(observation.visibility||'系统状态')}</p></div></div><p class="evidence-note">成交与结算是事后结果，完整盘口和原始数据请下载赛事训练数据。</p>`;
       evidence.scrollIntoView({block:'nearest'});
     }else{$('annotation-target').textContent=`决策 ${selectedDecisionId}`;$('annotation-form').hidden=false;$('annotation-form').scrollIntoView({block:'nearest'});}
