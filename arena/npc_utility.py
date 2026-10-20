@@ -34,6 +34,8 @@ class HedgeObservation:
     fallback_reference_price: float | None = None
     min_contract_price: float = 0.0
     max_contract_price: float = 1.0
+    retail_mode: str | None = None
+    retail_rate_yuan_per_mwh: float = 0.0
 
 
 @dataclass(frozen=True)
@@ -71,6 +73,7 @@ def _validate(obs):
     scalars = (obs.quote_price, obs.quantity_limit_mwh,
                obs.working_same_side_mwh, obs.risk_aversion,
                obs.tail_probability, obs.minimum_quantity_mwh,
+               obs.retail_rate_yuan_per_mwh,
                obs.min_contract_price, obs.max_contract_price,
                *obs.contracts_mwh, *obs.contract_values_yuan)
     if any(not isfinite(x) for x in scalars):
@@ -80,6 +83,10 @@ def _validate(obs):
             obs.minimum_quantity_mwh <= 0 or obs.min_contract_price < 0 or
             not obs.min_contract_price <= obs.quote_price <= obs.max_contract_price):
         raise ValueError("invalid planning bounds")
+    if (obs.retail_mode not in {None, "fixed_price", "cost_plus"} or
+            obs.retail_rate_yuan_per_mwh < 0 or
+            (obs.retail_mode is not None and obs.subject_type != "user")):
+        raise ValueError("invalid retail objective")
     if obs.fallback_reference_price is not None and (
             not isfinite(obs.fallback_reference_price) or obs.fallback_reference_price < 0):
         raise ValueError("invalid fallback reference")
@@ -122,6 +129,7 @@ def _score_validated(obs, quantity_mwh, spot_rules):
     fallback = ({"price_yuan_per_kwh": obs.fallback_reference_price}
                 if obs.fallback_reference_price is not None else None)
     costs = []
+    operating_losses = []
     point_results = {}  # Per-call only: never share participant observations.
     for scenario in obs.scenarios:
         points = []
@@ -142,10 +150,28 @@ def _score_validated(obs, quantity_mwh, spot_rules):
             if not isfinite(row["total_yuan"]):
                 raise ValueError("nonfinite hypothetical settlement")
             points.append(row["total_yuan"])
-        costs.append((fsum(points), scenario.probability))
+        cost = fsum(points)
+        costs.append((cost, scenario.probability))
+        # Ordinary cost-plus procurement is passed through to represented
+        # customers. Zero-meter intervals cannot allocate procurement losses;
+        # those remain with the retailer, matching retail_contracts.statement.
+        # Fixed-price income varies with the same scenario's metered demand.
+        # Expected procurement cost remains the customer-service objective in
+        # both modes; a pass-through contract never rewards expensive buying.
+        loss = cost
+        if obs.retail_mode is not None:
+            income = fsum(max(0., meter) * obs.retail_rate_yuan_per_mwh
+                          for meter in scenario.meters_mwh)
+            passed_cost = (fsum(p for p, meter in zip(points, scenario.meters_mwh)
+                               if meter > 0)
+                           if obs.retail_mode == "cost_plus" else 0.)
+            loss = cost - passed_cost - income
+        operating_losses.append((loss, scenario.probability))
     mean = fsum(cost * probability for cost, probability in costs)
     tail = upper_tail_mean(costs, obs.tail_probability)
-    objective = mean + obs.risk_aversion * max(0.0, tail - mean)
+    loss_mean = fsum(loss * probability for loss, probability in operating_losses)
+    loss_tail = upper_tail_mean(operating_losses, obs.tail_probability)
+    objective = mean + obs.risk_aversion * max(0.0, loss_tail - loss_mean)
     if not all(isfinite(v) for v in (mean, tail, objective)):
         raise ValueError("nonfinite utility score")
     return HedgeChoice(quantity_mwh, mean, tail, objective, "hypothetical_fill")

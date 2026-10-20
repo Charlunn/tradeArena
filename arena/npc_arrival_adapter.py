@@ -9,8 +9,8 @@ from datetime import date, timedelta
 from .core import MarketError
 from .npc_beliefs import public_beliefs
 from .npc_arrivals import ArrivalQueue, attendance_times, preparation_delay, POINT, CLOSE
-from .npc_controller import _declaration, _revise_plan
-from .npc_schedule import EnterpriseState, profile_for
+from .npc_controller import _declaration, _revise_plan, assess_delivery_plan
+from .npc_schedule import EnterpriseState, profile_for_room
 from .npc_production import prepare_factory_plan
 
 
@@ -24,7 +24,7 @@ def initialize_day(room):
         return
     for actor_id in sorted(room._active_ai()):
         actor = room.participants[actor_id]
-        profile = profile_for(room.seed, actor_id, actor.kind)
+        profile = profile_for_room(room, actor_id)
         for index, at in enumerate(attendance_times(room.seed, room.trading_day, actor_id, profile)):
             event_id = f"{room.trading_day}:{actor_id}:attention:{index}"
             room.npc_arrival_queue.push(at, event_id, actor_id, "attention")
@@ -75,7 +75,7 @@ def drain(room, target, before_tie=None):
 
 def _attention(room, event):
     actor_id = event.actor_id
-    profile = profile_for(room.seed, actor_id, room.participants[actor_id].kind)
+    profile = profile_for_room(room, actor_id)
     state = room.npc_states.setdefault(actor_id, EnterpriseState(actor_id))
     if not state.attend(profile, room.trading_day, room.current_point):
         return 0
@@ -106,12 +106,11 @@ def _plan_day(room, event):
     if day.isoformat() in state.attempted_maturities or day not in _eligible(room):
         return
     remaining = room.rules.max_monthly_actions - room.market.actions_used(actor_id)
-    profile = profile_for(room.seed, actor_id, room.participants[actor_id].kind)
+    profile = profile_for_room(room, actor_id)
     if remaining <= 0 or room.npc_arrival_budgets[payload["budget"]] <= 0:
         return
     prepare_factory_plan(room, actor_id, day, profile, state)
-    orders = [order for hour in range(room.rules.periods_per_day)
-              if (order := _declaration(room, actor_id, day, hour, profile, remaining))]
+    orders = assess_delivery_plan(room, actor_id, day, profile, remaining)
     state.attempted_maturities.add(day.isoformat())
     if not orders:
         return

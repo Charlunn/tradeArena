@@ -10,7 +10,7 @@ from math import floor
 
 from .core import MarketError
 from .npc_beliefs import public_beliefs
-from .npc_schedule import EnterpriseState, profile_for
+from .npc_schedule import EnterpriseState, profile_for_room, policy_identity
 from .npc_utility import HedgeObservation, PriceLoadScenario, choose_hedge, score_hedge
 
 
@@ -28,27 +28,39 @@ def _trade_cash(room, actor, day, hour):
 
 
 def _declaration(room, actor_id, day, hour, profile, remaining, *, replacing=False, assessment=None):
+    if assessment is not None:
+        assessment.update(period=hour, reason="not_evaluated")
     actor = room.participants[actor_id]
+    retail = None
+    if actor.kind == "retailer":
+        from .retail_contracts import terms
+        retail = terms(getattr(room, "physical_options", {}).get("retail_contract"))
     planned = room.planned_meter_hourly(actor_id, day, hour)
     position = room._position(actor_id, day, hour)
     side = actor.side if actor.side in {"buy", "sell"} else "buy" if planned >= position else "sell"
     gap = max(0., planned - position) if side == "buy" else max(0., position - planned)
     if gap < .001:
+        if assessment is not None:
+            assessment["reason"] = "no_uncovered_exposure"
         return None
     own = [order for order in room.market.orders_for(day, hour)
            if order.agent_id == actor_id and order.status == "open" and order.side == side]
     working = 0. if replacing else sum(order.remaining_mwh for order in own)
     if gap - working < .001:
+        if assessment is not None:
+            assessment["reason"] = "covered_by_working_orders"
         return None
     published_reference = room._public_hour_price_reference(hour)
     public_belief = public_beliefs(room, day)[hour]
     reference = public_belief.reference
     uncertainty = public_belief.uncertainty
     # Stable participant-local belief, never a future realized market value.
-    digest = sha256(f"{room.seed}:{actor_id}:{day}:{hour}:belief".encode()).digest()
+    digest = sha256(f"{room.seed}:{policy_identity(room, actor_id)}:{day}:{hour}:belief".encode()).digest()
     belief = (int.from_bytes(digest[:8], "big") / (2**64 - 1) * 2 - 1) * uncertainty * .6
     reference = min(room.rules.spot_price_max, max(room.rules.spot_price_min, reference + belief))
     premium = profile.risk_aversion * uncertainty
+    if retail and retail["mode"] == "cost_plus":
+        premium = 0.  # No own procurement-price risk premium on passed costs.
     # A reservation is a walk-away bound, not the actual quote. Leave half the
     # risk budget as economic surplus; utility must still approve the whole plan.
     quote = reference + (premium * .5 if side == "buy" else -premium * .5)
@@ -76,20 +88,75 @@ def _declaration(room, actor_id, day, hour, profile, remaining, *, replacing=Fal
         minimum_quantity_mwh=min(1., max(.001, (gap - working) * .01)),
         fallback_reference_price=estimated_contract_reference,
         min_contract_price=0.0,
-        max_contract_price=room.rules.fusion_price_max)
+        max_contract_price=room.rules.fusion_price_max,
+        retail_mode=retail["mode"] if retail else None,
+        retail_rate_yuan_per_mwh=retail["rate_yuan_per_mwh"] if retail else 0.)
     choice = choose_hedge(observation, room.spot_rules, actions_remaining=remaining)
     if assessment is not None:
-        assessment.update(observation=observation, choice=choice, public_belief=public_belief.export())
+        assessment.update(observation=observation, choice=choice,
+                          reason=choice.reason, public_belief=public_belief.export())
     quantity = floor((choice.quantity_mwh + 1e-10) * 1000) / 1000
     if quantity < observation.minimum_quantity_mwh:
+        if assessment is not None and choice.quantity_mwh > 0:
+            assessment["reason"] = "below_quantity_precision"
         return None
     if not replacing:
         try:
             room._validate_position(actor_id, side, day, hour, quantity)
         except MarketError:
+            if assessment is not None:
+                assessment["reason"] = "position_limit_rejected"
             return None
+    if assessment is not None:
+        assessment["reason"] = "proposed_order"
     return {"delivery_day": day, "period": hour, "side": side,
             "price": price, "quantity_mwh": quantity}
+
+
+def assess_delivery_plan(room, actor_id, day, profile, remaining):
+    """One bounded diagnostic per assessed date, including deliberate no-order.
+
+    Evidence describes hypothetical fills, never realized profits or confidence
+    about future spot prices. Private numeric forecasts stay in the own-actor
+    evidence boundary. Counts sum to the actual number of assessed periods.
+    """
+    orders, reasons = [], {}
+    expected_gain = 0.
+    for hour in range(room.rules.periods_per_day):
+        assessment = {}
+        order = _declaration(room, actor_id, day, hour, profile, remaining,
+                             assessment=assessment)
+        reason = assessment["reason"]
+        reasons[reason] = reasons.get(reason, 0) + 1
+        if order:
+            orders.append(order)
+            obs = assessment["observation"]
+            if getattr(room, "record_decisions", False):
+                baseline = score_hedge(obs, 0., room.spot_rules)
+                choice = assessment["choice"]
+                if baseline.objective_yuan is not None and choice.objective_yuan is not None:
+                    expected_gain += baseline.objective_yuan - choice.objective_yuan
+    actor = room.participants[actor_id]
+    retail = None
+    if actor.kind == "retailer":
+        from .retail_contracts import terms
+        retail = terms(getattr(room, "physical_options", {}).get("retail_contract"))
+    room.trace(actor_id, "ai", "enterprise_assessment",
+        {"trading_day": room.trading_day.isoformat(), "point": room.current_point,
+         "actions_remaining": remaining},
+        {"delivery_day": day.isoformat(), "proposed_periods": len(orders)},
+        {"reason_counts": reasons,
+         "reason_code": ("proposed_order" if orders else
+                         next(iter(reasons)) if len(reasons) == 1 else "mixed_no_order_reasons"),
+         "proposed_quantity_mwh": sum(order["quantity_mwh"] for order in orders),
+         "hypothetical_objective_improvement_yuan": round(expected_gain, 4),
+         "execution_confirmed": False},
+        {"policy_id": "enterprise-decisions-v2", "company_id": policy_identity(room, actor_id),
+         "attention": profile.attention, "risk_aversion": profile.risk_aversion,
+         "retail_contract": retail,
+         "objective": "expected_procurement_cost_plus_own_loss_tail" if retail
+                      else "expected_settlement_cost_plus_loss_tail"})
+    return orders
 
 
 def _revise_plan(room, actor_id, eligible, profile, state, remaining):
@@ -246,7 +313,7 @@ def run_enterprise_actor(room, actor_id, eligible):
     """
     placed = 0
     actor = room.participants[actor_id]
-    profile = profile_for(room.seed, actor_id, actor.kind)
+    profile = profile_for_room(room, actor_id)
     state = room.npc_states.setdefault(actor_id, EnterpriseState(actor_id))
     if not state.attend(profile, room.trading_day, room.current_point):
         return 0
@@ -260,8 +327,7 @@ def run_enterprise_actor(room, actor_id, eligible):
     for day in state.select_maturities(eligible, remaining, profile.reserve_actions):
         if declaration_budget <= 0:
             break
-        orders = [order for hour in range(room.rules.periods_per_day)
-                  if (order := _declaration(room, actor_id, day, hour, profile, remaining))]
+        orders = assess_delivery_plan(room, actor_id, day, profile, remaining)
         state.attempted_maturities.add(day.isoformat())
         if not orders:
             continue

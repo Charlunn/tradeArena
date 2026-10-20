@@ -71,23 +71,28 @@ def _limits(room):
 def _npc_bids(room, limits):
     """One independent sealed plan per actor; never reads any bids."""
     from .npc_beliefs import public_beliefs
-    from .npc_schedule import profile_for
+    from .npc_schedule import profile_for_room, policy_identity
     from .npc_utility import HedgeObservation,PriceLoadScenario,choose_hedge
     from datetime import date
     ps=products(room); beliefs={p['month']:public_beliefs(room,date.fromisoformat(p['dates'][0])) for p in ps if p['hour']==0}
     plans={}
     for actor in sorted(limits):
         if room.seats[actor].is_human or not room.npc_enabled:continue
-        participant=room.participants[actor];profile=profile_for(room.seed,actor,participant.kind)
+        participant=room.participants[actor];profile=profile_for_room(room,actor)
+        retail=None
+        if participant.kind=='retailer':
+            from .retail_contracts import terms
+            retail=terms(room.physical_options.get('retail_contract'))
         side=side_for(room,actor);sign=1 if side=='buy' else -1
         rows={}
         for p in ps:
             cap=limits[actor][p['id']]
             if not cap:continue
             n=len(p['dates']);belief=beliefs[p['month']][p['hour']]
-            digest=int.from_bytes(sha256(f'{room.seed}:{actor}:{p["id"]}:sealed-belief'.encode()).digest()[:8],'big')/(2**64-1)
+            digest=int.from_bytes(sha256(f'{room.seed}:{policy_identity(room,actor)}:{p["id"]}:sealed-belief'.encode()).digest()[:8],'big')/(2**64-1)
             reference=min(room.rules.spot_price_max,max(room.rules.spot_price_min,belief.reference+(digest*2-1)*belief.uncertainty*.6))
-            quote=min(room.rules.fusion_price_max,max(room.rules.fusion_price_min,reference+sign*profile.risk_aversion*belief.uncertainty*.5))
+            premium=0. if retail and retail['mode']=='cost_plus' else profile.risk_aversion*belief.uncertainty*.5
+            quote=min(room.rules.fusion_price_max,max(room.rules.fusion_price_min,reference+sign*premium))
             ticks=round(quote*1_000_000);quote=ticks/1_000_000
             # Score a representative hour, then scale the chosen cover to the
             # announced dates. This is a declared approximation, not monthly RL.
@@ -99,7 +104,9 @@ def _npc_bids(room, limits):
             obs=HedgeObservation(side,subject,(0.,)*4,(0.,)*4,scenarios,quote,cap/n,
                 risk_aversion=profile.risk_aversion,minimum_quantity_mwh=1/n,
                 fallback_reference_price=min(room.rules.fusion_price_max,max(room.rules.fusion_price_min,reference)),
-                min_contract_price=room.rules.fusion_price_min,max_contract_price=room.rules.fusion_price_max)
+                min_contract_price=room.rules.fusion_price_min,max_contract_price=room.rules.fusion_price_max,
+                retail_mode=retail['mode'] if retail else None,
+                retail_rate_yuan_per_mwh=retail['rate_yuan_per_mwh'] if retail else 0.)
             choice=choose_hedge(obs,room.spot_rules,actions_remaining=1)
             quantity=min(cap,math.floor(choice.quantity_mwh*n+1e-9))
             if quantity>0:rows[p['id']]={'quantity_mwh':quantity,'price_ticks':ticks}

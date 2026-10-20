@@ -28,6 +28,25 @@ def profile_for(seed: int, actor_id: str, kind: str) -> EnterpriseProfile:
                              4 if attention == "active" else 10, rng.randrange(4))
 
 
+def policy_identity(room, actor_id):
+    """One firm preference identity; settlement and execution remain per unit.
+
+    The immutable ownership registry does not grant access to unrelated actors.
+    Cache only identity strings on this room, never private decision observations.
+    """
+    portfolios = getattr(room, "generation_portfolios", {})
+    if not hasattr(room, "_npc_company_ids"):
+        room._npc_company_ids = {
+            unit: company.id for company in portfolios.values()
+            for unit in company.unit_ids}
+    return room._npc_company_ids.get(actor_id, actor_id)
+
+
+def profile_for_room(room, actor_id):
+    return profile_for(room.seed, policy_identity(room, actor_id),
+                       room.participants[actor_id].kind)
+
+
 @dataclass
 class EnterpriseState:
     actor_id: str

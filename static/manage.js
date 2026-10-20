@@ -378,6 +378,11 @@
     $('decision-room').innerHTML=result.rooms.map(room=>`<option value="${safe(room.id)}" ${room.current?'selected':''}>${safe(room.start_day)} · ${safe(room.id)}${room.current?' · 当前':''}</option>`).join('');
     if(result.rooms.length)await loadDecisionReport();else $('decision-summary').textContent='尚无赛事记录。';
   }
+  function assessmentOutcome(row){
+    const labels={proposed_order:'拟申报',no_uncovered_exposure:'无未覆盖敞口',covered_by_working_orders:'已有挂单占用',no_economic_improvement:'无预期收益改善',quota_exhausted:'操作次数不足',missing_reference:'参考信息不足',below_quantity_precision:'不足最小电量精度',position_limit_rejected:'超出可申报范围'};
+    const counts=row.outcome.reason_counts||{};
+    return Object.entries(counts).map(([key,count])=>`${safe(labels[key]||key)} ${safe(count)}个时段`).join('；')+' · 评估不等于成交';
+  }
   async function loadDecisionReport(){
     const roomId=$('decision-room').value;if(!roomId)return;
     const seat=$('decision-seat').value.trim();
@@ -386,8 +391,8 @@
     $('decision-summary').innerHTML=`<span>决策证据 <b>${summary.total}</b> 条</span><span>真人 <b>${summary.by_controller.human||0}</b></span><span>策略 AI <b>${summary.by_controller.ai||0}</b></span><span>人工标注 <b>${summary.expert_annotations}</b></span><small>AI 来源为确定性策略；旧赛事若缺记录，不能反推当时的观察信息。</small>`;
     const matching=subjects.filter(row=>!seat||`${row.seat_id} ${row.name}`.toLowerCase().includes(seat.toLowerCase()));
     $('subject-analysis').innerHTML=`<p>主体表现（显示 ${Math.min(40,matching.length)} / ${matching.length}，按主体编号筛选）</p><table><thead><tr><th>主体</th><th>来源</th><th>决策记录</th><th>委托</th><th>成交次数</th><th>成交电量 MWh</th><th>模拟结算 元</th></tr></thead><tbody>${matching.slice(0,40).map(row=>`<tr><td>${safe(row.name)}<small> ${safe(row.seat_id)}</small></td><td>${row.controller==='human'?'真人':'策略 AI'}</td><td>${row.decision_records}</td><td>${row.orders}</td><td>${row.trades}</td><td>${row.traded_mwh}</td><td>${row.simulated_settlement_yuan}</td></tr>`).join('')}</tbody></table>`;
-    const actionNames={participation_selection:'活动池选择',quote_decision:'融合报价',seat_assignment:'主体分配',start:'开赛',orders:'真人挂单',cancel:'撤单','production-plan':'排产计划','generation-plan':'发电计划',curtail:'负荷压减',advance:'推进交易日',tick:'推进时钟','ai-round':'AI 报价轮次'};
-    $('decision-body').innerHTML=recent.length?recent.map(row=>`<tr><td>${row.controller==='human'?'真人':row.controller==='ai'?'策略 AI':'管理操作'}</td><td>${safe(row.seat_id||'—')}</td><td>${safe(row.trading_day||'—')} / ${row.point??'—'}</td><td>${safe(actionNames[row.kind]||row.kind)}${row.intent.side?` · ${row.intent.side==='buy'?'买':'卖'}`:''}${row.intent.price!==undefined?` · 报价 ${safe(row.intent.price)}`:''}</td><td>${row.outcome.accepted===true?'已执行':row.outcome.accepted===false?`已拒绝 · ${safe(row.outcome.reason_code||'')}`:row.outcome.selected===true?'入选':'未入选'}</td><td><button class="show-decision" type="button" data-id="${safe(row.id)}">证据</button><button class="review-decision" type="button" data-id="${safe(row.id)}">标注</button></td></tr>`).join(''):'<tr><td colspan="6">这场比赛暂无新格式的决策记录。</td></tr>';
+    const actionNames={enterprise_assessment:'企业交易计划评估',enterprise_batch:'企业批量申报',enterprise_amendment:'企业调整委托',participation_selection:'活动池选择',quote_decision:'融合报价',seat_assignment:'主体分配',start:'开赛',orders:'真人挂单',cancel:'撤单','production-plan':'排产计划','generation-plan':'发电计划',curtail:'负荷压减',advance:'推进交易日',tick:'推进时钟','ai-round':'AI 报价轮次'};
+    $('decision-body').innerHTML=recent.length?recent.map(row=>`<tr><td>${row.controller==='human'?'真人':row.controller==='ai'?'策略 AI':'管理操作'}</td><td>${safe(row.seat_id||'—')}</td><td>${safe(row.trading_day||'—')} / ${row.point??'—'}</td><td>${safe(actionNames[row.kind]||row.kind)}${row.intent.side?` · ${row.intent.side==='buy'?'买':'卖'}`:''}${row.intent.price!==undefined?` · 报价 ${safe(row.intent.price)}`:''}</td><td>${row.kind==='enterprise_assessment'?assessmentOutcome(row):row.outcome.accepted===true?'已执行':row.outcome.accepted===false?`已拒绝 · ${safe(row.outcome.reason_code||'')}`:row.outcome.selected===true?'入选':'未入选'}</td><td><button class="show-decision" type="button" data-id="${safe(row.id)}">证据</button><button class="review-decision" type="button" data-id="${safe(row.id)}">标注</button></td></tr>`).join(''):'<tr><td colspan="6">这场比赛暂无新格式的决策记录。</td></tr>';
     $('annotation-form').hidden=true;
     $('decision-evidence').hidden=true;
   }
