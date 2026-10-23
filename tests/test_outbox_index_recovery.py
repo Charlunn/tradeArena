@@ -58,6 +58,8 @@ def exercise(self, mode, phase):
     self.assertEqual(hashlib.sha256(archive.read_bytes()).hexdigest(), marker['archive_sha256'])
     archived = json.loads(archive.read_text(encoding='utf-8'))
     self.assertEqual(archived['pending_decisions'], marker['outbox_originals'])
+    shutil.copyfile(archive, self.root / 'index-boundary-archive.json')
+    shutil.copyfile(api.ROOM_DATA / 'decisions.sqlite3', self.root / 'index-boundary.sqlite3')
     expected = indexed_prior + marker['outbox_originals']
     self.assertEqual(len(expected), 3)
     self.assertEqual(len({r['id'] for r in expected}), 3)
@@ -110,6 +112,8 @@ def exercise(self, mode, phase):
         shutil.copytree(api.ROOM_DATA, target / 'rooms', dirs_exist_ok=True)
         for p in self.root.glob('*.log'): shutil.copyfile(p, target / p.name)
         shutil.copyfile(self.root / 'index-marker.json', target / 'index-marker.json')
+        for name in ('index-boundary-archive.json', 'index-boundary.sqlite3'):
+            shutil.copyfile(self.root / name, target / name)
 
 
 def case(mode, phase):
