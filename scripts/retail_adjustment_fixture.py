@@ -26,10 +26,11 @@ def sample(room):
 
 
 def oracle(room,rows):
-    raw={c:[] for c in CLIENTS};original={c:[] for c in CLIENTS};adjustment={c:[] for c in CLIENTS};meters={c:[] for c in CLIENTS}
+    clients=tuple(room.participants[RETAILER].client_ids)
+    raw={c:[] for c in clients};original={c:[] for c in clients};adjustment={c:[] for c in clients};meters={c:[] for c in clients}
     for physical,bill in zip(room.physical.settlement_rows(),rows):
-        total=fsum(max(0.,physical['meters_mwh'][c]) for c in CLIENTS)
-        for c in CLIENTS:
+        total=fsum(max(0.,physical['meters_mwh'][c]) for c in clients)
+        for c in clients:
             meter=max(0.,physical['meters_mwh'][c]);meters[c].append(meter)
             if total:
                 share=meter/total;raw[c].append(bill['cash_yuan']*share);original[c].append(bill['original_cash_yuan']*share);adjustment[c].append(bill['settlement_adjustment_yuan']*share)
