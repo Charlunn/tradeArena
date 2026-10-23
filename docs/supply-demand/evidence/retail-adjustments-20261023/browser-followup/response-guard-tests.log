@@ -1,0 +1,10 @@
+✔ captures the actual managed retail snapshot and rejects recovering/foreign rooms (0.990638ms)
+✔ a successful legacy endpoint is not the workbench request (0.152371ms)
+ℹ tests 2
+ℹ suites 0
+ℹ pass 2
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 7.040096

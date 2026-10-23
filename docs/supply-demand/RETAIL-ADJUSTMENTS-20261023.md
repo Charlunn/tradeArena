@@ -115,3 +115,34 @@ LAN/multi-person operation. Pending references and current known energy margin
 must not be labeled fully settled net profit. Cross-runtime archive interchange
 and empirical market calibration remain unaccepted; history's cold outliers are
 still unexplained. All timings describe validation workload, not a speedup.
+
+## Browser closeout checkpoint
+
+The first4104adb verify attempt failed at the existing portfolio fixture's first
+login navigation (`ERR_NO_BUFFER_SPACE`), before any new retail page. Its server
+logged9requests, ending with a successful loginPOST; no manageGET or SSE request
+was recorded. The blank screenshot and failed artifact12501020865 are retained.
+Historical Windows process/socket counters were not collected; no unique cause
+or environment attribution is claimed. A bounded Linux HTTP probe on that same
+full fixture succeeded for two users:2–3threads,5FDs,25–31MBsampledRSS. This is
+neither peak sampling nor the failed Windows browser's resource evidence.
+
+`gh2.46.0` folds HTTP403 into `job...cannot be rerun`, without the response body.
+There was no auto-review rejection or explicit missing-permission message.
+Read-only installation metadata confirmed existing Actions-write access. After
+the run reached terminal state, the same CLI identity and same official endpoint
+returned201, starting attempt2 at the identical commit. No new authorization,
+connector switch, security setting or access expansion occurred. The earlier
+request for another user approval was an overinterpretation of the generic error.
+Its exact first service-side403reason remains unavailable.
+
+Attempt2 passed all five existing browser journeys without reproducing the
+first login fault. It then exposed a new **test adapter** error: the retail
+workbench calls `/api/world?view=enterprise&room_id=retailui0001`, not the legacy
+`/api/world/rooms/...` endpoint the new test waited for. Server logs prove the
+real managed calls returned200. The response guard now selects that exact path,
+room and200status, rejecting202/403, foreign rooms and legacy endpoints. Two
+pure guard regressions passed; all JavaScript controls total63passes. Original
+30second waits, money assertions, refresh-idempotence checks and sandbox are
+unchanged. Failure screenshots are retained before contexts close. This
+checkpoint requires fresh final-head CI, not another assertion-free rerun.

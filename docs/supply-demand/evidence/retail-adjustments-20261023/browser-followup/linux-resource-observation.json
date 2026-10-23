@@ -1,0 +1,129 @@
+{
+  "passed": true,
+  "fixture": "unchanged full1350-subject portfolio/selection fixture",
+  "samples": [
+    {
+      "stage": "bootstrap-ready",
+      "process": {
+        "VmPeak": "263972 kB",
+        "VmHWM": "25492 kB",
+        "VmRSS": "25492 kB",
+        "Threads": "2",
+        "open_fd_count": 5
+      },
+      "tcp_state_rows_for_fixture_port": {
+        "0A": 1,
+        "06": 6
+      }
+    },
+    {
+      "stage": "chooser1-after-login",
+      "process": {
+        "VmPeak": "263972 kB",
+        "VmHWM": "25536 kB",
+        "VmRSS": "25536 kB",
+        "Threads": "2",
+        "open_fd_count": 5
+      },
+      "tcp_state_rows_for_fixture_port": {
+        "0A": 1,
+        "06": 8
+      }
+    },
+    {
+      "stage": "chooser1-after-manage-overview",
+      "process": {
+        "VmPeak": "276296 kB",
+        "VmHWM": "31512 kB",
+        "VmRSS": "31512 kB",
+        "Threads": "3",
+        "open_fd_count": 5
+      },
+      "tcp_state_rows_for_fixture_port": {
+        "0A": 1,
+        "06": 12
+      }
+    },
+    {
+      "stage": "chooser2-after-login",
+      "process": {
+        "VmPeak": "276296 kB",
+        "VmHWM": "31512 kB",
+        "VmRSS": "31512 kB",
+        "Threads": "3",
+        "open_fd_count": 5
+      },
+      "tcp_state_rows_for_fixture_port": {
+        "0A": 1,
+        "06": 14
+      }
+    },
+    {
+      "stage": "chooser2-after-manage-overview",
+      "process": {
+        "VmPeak": "276296 kB",
+        "VmHWM": "31512 kB",
+        "VmRSS": "31512 kB",
+        "Threads": "3",
+        "open_fd_count": 5
+      },
+      "tcp_state_rows_for_fixture_port": {
+        "0A": 1,
+        "06": 16
+      }
+    }
+  ],
+  "requests": [
+    {
+      "path": "/api/manage/bootstrap",
+      "status": 200,
+      "seconds": 0.0014162799998302944
+    },
+    {
+      "path": "/login",
+      "status": 200,
+      "seconds": 0.0007854070026951376
+    },
+    {
+      "path": "/api/manage/login",
+      "status": 200,
+      "seconds": 0.03622612199978903
+    },
+    {
+      "path": "/manage",
+      "status": 200,
+      "seconds": 0.000968803000432672
+    },
+    {
+      "path": "/api/manage/overview",
+      "status": 202,
+      "seconds": 0.009089183000469347
+    },
+    {
+      "path": "/api/manage/overview",
+      "status": 200,
+      "seconds": 0.09242319999975734
+    },
+    {
+      "path": "/login",
+      "status": 200,
+      "seconds": 0.0010146630011149682
+    },
+    {
+      "path": "/api/manage/login",
+      "status": 200,
+      "seconds": 0.03654829999868525
+    },
+    {
+      "path": "/manage",
+      "status": 200,
+      "seconds": 0.0021161570002732333
+    },
+    {
+      "path": "/api/manage/overview",
+      "status": 200,
+      "seconds": 0.1120549810002558
+    }
+  ],
+  "limits": "Linux HTTP/process probes, not Windows Chromium sockets, not peak sampling; cannot reconstruct failed runner counters or prove cause of ERR_NO_BUFFER_SPACE."
+}
