@@ -11,6 +11,9 @@ synthetic, seven participants with two represented retail customers. NPC is off
 in the focused fixture; existing NPC/storage and long-accounting regressions
 remain separate. The seed73 fixture starts October28, trades October31 delivery
 from October29, and closes October at its final interval when required.
+The focused fixture explicitly configures a three-declaration monthly budget
+to reach a valid different-key conflict without hundreds of setup requests;
+the normal training rule is700 and is not modified in production.
 
 ## Boundary and independent evidence
 
@@ -45,8 +48,9 @@ case, the original request key returns the committed receipt with replay=true;
 for the before-save control it first commits with replay=false. Further original
 retries preserve order IDs, trade count, action use, receipt command count and
 the complete account. Same-key changed intent is rejected400. A different key
-with an incompatible opposite-direction request is also rejected400, without
-charging or being silently coalesced into the prior receipt.
+with the same otherwise legal buy is a new intent: it encounters the exhausted
+monthly action quota (or closed delivery window after rollover), returns400
+with that explicit reason, and neither charges nor returns the prior receipt.
 
 Progression uses its original revision/cursor rather than a trading receipt.
 After-save retry is409; before-save retry is200 exactly once and later retry409.

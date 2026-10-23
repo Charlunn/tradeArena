@@ -1,5 +1,6 @@
 """Process-loss acceptance, local virtual data and test-created children only."""
 from datetime import date
+from dataclasses import replace
 import hashlib
 import json
 import os
@@ -59,6 +60,10 @@ class UnknownOutcomeHttpTests(boundary.RetailHttpBoundaryTests):
     def exercise_unknown(self, mode, trigger, phase):
         self.prepare(mode)
         room = api.ROOMS[self.rid]
+        # Explicit test-only tight quota. The base training rule allows700;
+        # never infer exhaustion from a fourth declaration under that rule.
+        room.rules = replace(room.rules, max_monthly_actions=3)
+        room.market.rules = room.rules
         # The new human buy will match this resting test offer, not merely add
         # a quote; quotas, trade quantity and durable receipt are all inspected.
         room.submit('gen_thermal_001', 'sell', date(2026, 10, 31), 8, .08, .001)
@@ -91,15 +96,18 @@ class UnknownOutcomeHttpTests(boundary.RetailHttpBoundaryTests):
         shutil.copyfile(archive, self.root / 'baseline-archive.json')
         self.assertEqual(self.launch_child(phase, trigger), before)
         child_pid = self.process.pid
-        with self.assertRaises((ConnectionError, URLError)):
+        with self.assertRaises((ConnectionError, URLError)) as lost_response:
             self.request('/' + trigger + '?view=enterprise' if trigger == 'orders'
                          else '/advance?view=organizer', body,
                          'buyer' if trigger == 'orders' else 'organizer')
         self.close_child(73)
+        transport_error = {'type': type(lost_response.exception).__name__,
+                           'message': str(lost_response.exception)}
         marker = json.loads((self.root / 'boundary-marker.json').read_text(encoding='utf-8'))
         self.assertEqual(marker['pid'], child_pid)
         self.assertEqual(marker['phase'], phase)
-        self.assertEqual(marker['archive_sha256'], hashlib.sha256(archive.read_bytes()).hexdigest())
+        independently_read_hash = hashlib.sha256(archive.read_bytes()).hexdigest()
+        self.assertEqual(marker['archive_sha256'], independently_read_hash)
         self.assertEqual(marker['old_archive_sha256'], baseline_hash)
         shutil.copyfile(archive, self.root / 'post-exit-archive.json')
         # Independent parent inspection after actual child exit. No same-process
@@ -137,11 +145,15 @@ class UnknownOutcomeHttpTests(boundary.RetailHttpBoundaryTests):
         conflict_code, conflict_body = self.request('/orders', same_key_conflict)
         self.assertEqual(conflict_code, 400, conflict_body)
         self.assertIn('different trading intent', conflict_body['error'])
-        # A different key is not silently coalesced with the old intent. This
-        # opposite-direction request conflicts with the existing actor position
-        # (or the closed delivery window after rollover), and must not charge.
-        different_key = {**order, 'request_id': 'unknown-outcome-request-0002', 'side': 'sell'}
-        self.assertEqual(self.request('/orders', different_key)[0], 400)
+        # A different key is a new intent, not an acknowledgement retry. The
+        # otherwise legal buy hits the exhausted monthly quota (or the closed
+        # delivery window after rollover); it cannot return the old receipt.
+        different_key = {**order, 'request_id': 'unknown-outcome-request-0002'}
+        new_code, new_body = self.request('/orders', different_key)
+        self.assertEqual(new_code, 400, new_body)
+        if trigger == 'orders': self.assertIn('monthly action limit reached', new_body['error'])
+        else: self.assertIn('delivery day must be D+2', new_body['error'])
+        self.assertNotIn('request_receipt', new_body)
         if trigger == 'advance':
             self.assertEqual(self.request('/advance', body, 'organizer')[0], 409)
         self.assertEqual(self.read(), once)
@@ -174,6 +186,9 @@ class UnknownOutcomeHttpTests(boundary.RetailHttpBoundaryTests):
             target = Path(output) / f'{mode}-{trigger}-{phase}'; target.mkdir(parents=True, exist_ok=True)
             (target / 'report.json').write_text(json.dumps({'passed': True, 'mode': mode,
                 'trigger': trigger, 'phase': phase, 'marker': marker, 'before': before,
+                'created_child_pid': child_pid, 'observed_child_exit_code': 73,
+                'transport_error': transport_error,
+                'independently_read_post_exit_sha256': independently_read_hash,
                 'after': once, 'requests': self.requests, 'final_business': final_state,
                 'receipt': receipt, 'original_prefix': original,
                 'actions_digest': digest(final.market._actions.items()),
