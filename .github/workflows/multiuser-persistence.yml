@@ -224,3 +224,39 @@ jobs:
             output/compact-risk
             output/enterprise-market-v3/*-report.json
             output/enterprise-market-v3/comparison.json
+  same-archive-diagnosis:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 25eb31a4e4d02372beba94c48bde3b5a15f50d75
+          path: diagnosis-baseline
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13.5'
+      - name: Install existing pinned numerical dependencies
+        run: python -m pip install numpy==2.2.4 scipy==1.15.3
+      - name: Validate telemetry integrity helpers
+        run: python -m unittest tests.test_recovery_observer -v
+      - name: Frozen archive balanced ABBA with observer overhead controls
+        run: python scripts/diagnose_same_archive.py run --baseline diagnosis-baseline --output output/same-archive-diagnosis --cycles 2
+      - name: Preserve all samples and attribute complete equivalent recovery
+        run: python scripts/analyze_same_archive.py output/same-archive-diagnosis --output output/same-archive-diagnosis/summary.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: same-archive-diagnosis
+          path: |
+            output/same-archive-diagnosis/results.json
+            output/same-archive-diagnosis/progress.json
+            output/same-archive-diagnosis/summary.json
+            output/same-archive-diagnosis/*/manifest.json
+            output/same-archive-diagnosis/*/result.json
+            output/same-archive-diagnosis/*/profile.json
+            output/same-archive-diagnosis/*/service.log
+            output/same-archive-diagnosis/*/template/rooms/*.json
