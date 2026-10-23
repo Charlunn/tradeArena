@@ -524,6 +524,9 @@ class TrainingRoom:
 
     def _forecast(self, seat_id: str, day: date, period: int) -> float:
         row = self.participants[seat_id]
+        if row.kind == 'generator' and row.archetype == 'hydro':
+            points = self.physical.planned_hydro_points(seat_id,day,period,self.generation_plans)
+            return floor(fsum(points)*10000)/10000
         value = self.physical.forecast_hourly(row, day, period)
         if row.kind == "generator": value *= self.generation_plans.get((row.id, day), 1.)
         return round(value, 4)
@@ -552,7 +555,9 @@ class TrainingRoom:
         Contract quantities/cash continue to split equally in settlement.
         """
         row = self.participants[seat_id]
-        points = list(self.physical.forecast_meter_points(row,day,period))
+        points = ([-p for p in self.physical.planned_hydro_points(seat_id,day,period,self.generation_plans)]
+                  if row.kind == 'generator' and row.archetype == 'hydro' else
+                  list(self.physical.forecast_meter_points(row,day,period)))
         total = self._forecast(seat_id,day,period)
         if row.kind == 'generator':
             total = -total

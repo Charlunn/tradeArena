@@ -6,7 +6,7 @@ only issued weather; contractual positions never enter physical dispatch.
 from copy import deepcopy
 from datetime import timedelta
 from hashlib import sha256
-from math import exp, isfinite, pi, sin
+from math import exp, floor, fsum, isfinite, pi, sin
 from random import Random
 from .solar_geometry import solar_shape
 from .compact_records import CompactSequence, RecordRange, physical_summary, immutable_record
@@ -79,6 +79,7 @@ class PhysicalWorld:
             raise ValueError('unknown physical scenario')
         self.dt = .25; self.step = 0; self.cloud = .35; self.wind_factor = .4
         self.rows = CompactSequence(cache_size=96); self.events = []; self._forecast_vintages = {}; self._production_cache = {}
+        self._hydro_projection_cache = {}
         self._day_rows = {}; self._daily_tasks = set()
         self._meter_totals = {}
         weights = {k: sum(p.size_weight for p in roster if p.kind == 'generator' and p.archetype == k)
@@ -239,6 +240,45 @@ class PhysicalWorld:
         return model.onsite_supply(row['produced_units'][key],fixed[row['point']//4],
                                    row['solar_factor'],self.dt)
 
+    def planned_hydro_points(self, key, day, hour, generation_plans=None):
+        """Finite own-water projection under the existing nominal output signal.
+
+        Assume the grid accepts that signal, bounded by owned water, constant
+        disclosed inflow, capacity/availability and ramp. Unknown future dispatch
+        may save water or curtail delivery: this is not an optimal water policy
+        or a delivery guarantee. Every earlier projected quarter consumes water.
+        """
+        start = (day-self.start_day).days*96+hour*4
+        if start+4 <= self.step:
+            return (0.,)*4
+        asset = self.assets[key]; state = self.generator_state[key]
+        conf = self.fleet['hydro']; plans = generation_plans or {}
+        own_plans = tuple(sorted((d, value) for (owner,d),value in plans.items() if owner == key))
+        signature = (self.step,state['reservoir_m3'],state['previous_mw'],
+            asset['capacity_mw'],asset['reservoir_capacity_m3'],asset['share'],
+            conf['daily_water_mwh'],conf['ramp_mw_per_point'],self.controls['hydro_inflow'],self.dt,own_plans)
+        cached = self._hydro_projection_cache.get(key)
+        if cached is None or cached['signature'] != signature:
+            cached = {'signature':signature,'points':[],
+                'water':state['reservoir_m3'],'previous':state['previous_mw']}
+            self._hydro_projection_cache[key] = cached
+        points = cached['points']; water = cached['water']; previous = cached['previous']
+        inflow = conf['daily_water_mwh']*asset['share']*self.controls['hydro_inflow']/96/WATER_MWH_PER_M3
+        ramp = conf['ramp_mw_per_point']*asset['share']
+        nominal = min(1.,max(0.,.55*self.controls['hydro_inflow']))
+        while self.step+len(points) < start+4:
+            target_day = self.start_day+timedelta(days=(self.step+len(points))//96)
+            capacity = asset['capacity_mw']*plans.get((key,target_day),1.)
+            available = min(asset['reservoir_capacity_m3'],water+inflow)
+            maximum = min(capacity,available*WATER_MWH_PER_M3/self.dt,previous+ramp)
+            minimum = min(maximum,max(0.,previous-ramp))
+            output = min(maximum,max(minimum,capacity*nominal))
+            energy = output*self.dt
+            water = max(0.,available-energy/WATER_MWH_PER_M3)
+            previous = output; points.append(energy)
+        cached.update(water=water,previous=previous)
+        return tuple(points[step-self.step] if step >= self.step else 0. for step in range(start,start+4))
+
     def forecast_hourly(self, participant, day, hour):
         if participant.profile_id:
             return self.forecast_factory_hourly(participant.id,day,hour)
@@ -263,7 +303,9 @@ class PhysicalWorld:
                     (1-drift[i][0])*self.controls['solar_resource'])) for i in range(4))/4
             else:
                 fraction=sum(min(1.,max(0.,drift[i][1]*self.controls['wind_resource'])) for i in range(4))/4
-        elif participant.archetype == 'hydro': fraction = min(1.,.55*self.controls['hydro_inflow'])
+        elif participant.archetype == 'hydro':
+            # Round down so a displayed hourly ceiling never creates water.
+            return floor(fsum(self.planned_hydro_points(participant.id,day,hour))*10000)/10000
         else: fraction = .75
         return a['capacity_mw'] * min(1.,max(0.,fraction))
 
@@ -278,6 +320,8 @@ class PhysicalWorld:
         if participant.kind in {'retailer','vpp'}:
             clients = [self.forecast_factory_points(c,day,hour) for c in participant.client_ids]
             return tuple(sum(points[i]['grid_mwh'] for points in clients) for i in range(4))
+        if participant.kind == 'generator' and participant.archetype == 'hydro':
+            return tuple(-value for value in self.planned_hydro_points(participant.id,day,hour))
         asset = self.assets.get(participant.id)
         if participant.kind == 'generator' and asset and participant.archetype in {'solar','wind'}:
             if participant.archetype == 'solar':
@@ -521,6 +565,8 @@ class PhysicalWorld:
         else:
             self._day_rows[row['day']].stop = len(self.rows)
         self.step+=1
+        # No obsolete issuance curve survives into transaction copies.
+        self._hydro_projection_cache.clear()
         # Retain only the current day's immutable load preparation cache.
         self._production_cache={key:value for key,value in self._production_cache.items() if key[1]==state['day']}
 
