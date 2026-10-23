@@ -252,6 +252,7 @@ jobs:
         with:
           name: same-archive-diagnosis
           path: |
+            output/same-archive-diagnosis/instrumentation.json
             output/same-archive-diagnosis/results.json
             output/same-archive-diagnosis/progress.json
             output/same-archive-diagnosis/summary.json

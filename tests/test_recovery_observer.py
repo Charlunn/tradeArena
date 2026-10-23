@@ -1,5 +1,9 @@
 """Telemetry must preserve native inputs/results and distinguish problem changes."""
 from copy import deepcopy
+from pathlib import Path,PureWindowsPath
+from tempfile import TemporaryDirectory
+import hashlib
+from scripts.diagnose_same_archive import relative_key,file_manifest
 import unittest
 import numpy as np
 from scipy.sparse import csr_matrix
@@ -20,6 +24,13 @@ class RecoveryObserverTests(unittest.TestCase):
         b=csr_matrix((np.array([2.,1.]),np.array([1,0]),np.array([0,2])),shape=(1,2))
         self.assertNotEqual(problem_hash(([1.,2.],),{'A_eq':a}),problem_hash(([1.,2.],),{'A_eq':b}))
         self.assertNotEqual(array_hash([0.]),array_hash([-0.]))
+
+    def test_archive_manifest_keys_are_portable_without_changing_file_bytes(self):
+        self.assertEqual(relative_key(PureWindowsPath('C:/fixture/rooms/samearchive1.json'),PureWindowsPath('C:/fixture')),'rooms/samearchive1.json')
+        with TemporaryDirectory() as td:
+            root=Path(td);(root/'rooms').mkdir();path=root/'rooms/samearchive1.json';raw=b'{"virtual":true}';path.write_bytes(raw)
+            self.assertEqual(file_manifest(root),{'rooms/samearchive1.json':hashlib.sha256(raw).hexdigest()})
+            self.assertEqual(path.read_bytes(),raw)
 
     def test_memory_and_system_reads_are_nonnegative(self):
         first=sample_system();second=sample_system()

@@ -15,6 +15,12 @@ RID='samearchive1'
 def sha(path):return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+def relative_key(path,root):return path.relative_to(root).as_posix()
+
+
+def file_manifest(root):return {relative_key(p,root):sha(p) for p in root.rglob('*') if p.is_file()}
+
+
 def imports(source):
     sys.path.insert(0,str(source))
     from arena import server
@@ -45,7 +51,7 @@ def build(source,out):
     with patch('arena.decision_data.uuid4',side_effect=lambda:UUID(int=next(seq))),patch('arena.decision_data.utc_now',return_value='2026-10-28T00:00:00.000+00:00'),patch.object(api,'utc_now',return_value='2026-10-28T00:00:00.000+00:00'):
         room.assign_seat('load_cement_002','member',token_hash(manager.room_token(accounts,RID,'member')))
         room.start();room.advance_day();api.save_room(RID,room,directory=data/'rooms')
-    manifest={'source':str(source),'commit':subprocess.check_output(['git','rev-parse','HEAD'],cwd=source,text=True).strip(),'engine_fingerprint':fp,'seed':73,'subjects':len(room.roster),'points':room.physical.step,'business_digest':digest(room),'commands_sha256':hashlib.sha256(json.dumps(room.commands,sort_keys=True).encode()).hexdigest(),'cursor':room.clock_cursor(),'positions':room.snapshot(manager.room_token(accounts,RID,'member'))['own']['positions_mwh'],'files':{str(p.relative_to(data)):sha(p) for p in data.rglob('*') if p.is_file()},'scope':__doc__}
+    manifest={'source':str(source),'commit':subprocess.check_output(['git','rev-parse','HEAD'],cwd=source,text=True).strip(),'engine_fingerprint':fp,'seed':73,'subjects':len(room.roster),'points':room.physical.step,'business_digest':digest(room),'commands_sha256':hashlib.sha256(json.dumps(room.commands,sort_keys=True).encode()).hexdigest(),'cursor':room.clock_cursor(),'positions':room.snapshot(manager.room_token(accounts,RID,'member'))['own']['positions_mwh'],'files':file_manifest(data),'scope':__doc__}
     (out/'manifest.json').write_text(json.dumps(manifest,indent=2));print(json.dumps({k:manifest[k] for k in ('commit','business_digest','subjects','points')}))
 
 
@@ -54,7 +60,7 @@ def probe(source,snapshot,out,mode):
     manifest=json.loads((snapshot/'manifest.json').read_text());assert fp==manifest['engine_fingerprint']
     out.mkdir(parents=True,exist_ok=False);data=out/'data';held=out/'held-parent-data'
     shutil.copytree(snapshot/'template',data);shutil.copytree(snapshot/'template',held)
-    before={str(p.relative_to(data)):sha(p) for p in data.rglob('*') if p.is_file()};assert before==manifest['files']
+    before=file_manifest(data);assert before==manifest['files']
     # Replicate the previous probe's live parent-room footprint, in a separate
     # copy so parent validation never modifies child input bytes.
     parent=api.load_room(RID,directory=held/'rooms',management=Management(held/'management.json'));assert digest(parent)==manifest['business_digest']
@@ -97,12 +103,14 @@ def probe(source,snapshot,out,mode):
             try:process.wait(timeout=15)
             except subprocess.TimeoutExpired:process.kill();process.wait()
     report=json.loads(profile.read_text());assert report['validated']['business_digest']==manifest['business_digest'] and report['validated']['cursor']==manifest['cursor'];assert sha(archive)==archive_before==manifest['files']['rooms/'+RID+'.json']
-    report.update(commit=manifest['commit'],fingerprint=fp,archive_sha256=archive_before,input_files_equal=True,archive_unchanged=True,positions_equal=True,cursor_equal=True,ready_seconds=ready,startup_seconds=startup,requests=requests,parent_holds_live_room=True,platform=platform.platform(),python=sys.version)
+    report.update(runtime_commit=subprocess.check_output(['git','rev-parse','HEAD'],cwd=source,text=True).strip(),commit=manifest['commit'],fingerprint=fp,archive_sha256=archive_before,input_files_equal=True,archive_unchanged=True,positions_equal=True,cursor_equal=True,ready_seconds=ready,startup_seconds=startup,requests=requests,parent_holds_live_room=True,platform=platform.platform(),python=sys.version)
     (out/'result.json').write_text(json.dumps(report,indent=2));print(json.dumps({'commit':report['commit'],'mode':mode,'load':report['load'],'ready':ready}))
 
 
 def run(a):
     out=a.output.resolve();out.mkdir(parents=True,exist_ok=False)
+    tools={str(p):sha(p) for p in (Path(__file__).resolve(),ROOT/'scripts/recovery_observer.py')}
+    (out/'instrumentation.json').write_text(json.dumps(tools,indent=2))
     sources={'baseline':a.baseline.resolve(),'candidate':a.candidate.resolve()}
     for name,source in sources.items():subprocess.run([sys.executable,__file__,'build','--source',str(source),'--output',str(out/name)],check=True)
     manifests={k:json.loads((out/k/'manifest.json').read_text()) for k in sources}
@@ -114,6 +122,7 @@ def run(a):
             for source in (('baseline','candidate','candidate','baseline') if cycle%2==0 else ('candidate','baseline','baseline','candidate')):schedule.append((source,mode))
     results=[]
     for ordinal,(name,mode) in enumerate(schedule):
+        assert all(sha(Path(p))==fingerprint for p,fingerprint in tools.items()),'instrumentation changed during batch'
         case=out/f'{ordinal:02d}-{name}-{mode}'
         subprocess.run([sys.executable,__file__,'probe','--source',str(sources[name]),'--snapshot',str(out/name),'--output',str(case),'--mode',mode],check=True)
         results.append({'ordinal':ordinal,'source':name,'mode':mode,'path':str(case),'result':json.loads((case/'result.json').read_text())})

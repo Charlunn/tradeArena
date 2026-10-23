@@ -75,3 +75,33 @@ Historical19.437→37.752s,40.942s and55.247s samples remain retained and not
 uniquely explained. Office LAN, actual multiple people, month-sized cold restore
 and empirical market calibration remain unaccepted. Conclusions apply only to
 the tested fixed virtual workload and observed environment.
+
+## Completed Linux checkpoint and Windows harness correction
+
+The first16-process Linux batch completed with identical business and full
+439-record audit content. All8 detailed traces share identical328-problem
+input/solution sequences and1002 native iterations. Minimal-observer medians:
+base19.332s /compact19.009s (-1.68%). Detailed-observer medians: base18.942s /
+compact19.882s (+4.96%). The complete per-source arrays, including compact22.051s,
+are retained. Full/minimal overhead contrasts are-2.02% and+4.60%; the negative
+estimate is run-to-run variation, not a physically negative instrumentation
+cost. Do not subtract it. This batch rules out changed problem inputs or
+iteration growth in its observed native solver work; it does not establish a
+global latency gain/regression or identify the historical55s cause.
+
+Windows's first process recovered and validated the correct business state,
+then the new harness failed a manifest lookup: Windows backslash-relative file
+keys did not match the portable forward-slash archive key. The file-content
+hash assertions were retained; manifest keys now use `as_posix`, with a
+PureWindowsPath and real-file byte-preservation regression. The actual failed
+job log is retained. No production restore defect or timeout relaxation is
+claimed. SQLite audit reads now use standard file URIs for platform portability.
+
+The follow-up observer additionally reads default GC configuration and
+collection-count deltas in both modes, without forcing collection or changing
+thresholds. This distinguishes natural collection counts from full callback
+telemetry. The batch now signs its controller/observer file identities and
+rejects mid-run changes; runtime source commit is distinguished from snapshot
+creation commit. The original Linux checkpoint retains its original observer
+hashes and is not silently relabeled as the follow-up protocol. Final Windows
+results and complete regression still require exact-head CI readback.

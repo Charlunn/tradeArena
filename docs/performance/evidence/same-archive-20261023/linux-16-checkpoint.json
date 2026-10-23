@@ -1,0 +1,812 @@
+{
+  "all_cases_retained": 16,
+  "all_business_and_audit_exact": true,
+  "audit_content": {
+    "baseline": {
+      "sha256": "23018dbcf1d635b2edc4cab0eda7ac95735d56d1d2caf843bcd19201d7cbbd4d",
+      "records": 439
+    },
+    "candidate": {
+      "sha256": "23018dbcf1d635b2edc4cab0eda7ac95735d56d1d2caf843bcd19201d7cbbd4d",
+      "records": 439
+    }
+  },
+  "archive_sha256_by_source": {
+    "baseline": "fe8f28420a0e2de4625a87a0f7d9a22db0b4248edd23492e56c77ff83693e14b",
+    "candidate": "648d498f9877f5f598532e5d5674416fa354e3ccc7d6453c98cab718b8fced86"
+  },
+  "instrumentation": {
+    "scripts/diagnose_same_archive.py": "a1e7cf596f309d64929955bcc77599c5f26a55aed9b1356613859f4a2e6c46e3",
+    "scripts/recovery_observer.py": "9cf5c1d309987c19c41b2b1696908be2b7abc2696a2999d545afb718e4b91197"
+  },
+  "per_source_same_archive_bytes": true,
+  "summary": {
+    "baseline": {
+      "minimal": {
+        "n": 4,
+        "wall_values": [
+          19.490384324000843,
+          19.174570692999623,
+          19.793290874000377,
+          18.563129766000202
+        ],
+        "median_wall": 19.332477508500233,
+        "median_cpu": 20.243562087500003,
+        "median_ready": 22.676254224499644
+      },
+      "full": {
+        "n": 4,
+        "wall_values": [
+          19.584363795000172,
+          18.915515100001357,
+          18.968028089000654,
+          18.65938567900048
+        ],
+        "median_wall": 18.941771594501006,
+        "median_cpu": 19.636756222000002,
+        "median_ready": 22.46618260899959
+      }
+    },
+    "candidate": {
+      "minimal": {
+        "n": 4,
+        "wall_values": [
+          18.890017014000478,
+          18.02789741199922,
+          19.127292997998666,
+          19.177182344001267
+        ],
+        "median_wall": 19.00865500599957,
+        "median_cpu": 19.733827184,
+        "median_ready": 22.34815381249973
+      },
+      "full": {
+        "n": 4,
+        "wall_values": [
+          22.050933360000272,
+          20.889655879000202,
+          18.87472019100096,
+          18.83030873700045
+        ],
+        "median_wall": 19.88218803500058,
+        "median_cpu": 20.623558472,
+        "median_ready": 23.61369111249951
+      }
+    }
+  },
+  "candidate_to_baseline_ratio": {
+    "minimal": 0.9832498187385305,
+    "full": 1.0496477552697652
+  },
+  "observed_full_observer_relative_overhead": {
+    "baseline": -0.020209821210315115,
+    "candidate": 0.045954489085382466
+  },
+  "native_input_iteration_solution_signatures": {
+    "a1bd56e04478542aab588de15a44f49fedb4e4be1465d87782ae6e74ea59fe92": [
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11
+    ]
+  },
+  "native_sequences_identical": true,
+  "slowest": {
+    "ordinal": 5,
+    "source": "candidate",
+    "mode": "full",
+    "load": {
+      "wall": 22.050933360000272,
+      "cpu": 22.834632014,
+      "thread_cpu": 18.289894542000003
+    },
+    "ready": 25.81720362499982,
+    "validation": {
+      "wall": 3.5279677569997148,
+      "cpu": 3.543318856999999
+    },
+    "gc_seconds": 1.6694670919714554,
+    "gc_count": 1618,
+    "gc_count_deltas": null,
+    "gc_settings": null,
+    "solver_calls": 328,
+    "solver_wall": 2.167936607997035,
+    "solver_cpu": 2.2206221199999945,
+    "solver_hash_overhead_seconds": 0.22524701998008823,
+    "solver_nit": 1002,
+    "max_rss": 422350848,
+    "max_peak_rss": 437362688,
+    "stages": {
+      "construct": {
+        "calls": 1,
+        "wall": 0.11419302600006631,
+        "cpu": 0.11801044400000002,
+        "thread_cpu": 0.070417712
+      },
+      "freeze_export": {
+        "calls": 3,
+        "wall": 1.9047271609997551,
+        "cpu": 1.9292383569999978,
+        "thread_cpu": 1.5177166170000005
+      },
+      "start": {
+        "calls": 1,
+        "wall": 7.527455334999104,
+        "cpu": 8.148218638,
+        "thread_cpu": 6.364171160000001
+      },
+      "advance_day": {
+        "calls": 1,
+        "wall": 12.41074036900136,
+        "cpu": 12.512809115000001,
+        "thread_cpu": 10.243945929999999
+      }
+    }
+  },
+  "fastest": {
+    "ordinal": 2,
+    "source": "candidate",
+    "mode": "minimal",
+    "load": {
+      "wall": 18.02789741199922,
+      "cpu": 18.879972160999998,
+      "thread_cpu": 15.411802311
+    },
+    "ready": 21.494887226999708,
+    "validation": {
+      "wall": 3.334699434999493,
+      "cpu": 3.362267040999999
+    },
+    "gc_seconds": 0,
+    "gc_count": 0,
+    "gc_count_deltas": null,
+    "gc_settings": null,
+    "solver_calls": 0,
+    "solver_wall": 0,
+    "solver_cpu": 0,
+    "solver_hash_overhead_seconds": 0,
+    "solver_nit": 0,
+    "max_rss": 416194560,
+    "max_peak_rss": 437264384,
+    "stages": {}
+  },
+  "cases": [
+    {
+      "ordinal": 0,
+      "source": "baseline",
+      "mode": "minimal",
+      "load": {
+        "wall": 19.490384324000843,
+        "cpu": 20.402241172,
+        "thread_cpu": 16.534538365
+      },
+      "ready": 22.977990310999303,
+      "validation": {
+        "wall": 3.4124203179999313,
+        "cpu": 3.4421633550000017
+      },
+      "gc_seconds": 0,
+      "gc_count": 0,
+      "gc_count_deltas": null,
+      "gc_settings": null,
+      "solver_calls": 0,
+      "solver_wall": 0,
+      "solver_cpu": 0,
+      "solver_hash_overhead_seconds": 0,
+      "solver_nit": 0,
+      "max_rss": 416645120,
+      "max_peak_rss": 437616640,
+      "stages": {}
+    },
+    {
+      "ordinal": 1,
+      "source": "candidate",
+      "mode": "minimal",
+      "load": {
+        "wall": 18.890017014000478,
+        "cpu": 19.614216133,
+        "thread_cpu": 16.011363703
+      },
+      "ready": 22.285525383000277,
+      "validation": {
+        "wall": 3.284482314998968,
+        "cpu": 3.309223063000001
+      },
+      "gc_seconds": 0,
+      "gc_count": 0,
+      "gc_count_deltas": null,
+      "gc_settings": null,
+      "solver_calls": 0,
+      "solver_wall": 0,
+      "solver_cpu": 0,
+      "solver_hash_overhead_seconds": 0,
+      "solver_nit": 0,
+      "max_rss": 410398720,
+      "max_peak_rss": 431300608,
+      "stages": {}
+    },
+    {
+      "ordinal": 2,
+      "source": "candidate",
+      "mode": "minimal",
+      "load": {
+        "wall": 18.02789741199922,
+        "cpu": 18.879972160999998,
+        "thread_cpu": 15.411802311
+      },
+      "ready": 21.494887226999708,
+      "validation": {
+        "wall": 3.334699434999493,
+        "cpu": 3.362267040999999
+      },
+      "gc_seconds": 0,
+      "gc_count": 0,
+      "gc_count_deltas": null,
+      "gc_settings": null,
+      "solver_calls": 0,
+      "solver_wall": 0,
+      "solver_cpu": 0,
+      "solver_hash_overhead_seconds": 0,
+      "solver_nit": 0,
+      "max_rss": 416194560,
+      "max_peak_rss": 437264384,
+      "stages": {}
+    },
+    {
+      "ordinal": 3,
+      "source": "baseline",
+      "mode": "minimal",
+      "load": {
+        "wall": 19.174570692999623,
+        "cpu": 20.084883003,
+        "thread_cpu": 16.203883097000002
+      },
+      "ready": 22.374518137999985,
+      "validation": {
+        "wall": 3.037440952999532,
+        "cpu": 3.0571683139999983
+      },
+      "gc_seconds": 0,
+      "gc_count": 0,
+      "gc_count_deltas": null,
+      "gc_settings": null,
+      "solver_calls": 0,
+      "solver_wall": 0,
+      "solver_cpu": 0,
+      "solver_hash_overhead_seconds": 0,
+      "solver_nit": 0,
+      "max_rss": 423702528,
+      "max_peak_rss": 431374336,
+      "stages": {}
+    },
+    {
+      "ordinal": 4,
+      "source": "baseline",
+      "mode": "full",
+      "load": {
+        "wall": 19.584363795000172,
+        "cpu": 20.327076926,
+        "thread_cpu": 16.644148711
+      },
+      "ready": 23.334559466999053,
+      "validation": {
+        "wall": 3.4262249750008777,
+        "cpu": 3.453092919000003
+      },
+      "gc_seconds": 1.3695213950213656,
+      "gc_count": 1631,
+      "gc_count_deltas": null,
+      "gc_settings": null,
+      "solver_calls": 328,
+      "solver_wall": 1.8174991039923043,
+      "solver_cpu": 1.8721199380000078,
+      "solver_hash_overhead_seconds": 0.16106828499687253,
+      "solver_nit": 1002,
+      "max_rss": 422014976,
+      "max_peak_rss": 438018048,
+      "stages": {
+        "construct": {
+          "calls": 1,
+          "wall": 0.120130560000689,
+          "cpu": 0.13282108800000003,
+          "thread_cpu": 0.073484949
+        },
+        "freeze_export": {
+          "calls": 3,
+          "wall": 1.4632625340000232,
+          "cpu": 1.4799864630000024,
+          "thread_cpu": 1.229053797
+        },
+        "start": {
+          "calls": 1,
+          "wall": 6.830090913001186,
+          "cpu": 7.40650897,
+          "thread_cpu": 5.838083725
+        },
+        "advance_day": {
+          "calls": 1,
+          "wall": 11.075436032000653,
+          "cpu": 11.168901101,
+          "thread_cpu": 9.408229432
+        }
+      }
+    },
+    {
+      "ordinal": 5,
+      "source": "candidate",
+      "mode": "full",
+      "load": {
+        "wall": 22.050933360000272,
+        "cpu": 22.834632014,
+        "thread_cpu": 18.289894542000003
+      },
+      "ready": 25.81720362499982,
+      "validation": {
+        "wall": 3.5279677569997148,
+        "cpu": 3.543318856999999
+      },
+      "gc_seconds": 1.6694670919714554,
+      "gc_count": 1618,
+      "gc_count_deltas": null,
+      "gc_settings": null,
+      "solver_calls": 328,
+      "solver_wall": 2.167936607997035,
+      "solver_cpu": 2.2206221199999945,
+      "solver_hash_overhead_seconds": 0.22524701998008823,
+      "solver_nit": 1002,
+      "max_rss": 422350848,
+      "max_peak_rss": 437362688,
+      "stages": {
+        "construct": {
+          "calls": 1,
+          "wall": 0.11419302600006631,
+          "cpu": 0.11801044400000002,
+          "thread_cpu": 0.070417712
+        },
+        "freeze_export": {
+          "calls": 3,
+          "wall": 1.9047271609997551,
+          "cpu": 1.9292383569999978,
+          "thread_cpu": 1.5177166170000005
+        },
+        "start": {
+          "calls": 1,
+          "wall": 7.527455334999104,
+          "cpu": 8.148218638,
+          "thread_cpu": 6.364171160000001
+        },
+        "advance_day": {
+          "calls": 1,
+          "wall": 12.41074036900136,
+          "cpu": 12.512809115000001,
+          "thread_cpu": 10.243945929999999
+        }
+      }
+    },
+    {
+      "ordinal": 6,
+      "source": "candidate",
+      "mode": "full",
+      "load": {
+        "wall": 20.889655879000202,
+        "cpu": 21.645433702000002,
+        "thread_cpu": 17.330424424
+      },
+      "ready": 24.853646591998768,
+      "validation": {
+        "wall": 3.7904032450005616,
+        "cpu": 3.8231648070000013
+      },
+      "gc_seconds": 1.6175883739888377,
+      "gc_count": 1642,
+      "gc_count_deltas": null,
+      "gc_settings": null,
+      "solver_calls": 328,
+      "solver_wall": 2.1666619120132964,
+      "solver_cpu": 2.233240818999995,
+      "solver_hash_overhead_seconds": 0.19806643999254447,
+      "solver_nit": 1002,
+      "max_rss": 422694912,
+      "max_peak_rss": 437837824,
+      "stages": {
+        "construct": {
+          "calls": 1,
+          "wall": 0.10804232299960859,
+          "cpu": 0.11033386699999997,
+          "thread_cpu": 0.06683135800000001
+        },
+        "freeze_export": {
+          "calls": 3,
+          "wall": 1.71673812500012,
+          "cpu": 1.7394480769999994,
+          "thread_cpu": 1.4298307209999999
+        },
+        "start": {
+          "calls": 1,
+          "wall": 7.221126604999881,
+          "cpu": 7.818826274,
+          "thread_cpu": 6.019481368
+        },
+        "advance_day": {
+          "calls": 1,
+          "wall": 11.752808436000123,
+          "cpu": 11.849641559999998,
+          "thread_cpu": 9.723434892
+        }
+      }
+    },
+    {
+      "ordinal": 7,
+      "source": "baseline",
+      "mode": "full",
+      "load": {
+        "wall": 18.915515100001357,
+        "cpu": 19.609731840000002,
+        "thread_cpu": 16.061889516
+      },
+      "ready": 22.47168630899978,
+      "validation": {
+        "wall": 3.376319348999459,
+        "cpu": 3.4128412620000006
+      },
+      "gc_seconds": 1.2472540029593802,
+      "gc_count": 1610,
+      "gc_count_deltas": null,
+      "gc_settings": null,
+      "solver_calls": 328,
+      "solver_wall": 1.5437292739970871,
+      "solver_cpu": 1.5916068160000176,
+      "solver_hash_overhead_seconds": 0.17704492101438518,
+      "solver_nit": 1002,
+      "max_rss": 419287040,
+      "max_peak_rss": 437641216,
+      "stages": {
+        "construct": {
+          "calls": 1,
+          "wall": 0.10861162299988791,
+          "cpu": 0.111217611,
+          "thread_cpu": 0.06986083800000001
+        },
+        "freeze_export": {
+          "calls": 3,
+          "wall": 1.3869553049989918,
+          "cpu": 1.4015292349999986,
+          "thread_cpu": 1.1546386549999985
+        },
+        "start": {
+          "calls": 1,
+          "wall": 6.871116173999326,
+          "cpu": 7.436361017,
+          "thread_cpu": 5.899748408
+        },
+        "advance_day": {
+          "calls": 1,
+          "wall": 10.46718538299865,
+          "cpu": 10.544070651000002,
+          "thread_cpu": 8.856072251
+        }
+      }
+    },
+    {
+      "ordinal": 8,
+      "source": "candidate",
+      "mode": "full",
+      "load": {
+        "wall": 18.87472019100096,
+        "cpu": 19.601683242,
+        "thread_cpu": 16.017754317
+      },
+      "ready": 22.37373563300025,
+      "validation": {
+        "wall": 3.3186606819999724,
+        "cpu": 3.345830739
+      },
+      "gc_seconds": 1.3686052100292727,
+      "gc_count": 1638,
+      "gc_count_deltas": null,
+      "gc_settings": null,
+      "solver_calls": 328,
+      "solver_wall": 1.9529144000098313,
+      "solver_cpu": 2.00878262799996,
+      "solver_hash_overhead_seconds": 0.15185099699920102,
+      "solver_nit": 1002,
+      "max_rss": 419717120,
+      "max_peak_rss": 434794496,
+      "stages": {
+        "construct": {
+          "calls": 1,
+          "wall": 0.1099933109999256,
+          "cpu": 0.11818336399999999,
+          "thread_cpu": 0.069737559
+        },
+        "freeze_export": {
+          "calls": 3,
+          "wall": 1.4606596380017436,
+          "cpu": 1.4816930709999994,
+          "thread_cpu": 1.197962597
+        },
+        "start": {
+          "calls": 1,
+          "wall": 6.640460604001419,
+          "cpu": 7.231743751000001,
+          "thread_cpu": 5.752326464
+        },
+        "advance_day": {
+          "calls": 1,
+          "wall": 10.582010664000336,
+          "cpu": 10.657963628000001,
+          "thread_cpu": 8.91622159
+        }
+      }
+    },
+    {
+      "ordinal": 9,
+      "source": "baseline",
+      "mode": "full",
+      "load": {
+        "wall": 18.968028089000654,
+        "cpu": 19.663780604000003,
+        "thread_cpu": 16.077965508
+      },
+      "ready": 22.460678908999398,
+      "validation": {
+        "wall": 3.2563184809987433,
+        "cpu": 3.2813362510000026
+      },
+      "gc_seconds": 1.3556939389363833,
+      "gc_count": 1623,
+      "gc_count_deltas": null,
+      "gc_settings": null,
+      "solver_calls": 328,
+      "solver_wall": 1.656000668008346,
+      "solver_cpu": 1.7060925049999827,
+      "solver_hash_overhead_seconds": 0.14158602099269046,
+      "solver_nit": 1002,
+      "max_rss": 420179968,
+      "max_peak_rss": 438190080,
+      "stages": {
+        "construct": {
+          "calls": 1,
+          "wall": 0.10754240799906256,
+          "cpu": 0.109638719,
+          "thread_cpu": 0.064072318
+        },
+        "freeze_export": {
+          "calls": 3,
+          "wall": 1.542137279000599,
+          "cpu": 1.5546285999999991,
+          "thread_cpu": 1.324262225
+        },
+        "start": {
+          "calls": 1,
+          "wall": 6.539017703000354,
+          "cpu": 7.101940466,
+          "thread_cpu": 5.53486745
+        },
+        "advance_day": {
+          "calls": 1,
+          "wall": 10.64768241099955,
+          "cpu": 10.727789372999998,
+          "thread_cpu": 9.065764887
+        }
+      }
+    },
+    {
+      "ordinal": 10,
+      "source": "baseline",
+      "mode": "full",
+      "load": {
+        "wall": 18.65938567900048,
+        "cpu": 19.371076891,
+        "thread_cpu": 15.887724355
+      },
+      "ready": 22.099077389999366,
+      "validation": {
+        "wall": 3.2643402559988317,
+        "cpu": 3.2898086550000016
+      },
+      "gc_seconds": 1.2554026060224714,
+      "gc_count": 1625,
+      "gc_count_deltas": null,
+      "gc_settings": null,
+      "solver_calls": 328,
+      "solver_wall": 1.7739727820135158,
+      "solver_cpu": 1.820383494999989,
+      "solver_hash_overhead_seconds": 0.1625128649884573,
+      "solver_nit": 1002,
+      "max_rss": 431349760,
+      "max_peak_rss": 438464512,
+      "stages": {
+        "construct": {
+          "calls": 1,
+          "wall": 0.10445509300006961,
+          "cpu": 0.10648113400000003,
+          "thread_cpu": 0.06221859
+        },
+        "freeze_export": {
+          "calls": 3,
+          "wall": 1.501725168000121,
+          "cpu": 1.5167897960000027,
+          "thread_cpu": 1.2778647120000004
+        },
+        "start": {
+          "calls": 1,
+          "wall": 6.691441193999708,
+          "cpu": 7.26191398,
+          "thread_cpu": 5.688534775
+        },
+        "advance_day": {
+          "calls": 1,
+          "wall": 10.26328291199934,
+          "cpu": 10.338691732,
+          "thread_cpu": 8.760724096
+        }
+      }
+    },
+    {
+      "ordinal": 11,
+      "source": "candidate",
+      "mode": "full",
+      "load": {
+        "wall": 18.83030873700045,
+        "cpu": 19.517250242,
+        "thread_cpu": 15.953161366000002
+      },
+      "ready": 22.126035821000187,
+      "validation": {
+        "wall": 3.1800980719999643,
+        "cpu": 3.2031368600000008
+      },
+      "gc_seconds": 1.3027356789680198,
+      "gc_count": 1613,
+      "gc_count_deltas": null,
+      "gc_settings": null,
+      "solver_calls": 328,
+      "solver_wall": 1.627914853996117,
+      "solver_cpu": 1.6797816240000056,
+      "solver_hash_overhead_seconds": 0.2640461979954125,
+      "solver_nit": 1002,
+      "max_rss": 432111616,
+      "max_peak_rss": 437485568,
+      "stages": {
+        "construct": {
+          "calls": 1,
+          "wall": 0.11228889800077013,
+          "cpu": 0.11894760399999998,
+          "thread_cpu": 0.071412741
+        },
+        "freeze_export": {
+          "calls": 3,
+          "wall": 1.7149824789976265,
+          "cpu": 1.737000984000002,
+          "thread_cpu": 1.4456415760000003
+        },
+        "start": {
+          "calls": 1,
+          "wall": 6.498563668001225,
+          "cpu": 7.0414343409999995,
+          "thread_cpu": 5.506346048
+        },
+        "advance_day": {
+          "calls": 1,
+          "wall": 10.421052526000494,
+          "cpu": 10.503295249,
+          "thread_cpu": 8.846456149
+        }
+      }
+    },
+    {
+      "ordinal": 12,
+      "source": "candidate",
+      "mode": "minimal",
+      "load": {
+        "wall": 19.127292997998666,
+        "cpu": 19.937343803999998,
+        "thread_cpu": 16.269214129999998
+      },
+      "ready": 22.410782241999186,
+      "validation": {
+        "wall": 3.163381484999263,
+        "cpu": 3.187525688000001
+      },
+      "gc_seconds": 0,
+      "gc_count": 0,
+      "gc_count_deltas": null,
+      "gc_settings": null,
+      "solver_calls": 0,
+      "solver_wall": 0,
+      "solver_cpu": 0,
+      "solver_hash_overhead_seconds": 0,
+      "solver_nit": 0,
+      "max_rss": 424914944,
+      "max_peak_rss": 431157248,
+      "stages": {}
+    },
+    {
+      "ordinal": 13,
+      "source": "baseline",
+      "mode": "minimal",
+      "load": {
+        "wall": 19.793290874000377,
+        "cpu": 20.718072688,
+        "thread_cpu": 16.791204296
+      },
+      "ready": 23.197638646000996,
+      "validation": {
+        "wall": 3.182974106999609,
+        "cpu": 3.2047339289999996
+      },
+      "gc_seconds": 0,
+      "gc_count": 0,
+      "gc_count_deltas": null,
+      "gc_settings": null,
+      "solver_calls": 0,
+      "solver_wall": 0,
+      "solver_cpu": 0,
+      "solver_hash_overhead_seconds": 0,
+      "solver_nit": 0,
+      "max_rss": 425074688,
+      "max_peak_rss": 431374336,
+      "stages": {}
+    },
+    {
+      "ordinal": 14,
+      "source": "baseline",
+      "mode": "minimal",
+      "load": {
+        "wall": 18.563129766000202,
+        "cpu": 19.363444604,
+        "thread_cpu": 15.84282413
+      },
+      "ready": 22.160192208999433,
+      "validation": {
+        "wall": 3.4787062180002977,
+        "cpu": 3.505550229999997
+      },
+      "gc_seconds": 0,
+      "gc_count": 0,
+      "gc_count_deltas": null,
+      "gc_settings": null,
+      "solver_calls": 0,
+      "solver_wall": 0,
+      "solver_cpu": 0,
+      "solver_hash_overhead_seconds": 0,
+      "solver_nit": 0,
+      "max_rss": 409440256,
+      "max_peak_rss": 431452160,
+      "stages": {}
+    },
+    {
+      "ordinal": 15,
+      "source": "candidate",
+      "mode": "minimal",
+      "load": {
+        "wall": 19.177182344001267,
+        "cpu": 19.853438235,
+        "thread_cpu": 16.138109891
+      },
+      "ready": 22.613387977000457,
+      "validation": {
+        "wall": 3.2415306650000275,
+        "cpu": 3.272329999
+      },
+      "gc_seconds": 0,
+      "gc_count": 0,
+      "gc_count_deltas": null,
+      "gc_settings": null,
+      "solver_calls": 0,
+      "solver_wall": 0,
+      "solver_cpu": 0,
+      "solver_hash_overhead_seconds": 0,
+      "solver_nit": 0,
+      "max_rss": 409358336,
+      "max_peak_rss": 431222784,
+      "stages": {}
+    }
+  ],
+  "limits": "Minimal mode includes a common load timer and post-load full validation. Ready time includes validation. Full observer overhead is measured, not subtracted. Same held parent-room footprint is intentional. Fresh process is not OS disk-cold; system counters are guest-visible and do not identify host scheduling/frequency uniquely."
+}

@@ -104,14 +104,16 @@ def install(api,room_class,profile_path,mode,validator):
         samples.append(sample_system());thread=None
         if mode=='full':
             gc.callbacks.append(gc_event);thread=threading.Thread(target=sampler,daemon=True);thread.start()
+        gc_before=gc.get_stats();gc_settings={'enabled':gc.isenabled(),'thresholds':gc.get_threshold()}
         wall,cpu,own=perf_counter(),process_time(),thread_time()
         try:room=original(*args,**kwargs)
         finally:
             load_timing={'wall':perf_counter()-wall,'cpu':process_time()-cpu,'thread_cpu':thread_time()-own}
+            gc_after=gc.get_stats()
             if mode=='full':gc.callbacks.remove(gc_event);stop.set();thread.join()
             samples.append(sample_system())
         wall,cpu=perf_counter(),process_time();validated=validator(room)
         validation={'wall':perf_counter()-wall,'cpu':process_time()-cpu}
-        profile_path.write_text(json.dumps({'mode':mode,'load':load_timing,'validation':validation,'validated':validated,'stages':stages,'solvers':solvers,'gc':collections,'samples':samples},indent=2),encoding='utf-8')
+        profile_path.write_text(json.dumps({'mode':mode,'gc_settings':gc_settings,'gc_count_deltas':[{k:after[k]-before[k] for k in before} for before,after in zip(gc_before,gc_after)],'load':load_timing,'validation':validation,'validated':validated,'stages':stages,'solvers':solvers,'gc':collections,'samples':samples},indent=2),encoding='utf-8')
         return room
     api.load_room=load

@@ -4,7 +4,7 @@ from pathlib import Path
 
 
 def evidence(path):
-    with sqlite3.connect('file:'+str(path.resolve()).replace('\\','/')+'?mode=ro',uri=True) as db:
+    with sqlite3.connect(path.resolve().as_uri()+'?mode=ro',uri=True) as db:
         query=db.execute('SELECT * FROM decisions ORDER BY id');columns=[x[0] for x in query.description];rows=[]
         for raw in query:
             row=dict(zip(columns,raw))
@@ -39,11 +39,11 @@ def analyze(root):
         if x['mode']=='full':
             assert native and all(v['success'] for v in native)
             signatures.setdefault(signature,[]).append(x['ordinal'])
-        details.append({'ordinal':x['ordinal'],'source':x['source'],'mode':x['mode'],'load':r['load'],'ready':r['ready_seconds'],'validation':r['validation'],'gc_seconds':sum(v['seconds'] for v in r['gc']),'gc_count':len(r['gc']),'solver_calls':len(native),'solver_wall':sum(v['wall'] for v in native),'solver_cpu':sum(v['cpu'] for v in native),'solver_hash_overhead_seconds':sum(v['hash_seconds'] for v in native),'solver_nit':sum(v['nit'] for v in native),'max_rss':max(v.get('rss',0) for v in r['samples']),'max_peak_rss':max(v.get('peak_rss',0) for v in r['samples']),'stages':r['stages']})
+        details.append({'ordinal':x['ordinal'],'source':x['source'],'mode':x['mode'],'load':r['load'],'ready':r['ready_seconds'],'validation':r['validation'],'gc_seconds':sum(v['seconds'] for v in r['gc']),'gc_count':len(r['gc']),'gc_count_deltas':r.get('gc_count_deltas'),'gc_settings':r.get('gc_settings'),'solver_calls':len(native),'solver_wall':sum(v['wall'] for v in native),'solver_cpu':sum(v['cpu'] for v in native),'solver_hash_overhead_seconds':sum(v['hash_seconds'] for v in native),'solver_nit':sum(v['nit'] for v in native),'max_rss':max(v.get('rss',0) for v in r['samples']),'max_peak_rss':max(v.get('peak_rss',0) for v in r['samples']),'stages':r['stages']})
     ratio={mode:summary['candidate'][mode]['median_wall']/summary['baseline'][mode]['median_wall'] for mode in ('minimal','full')}
     overhead={source:summary[source]['full']['median_wall']/summary[source]['minimal']['median_wall']-1 for source in summary}
     slowest=max(details,key=lambda x:x['load']['wall']);fastest=min(details,key=lambda x:x['load']['wall'])
-    return {'all_cases_retained':len(rows),'all_business_and_audit_exact':True,'per_source_same_archive_bytes':True,'summary':summary,'candidate_to_baseline_ratio':ratio,'observed_full_observer_relative_overhead':overhead,'native_input_iteration_solution_signatures':signatures,'native_sequences_identical':len(signatures)==1,'slowest':slowest,'fastest':fastest,'cases':details,'limits':'Minimal mode includes a common load timer and post-load full validation. Ready time includes validation. Full observer overhead is measured, not subtracted. Same held parent-room footprint is intentional. Fresh process is not OS disk-cold; system counters are guest-visible and do not identify host scheduling/frequency uniquely.'}
+    return {'all_cases_retained':len(rows),'all_business_and_audit_exact':True,'audit_content':{k:{'sha256':v[0],'records':v[1]} for k,v in expected_evidence.items()},'archive_sha256_by_source':{k:v['files']['rooms/samearchive1.json'] for k,v in data['manifests'].items()},'instrumentation':json.loads((root/'instrumentation.json').read_text()) if (root/'instrumentation.json').exists() else None,'per_source_same_archive_bytes':True,'summary':summary,'candidate_to_baseline_ratio':ratio,'observed_full_observer_relative_overhead':overhead,'native_input_iteration_solution_signatures':signatures,'native_sequences_identical':len(signatures)==1,'slowest':slowest,'fastest':fastest,'cases':details,'limits':'Minimal mode includes a common load timer and post-load full validation. Ready time includes validation. Full observer overhead is measured, not subtracted. Same held parent-room footprint is intentional. Fresh process is not OS disk-cold; system counters are guest-visible and do not identify host scheduling/frequency uniquely.'}
 
 
 def main():
