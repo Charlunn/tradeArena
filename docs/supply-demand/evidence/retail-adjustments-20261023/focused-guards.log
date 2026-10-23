@@ -1,0 +1,17 @@
+test_contract_modes_same_procurement_different_retail_semantics (tests.test_retail_adjustments.RetailAdjustmentTests.test_contract_modes_same_procurement_different_retail_semantics) ... /opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/copy.py:151: DeprecationWarning: Pickle, copy, and deepcopy support will be removed from itertools in Python 3.14.
+  rv = reductor(4)
+ok
+test_foreign_client_and_nonretail_subject_are_not_charged (tests.test_retail_adjustments.RetailAdjustmentTests.test_foreign_client_and_nonretail_subject_are_not_charged) ... ok
+test_nonzero_month_corrections_both_contracts_and_originals (tests.test_retail_adjustments.RetailAdjustmentTests.test_nonzero_month_corrections_both_contracts_and_originals) ... ok
+test_original_prefix_uses_actual_retail_room_identity (tests.test_retail_adjustments.RetailAdjustmentTests.test_original_prefix_uses_actual_retail_room_identity) ... ok
+test_streamed_ledger_matches_materialized_pending_projection (tests.test_retail_adjustments.RetailAdjustmentTests.test_streamed_ledger_matches_materialized_pending_projection) ... ok
+test_zero_meter_procurement_losses_stay_with_company (tests.test_retail_adjustments.RetailAdjustmentTests.test_zero_meter_procurement_losses_stay_with_company) ... ok
+test_complete_comparison_rejects_audit_mutation_with_equal_totals (tests.test_long_enterprise_acceptance.LongEnterpriseAcceptanceGuards.test_complete_comparison_rejects_audit_mutation_with_equal_totals) ... ok
+test_original_prefix_checks_ids_times_and_nested_observation (tests.test_long_enterprise_acceptance.LongEnterpriseAcceptanceGuards.test_original_prefix_checks_ids_times_and_nested_observation) ... ok
+test_policy_guard_blocks_future_oracle_and_restores_execution (tests.test_long_enterprise_acceptance.LongEnterpriseAcceptanceGuards.test_policy_guard_blocks_future_oracle_and_restores_execution) ... ok
+test_readonly_audit_digest_closes_connection_before_return (tests.test_long_enterprise_acceptance.LongEnterpriseAcceptanceGuards.test_readonly_audit_digest_closes_connection_before_return) ... ok
+
+----------------------------------------------------------------------
+Ran 10 tests in 15.609s
+
+OK

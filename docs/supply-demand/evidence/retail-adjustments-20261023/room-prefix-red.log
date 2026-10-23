@@ -1,0 +1,14 @@
+test_original_prefix_uses_actual_retail_room_identity (tests.test_retail_adjustments.RetailAdjustmentTests.test_original_prefix_uses_actual_retail_room_identity) ... FAIL
+
+======================================================================
+FAIL: test_original_prefix_uses_actual_retail_room_identity (tests.test_retail_adjustments.RetailAdjustmentTests.test_original_prefix_uses_actual_retail_room_identity)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/tradeArena/tests/test_retail_adjustments.py", line 93, in test_original_prefix_uses_actual_retail_room_identity
+    self.assertNotEqual(original_prefix(room,path,0,{},1,0)['audit'],digest([]))
+AssertionError: 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855' == 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855'
+
+----------------------------------------------------------------------
+Ran 1 test in 0.002s
+
+FAILED (failures=1)

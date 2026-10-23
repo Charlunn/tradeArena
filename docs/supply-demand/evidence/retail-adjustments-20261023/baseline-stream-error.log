@@ -1,0 +1,25 @@
+test_contract_modes_same_procurement_different_retail_semantics (tests.test_retail_adjustments.RetailAdjustmentTests.test_contract_modes_same_procurement_different_retail_semantics) ... /opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/copy.py:151: DeprecationWarning: Pickle, copy, and deepcopy support will be removed from itertools in Python 3.14.
+  rv = reductor(4)
+ok
+test_nonzero_month_corrections_both_contracts_and_originals (tests.test_retail_adjustments.RetailAdjustmentTests.test_nonzero_month_corrections_both_contracts_and_originals) ... ok
+test_streamed_ledger_matches_materialized_pending_projection (tests.test_retail_adjustments.RetailAdjustmentTests.test_streamed_ledger_matches_materialized_pending_projection) ... ERROR
+
+======================================================================
+ERROR: test_streamed_ledger_matches_materialized_pending_projection (tests.test_retail_adjustments.RetailAdjustmentTests.test_streamed_ledger_matches_materialized_pending_projection)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/tradeArena/tests/test_retail_adjustments.py", line 91, in test_streamed_ledger_matches_materialized_pending_projection
+    self.assertEqual(statement(room,RETAILER,iter(rows)),statement(room,RETAILER,rows))
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/tradeArena/arena/retail_contracts.py", line 62, in statement
+    wholesale = money(room.statement_totals(retailer_id, wholesale_rows)["cumulative_known_yuan"])
+                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/tradeArena/arena/room.py", line 1699, in statement_totals
+    realized_point_count=len(accounts),
+                         ^^^^^^^^^^^^^
+TypeError: object of type 'list_iterator' has no len()
+
+----------------------------------------------------------------------
+Ran 3 tests in 12.798s
+
+FAILED (errors=1)

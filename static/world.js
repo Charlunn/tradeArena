@@ -293,7 +293,8 @@
       hide('retail-contract-panel',!retail);
       if(retail){
         text('retail-contract-terms',`合同：${retail.contract.mode==='fixed_price'?'固定电能价':'采购成本＋服务费'}；${fmt(retail.contract.rate_yuan_per_mwh,2)} 元/MWh（开房时确定的仿真参数）。`);
-        text('retail-contract-summary',`已实现用电 ${fmt(retail.actual_meter_mwh)} MWh；零售应收 ${fmt(retail.retail_revenue_yuan,2)} 元；批发电能费用 ${fmt(retail.wholesale_energy_cost_yuan,2)} 元；电能量毛差 ${fmt(retail.energy_margin_yuan,2)} 元。待参考价点数 ${retail.recovery_pending_points}；未分摊费用与舍入差 ${fmt(retail.unallocated_cost_and_rounding_yuan,2)} 元。`);
+        text('retail-contract-summary',`按已公布区间累计测算：已实现用电 ${fmt(retail.actual_meter_mwh)} MWh；零售应收 ${fmt(retail.retail_revenue_yuan,2)} 元；批发电能费用 ${fmt(retail.wholesale_energy_cost_yuan,2)} 元；电能量毛差 ${fmt(retail.energy_margin_yuan,2)} 元。待参考价点数 ${retail.recovery_pending_points}；未分摊费用与舍入差 ${fmt(retail.unallocated_cost_and_rounding_yuan,2)} 元。`);
+        text('retail-contract-basis',(retail.contract.mode==='fixed_price'?'固定价客户应收按已公布实际表计与合同电能价测算；采购侧待参考的超缺额回收金额不改变这一计费公式，但仍影响当前已知电能量毛差。':'成本加成客户应收按当前已知分摊采购成本加服务费测算；采购侧待参考的超缺额回收金额尚未计齐，后续月末补差会影响客户应收。')+'日历关账不自动补齐缺失参考。原始批发日账单与月末补差分列，本表不是独立客户日账单。');
         html('retail-client-bills',retail.clients.map(c=>`<tr><td>${safe(c.name)}</td><td>${fmt(c.meter_mwh)}</td><td>${fmt(c.allocated_wholesale_yuan,2)}</td><td>${fmt(c.retail_bill_yuan,2)}</td></tr>`).join(''));
       }
     }

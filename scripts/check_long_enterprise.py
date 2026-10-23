@@ -94,7 +94,7 @@ def policy_boundary():
 def original_prefix(r,directory,points,bills,audits,monthly):
     return {'physical':digest(r.physical.rows[:points]),'interval':digest(r.interval_ledger[:points]),
         'bills':digest([actor,bill] for actor,n in sorted(bills.items()) for bill in r.settlements[actor][:n]),
-        'audit':digest(itertools.islice(DecisionStore(directory/'decisions.sqlite3').iter_decisions(RID),audits)),
+        'audit':digest(itertools.islice(DecisionStore(directory/'decisions.sqlite3').iter_decisions(getattr(r,'room_id',RID)),audits)),
         'monthly':digest(r.monthly_adjustment_ledger[:monthly])}
 
 

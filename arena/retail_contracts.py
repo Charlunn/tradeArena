@@ -30,6 +30,9 @@ def statement(room, retailer_id, wholesale_rows):
     retailer = room.participants[retailer_id]
     if retailer.kind != 'retailer':
         return None
+    # Allocation, statement bridges and pending counts must see the same issued
+    # rows even when a caller supplies a one-shot ledger iterator.
+    wholesale_rows = list(wholesale_rows)
     contract = terms(room.physical_options.get('retail_contract'))
     clients = {u: {'id': u, 'name': room.seats[u].name, 'meter_mwh': 0.0,
                    'allocated_wholesale_yuan': 0.0} for u in retailer.client_ids}

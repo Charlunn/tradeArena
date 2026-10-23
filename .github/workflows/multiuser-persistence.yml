@@ -207,6 +207,8 @@ jobs:
         run: node tests/browser_storage_planning.cjs
       - name: Rooftop issued forecast and delayed actual in real browser
         run: node tests/browser_rooftop_weather.cjs
+      - name: Retail corrections and contract-specific member presentation
+        run: node tests/browser_retail_adjustments.cjs
       - name: Paired retail market behavior and exact replay
         run: python tests/check_enterprise_market_behavior.py
       - uses: actions/upload-artifact@v4
@@ -222,6 +224,7 @@ jobs:
             output/rooftop-weather-ui
             output/quarter-shape
             output/compact-risk
+            output/retail-adjustments-ui
             output/enterprise-market-v3/*-report.json
             output/enterprise-market-v3/comparison.json
   long-enterprise:
@@ -251,3 +254,30 @@ jobs:
             output/long-enterprise/*/original-decisions.jsonl
             output/long-enterprise/*/data/longnpc00001.json
             output/long-enterprise/*/data/decisions.sqlite3
+  retail-adjustments:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13.5'
+      - name: Install existing pinned numerical dependencies
+        run: python -m pip install numpy==2.2.4 scipy==1.15.3
+      - name: Retail correction boundaries, ownership and streamed ledgers
+        run: python -m unittest tests.test_retail_adjustments -v
+      - name: Both real NPC contract modes through two month ends and recovery
+        run: python scripts/check_retail_adjustments.py --output output/retail-adjustments
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: retail-adjustments
+          path: |
+            output/retail-adjustments/comparison.json
+            output/retail-adjustments/*/*/report.json
+            output/retail-adjustments/*/*/progress.json
+            output/retail-adjustments/*/*/original-decisions.jsonl
+            output/retail-adjustments/*/*/data/retailadj001.json
+            output/retail-adjustments/*/*/data/decisions.sqlite3
