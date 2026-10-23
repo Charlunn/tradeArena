@@ -1,0 +1,2 @@
+page.waitForResponse: Timeout 30000ms exceeded while waiting for event "response"
+    at D:\a\tradeArena\tradeArena\tests\browser_retail_adjustments.cjs:22:24

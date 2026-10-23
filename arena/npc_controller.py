@@ -73,7 +73,11 @@ def _declaration(room, actor_id, day, hour, profile, remaining, *, replacing=Fal
     # Do not use the engine's complete fill ledger: humans only receive a recent
     # fill window, so its aggregate is not yet an equally available observation.
     estimated_contract_reference = min(room.rules.fusion_price_max, max(0., published_reference))
-    scenarios = tuple(PriceLoadScenario(probability, (planned * load / 4,) * 4,
+    # Lightweight external/test adapters may expose only an hourly plan. The
+    # real room supplies its own issued shape, never future physical outcomes.
+    meters = (room.planned_meter_points(actor_id,day,hour)
+              if hasattr(room,'planned_meter_points') else (planned/4,)*4)
+    scenarios = tuple(PriceLoadScenario(probability, tuple(meter*load for meter in meters),
                         (min(room.rules.spot_price_max, max(room.rules.spot_price_min,
                              reference + offset * uncertainty)),) * 4)
                       for probability, load, offset in ((.2, .90, -1), (.6, 1., 0), (.2, 1.10, 1)))

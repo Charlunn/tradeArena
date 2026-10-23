@@ -1,0 +1,125 @@
+{
+  "seed": 7325,
+  "count": 1000,
+  "exact_score_comparisons": 2000,
+  "exact_choice_comparisons": 1000,
+  "timings": [
+    {
+      "source": "reference",
+      "seconds": 0.20066403800046828
+    },
+    {
+      "source": "current",
+      "seconds": 0.17477932700057863
+    },
+    {
+      "source": "current",
+      "seconds": 0.1737151890010864
+    },
+    {
+      "source": "reference",
+      "seconds": 0.19797969000137527
+    },
+    {
+      "source": "current",
+      "seconds": 0.17467716299870517
+    },
+    {
+      "source": "reference",
+      "seconds": 0.2016948569998931
+    },
+    {
+      "source": "reference",
+      "seconds": 0.20027633299832814
+    },
+    {
+      "source": "current",
+      "seconds": 0.1737847429994872
+    },
+    {
+      "source": "reference",
+      "seconds": 0.20848788699913712
+    },
+    {
+      "source": "current",
+      "seconds": 0.17543728100099543
+    },
+    {
+      "source": "current",
+      "seconds": 0.17541437699946982
+    },
+    {
+      "source": "reference",
+      "seconds": 0.19991663899963896
+    },
+    {
+      "source": "current",
+      "seconds": 0.17488831199989363
+    },
+    {
+      "source": "reference",
+      "seconds": 0.20037243600017973
+    },
+    {
+      "source": "reference",
+      "seconds": 0.20122002000061912
+    },
+    {
+      "source": "current",
+      "seconds": 0.1769074260009802
+    },
+    {
+      "source": "reference",
+      "seconds": 0.2106416420010646
+    },
+    {
+      "source": "current",
+      "seconds": 0.17989958899852354
+    },
+    {
+      "source": "current",
+      "seconds": 0.17834284600030514
+    },
+    {
+      "source": "reference",
+      "seconds": 0.20149681700058863
+    },
+    {
+      "source": "current",
+      "seconds": 0.1759308089986007
+    },
+    {
+      "source": "reference",
+      "seconds": 0.20129798800007848
+    },
+    {
+      "source": "reference",
+      "seconds": 0.20167608900010237
+    },
+    {
+      "source": "current",
+      "seconds": 0.17560548700021172
+    }
+  ],
+  "medians": {
+    "reference": 0.2012590040003488,
+    "current": 0.17542582900023262
+  },
+  "ratio": 0.8716421402936516,
+  "allocation": {
+    "reference": {
+      "calls": 61983,
+      "full_rows": 61983,
+      "return_container_bytes": 28760112,
+      "tracemalloc_peak_bytes": 16428
+    },
+    "current": {
+      "calls": 61983,
+      "full_rows": 0,
+      "return_container_bytes": 3471048,
+      "tracemalloc_peak_bytes": 9772
+    }
+  },
+  "scope": "Fixed-seed exact score/choice and allocation benchmark, no room/actual oracle.\n\nABBA alternates reference/candidate order per repeat on one process and machine.\nMeasured shallow return-container bytes are cumulative, not peak RSS or total\nallocation. tracemalloc peaks are a separate instrumented diagnostic.\n",
+  "source_note": "Local precommit checkpoint based on25eb31a. After/current includes uncommitted compact implementation; not a final-head CI result."
+}

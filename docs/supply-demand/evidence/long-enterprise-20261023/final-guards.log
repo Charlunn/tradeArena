@@ -1,0 +1,8 @@
+test_complete_comparison_rejects_audit_mutation_with_equal_totals (tests.test_long_enterprise_acceptance.LongEnterpriseAcceptanceGuards.test_complete_comparison_rejects_audit_mutation_with_equal_totals) ... ok
+test_original_prefix_checks_ids_times_and_nested_observation (tests.test_long_enterprise_acceptance.LongEnterpriseAcceptanceGuards.test_original_prefix_checks_ids_times_and_nested_observation) ... ok
+test_policy_guard_blocks_future_oracle_and_restores_execution (tests.test_long_enterprise_acceptance.LongEnterpriseAcceptanceGuards.test_policy_guard_blocks_future_oracle_and_restores_execution) ... ok
+
+----------------------------------------------------------------------
+Ran 3 tests in 0.087s
+
+OK

@@ -1,0 +1,87 @@
+{
+  "workload": {
+    "subjects": 1350,
+    "physical_steps": 136,
+    "commands": 32,
+    "commands_sha256": "c51c01f585e766174cc511643d93c3b8d7fc270a468a9a8aea0e0f4d2fb15bf6"
+  },
+  "full_replay_digest": "e58c50cff49a16aff974490a01ac4edd469bb5676e6e679eb26170b5f6df0d25",
+  "all_invariants_pass": true,
+  "order": [
+    "baseline",
+    "baseline",
+    "pr20",
+    "pr20",
+    "pr20",
+    "pr20",
+    "baseline",
+    "baseline"
+  ],
+  "baseline": {
+    "source_commit": "b4e7c9642f4e4c0718ce483bd19920d7866c404e",
+    "samples": 4,
+    "seconds": [
+      19.359211099999982,
+      19.26646470000003,
+      19.00625980000001,
+      19.002499399999977
+    ],
+    "median_seconds": 19.13636225000002,
+    "range_seconds": [
+      19.002499399999977,
+      19.359211099999982
+    ],
+    "median_cpu_seconds": 18.9609375,
+    "median_gc_seconds": 0.2936218499998233,
+    "peak_process_memory_bytes": [
+      419774464,
+      419037184,
+      419618816,
+      419659776
+    ],
+    "median_stage_seconds": {
+      "json_decode": 0.08628750000099217,
+      "construct": 0.23620130000000472,
+      "assign_seat": 3.229999998666244e-05,
+      "freeze_export": 1.5925638999999592,
+      "start": 7.633224799999994,
+      "advance_day": 9.677644199999975,
+      "submit": 0.0017986500000120031,
+      "index": 0.009714800000011792
+    }
+  },
+  "pr20": {
+    "source_commit": "2efe7216cfd92b6e774ae7b9df5ab0b81ca5e584",
+    "samples": 4,
+    "seconds": [
+      19.281010600000002,
+      19.47797650000001,
+      19.507734700000015,
+      19.08952240000002
+    ],
+    "median_seconds": 19.379493550000007,
+    "range_seconds": [
+      19.08952240000002,
+      19.507734700000015
+    ],
+    "median_cpu_seconds": 19.1640625,
+    "median_gc_seconds": 0.30364895000082015,
+    "peak_process_memory_bytes": [
+      419606528,
+      419704832,
+      419368960,
+      419196928
+    ],
+    "median_stage_seconds": {
+      "json_decode": 0.09040100000038365,
+      "construct": 0.24695769999999584,
+      "assign_seat": 3.1749999919838956e-05,
+      "freeze_export": 1.6045628999999622,
+      "start": 7.670884399999977,
+      "advance_day": 9.802778949999976,
+      "submit": 0.0019068999998808067,
+      "index": 0.009837049999987357
+    }
+  },
+  "scope": "fixed-workload process cold replay; inclusive stage/GC timers overlap; no performance pass threshold; no OS cache purge or office LAN"
+}

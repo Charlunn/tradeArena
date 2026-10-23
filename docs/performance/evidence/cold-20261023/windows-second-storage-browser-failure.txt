@@ -1,0 +1,6 @@
+locator.waitFor: Timeout 30000ms exceeded.
+Call log:
+[2m  - waiting for locator('#world-plan-value') to be visible[22m
+[2m    63 × locator resolved to hidden <input step="1" disabled required="" type="number" id="world-plan-value"/>[22m
+
+    at D:\a\tradeArena\tradeArena\tests\browser_storage_planning.cjs:34:45

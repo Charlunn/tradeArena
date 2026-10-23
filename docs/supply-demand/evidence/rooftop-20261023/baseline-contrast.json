@@ -1,0 +1,40 @@
+{
+  "source_commit": "c5c9c4535541738467eef2dcd1bc00269e9ed801",
+  "scope": "constructed identical issuance states at52; same seeded gross production and zero current weather innovation; not a replayed prefix",
+  "cases": [
+    {
+      "case": "clear",
+      "seed": 73,
+      "issued_step": 52,
+      "observed_cloud": 0.05,
+      "hour": 13,
+      "public_solar_factors": [
+        0.8815788752224466,
+        0.867400786734167,
+        0.8493328960858548,
+        0.8275389198059878
+      ],
+      "own_net_forecast_mwh": 0.2821,
+      "actual_cloud_after_zero_innovation": 0.062,
+      "requested_total_mw": 5.746372,
+      "gross_factory_schedule_mwh": 15.155817600000002
+    },
+    {
+      "case": "cloudy",
+      "seed": 73,
+      "issued_step": 52,
+      "observed_cloud": 0.9,
+      "hour": 13,
+      "public_solar_factors": [
+        0.1146616447517468,
+        0.13399361086844186,
+        0.15159904431112725,
+        0.167244252991671
+      ],
+      "own_net_forecast_mwh": 0.2821,
+      "actual_cloud_after_zero_innovation": 0.878,
+      "requested_total_mw": 5.746372,
+      "gross_factory_schedule_mwh": 15.155817600000002
+    }
+  ]
+}

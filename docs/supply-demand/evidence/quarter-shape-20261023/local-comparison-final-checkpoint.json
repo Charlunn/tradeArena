@@ -1,0 +1,61 @@
+{
+  "reference_source": "79d46474da07433c45bfef2013fa49cd8969a216",
+  "current_source": "79d46474da07433c45bfef2013fa49cd8969a216",
+  "reference_uncommitted": false,
+  "current_uncommitted": true,
+  "reference_fingerprint": "db9474f12f25c267347d72b8d030ecf38dffc79b98a1e99d1f2361d33a1ba43e",
+  "current_fingerprint": "2cab868b51f56e32aa3f086cb909f308cadb161aac3cab489da7a3274c14e1d3",
+  "cases": [
+    {
+      "hour": 7,
+      "hour_plan_mwh": -0.0949,
+      "old_flat": [
+        -0.023725,
+        -0.023725,
+        -0.023725,
+        -0.023725
+      ],
+      "new_shape": [
+        -0.0,
+        -0.0,
+        -0.0,
+        -0.0949
+      ],
+      "old_quantity_mwh": 0.086,
+      "new_quantity_mwh": 0.023,
+      "old_hypothetical_objective_yuan": -7.879784283689065,
+      "new_hypothetical_objective_yuan": -7.781094697652263,
+      "old_quantity_on_new_observation_objective_yuan": -7.707316594221245,
+      "old_actual_bill_yuan": -5315.69,
+      "new_actual_bill_yuan": -5312.3,
+      "same_physical_meters": true,
+      "each_source_exact_replay": true
+    },
+    {
+      "hour": 18,
+      "hour_plan_mwh": -0.1853,
+      "old_flat": [
+        -0.046325,
+        -0.046325,
+        -0.046325,
+        -0.046325
+      ],
+      "new_shape": [
+        -0.17553965344183592,
+        -0.00976034655816407,
+        -0.0,
+        -0.0
+      ],
+      "old_quantity_mwh": 0.185,
+      "new_quantity_mwh": 0.043,
+      "old_hypothetical_objective_yuan": -30.601752839527666,
+      "new_hypothetical_objective_yuan": -30.19588274875768,
+      "old_quantity_on_new_observation_objective_yuan": -30.155559098142454,
+      "old_actual_bill_yuan": -5319.51,
+      "new_actual_bill_yuan": -5313.17,
+      "same_physical_meters": true,
+      "each_source_exact_replay": true
+    }
+  ],
+  "interpretation": "Same hourly total and actual physics. Changed feasible hourly hedge because settlement applies separately to 15-minute intervals. No future actuals in the observation. No guaranteed profit claim."
+}

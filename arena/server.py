@@ -46,6 +46,17 @@ from .presets import month_preset, monthly_presets, scenario_controls as preset_
 
 
 ROOT = Path(__file__).resolve().parent.parent
+
+
+class ArenaHTTPServer(ThreadingHTTPServer):
+    # Browser pages load assets/snapshots while existing clients keep live
+    # streams open. The Python 3.13 default backlog of five is too small for a
+    # short classroom connection burst while the accept loop is descheduled.
+    # This only buffers connections; authorization and economic locks stay in
+    # ArenaHandler and no additional interface or port is exposed.
+    request_queue_size = 64
+
+
 STATIC = ROOT / "static"
 DATA = ROOT / "data" / "matches"
 MATCHES: dict[str, GameSession] = {}
@@ -531,6 +542,28 @@ def assign_company(room, member, subject_id, digest):
     return subject_id
 
 
+# The index is derived; JSON retains its complete durable outbox. Never let a
+# competing SQLite writer hold the global request locks for its default 30s.
+DECISION_INDEX_BUSY_SECONDS = .05
+
+
+def _index_room_decisions(room_id, room, directory):
+    records = list(room.pending_decisions)
+    if not records:
+        return True
+    try:
+        DecisionStore(directory / "decisions.sqlite3",
+                      timeout=DECISION_INDEX_BUSY_SECONDS).append(records)
+    except Exception as error:
+        print(f"Decision index append deferred for room {room_id}: "
+              f"{type(error).__name__}; pending evidence remains in the room archive.", flush=True)
+        return False
+    acknowledged = {record["id"] for record in records}
+    room.pending_decisions[:] = [record for record in room.pending_decisions
+                                if record["id"] not in acknowledged]
+    return True
+
+
 def save_room(room_id: str, room: TrainingRoom, *, directory: Path | None = None, index_decisions: bool = True) -> None:
     _prepare_export_records(room)
     directory = ROOM_DATA if directory is None else directory
@@ -578,18 +611,8 @@ def save_room(room_id: str, room: TrainingRoom, *, directory: Path | None = None
     pending.replace(target)
     if not index_decisions:
         return
-    if room.pending_decisions:
-        try:
-            DecisionStore(directory / "decisions.sqlite3").append(room.pending_decisions)
-        except Exception as error:
-            # The room JSON is the economic source of truth and is already
-            # committed. Keep the evidence in that archive and in memory so a
-            # later save or room restore can retry the idempotent SQLite insert.
-            print(f"Decision index append deferred for room {room_id}: "
-                  f"{type(error).__name__}; pending evidence remains in the room archive.",
-                  flush=True)
-            return
-        room.pending_decisions.clear()
+    if not _index_room_decisions(room_id, room, directory):
+        return
     if checkpoint_digest is not None:
         # The economic JSON has already committed. An optional cache failure
         # must not turn that successful commit into a false transaction failure.
@@ -746,7 +769,10 @@ def load_room(room_id: str, *, directory: Path | None = None,
         # Existing records remain manually stepped until an administrator opts in.
         room.clock = TrainingClock()
         room.sync_clock()
-    DecisionStore(directory / "decisions.sqlite3").append(payload.get("pending_decisions", []))
+    # Replay reconstructs economics; pending original evidence is authoritative
+    # archive content and must survive a temporarily unavailable derived index.
+    room.pending_decisions = list(payload.get("pending_decisions", []))
+    _index_room_decisions(room_id, room, directory)
     room.room_id = room_id
     room.practice = payload.get("practice", False)
     room.parent_room_id = payload.get("parent_room_id")
@@ -2278,7 +2304,7 @@ def main() -> None:
     MANAGEMENT = Management(args.data_dir / "management.json")
     ArenaHandler.home_page = "room.html" if args.home == "room" else "index.html"
     with StateDirectoryLock(args.data_dir):
-        server = ThreadingHTTPServer((args.host, args.port), ArenaHandler)
+        server = ArenaHTTPServer((args.host, args.port), ArenaHandler)
         start_clock_scheduler(args.data_dir)
         print(f"Elec Trade Arena: http://{args.host}:{args.port}", flush=True)
         try:

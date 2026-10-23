@@ -1,0 +1,68 @@
+test_charge_forecast_respects_headroom_and_efficiency (__main__.StoragePlanningTests.test_charge_forecast_respects_headroom_and_efficiency) ... FAIL
+test_discharge_forecast_respects_energy_and_efficiency (__main__.StoragePlanningTests.test_discharge_forecast_respects_energy_and_efficiency) ... FAIL
+test_empty_battery_cannot_offer_energy_to_a_future_hedge (__main__.StoragePlanningTests.test_empty_battery_cannot_offer_energy_to_a_future_hedge) ... FAIL
+test_full_battery_does_not_invent_future_charging_demand (__main__.StoragePlanningTests.test_full_battery_does_not_invent_future_charging_demand) ... FAIL
+test_partial_current_hour_uses_only_uncommitted_quarters (__main__.StoragePlanningTests.test_partial_current_hour_uses_only_uncommitted_quarters) ... FAIL
+test_projected_lead_consumes_energy_before_the_delivery_hour (__main__.StoragePlanningTests.test_projected_lead_consumes_energy_before_the_delivery_hour) ... FAIL
+test_projection_uses_no_future_dispatch_or_weather_and_mutates_nothing (__main__.StoragePlanningTests.test_projection_uses_no_future_dispatch_or_weather_and_mutates_nothing) ... FAIL
+
+======================================================================
+FAIL: test_charge_forecast_respects_headroom_and_efficiency (__main__.StoragePlanningTests.test_charge_forecast_respects_headroom_and_efficiency)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/tradeArena/tests/test_storage_planning.py", line 40, in test_charge_forecast_respects_headroom_and_efficiency
+    self.assertAlmostEqual(self.contribution(room, room.start_day, 0), .5)
+AssertionError: 0.9999999999999999 != 0.5 within 7 places (0.4999999999999999 difference)
+
+======================================================================
+FAIL: test_discharge_forecast_respects_energy_and_efficiency (__main__.StoragePlanningTests.test_discharge_forecast_respects_energy_and_efficiency)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/tradeArena/tests/test_storage_planning.py", line 34, in test_discharge_forecast_respects_energy_and_efficiency
+    self.assertAlmostEqual(self.contribution(room, room.start_day, 0), -.5 * battery['efficiency'])
+AssertionError: -1.0 != -0.45 within 7 places (0.55 difference)
+
+======================================================================
+FAIL: test_empty_battery_cannot_offer_energy_to_a_future_hedge (__main__.StoragePlanningTests.test_empty_battery_cannot_offer_energy_to_a_future_hedge)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/tradeArena/tests/test_storage_planning.py", line 23, in test_empty_battery_cannot_offer_energy_to_a_future_hedge
+    self.assertEqual(self.contribution(room, room.start_day + timedelta(days=2), 12), 0.)
+AssertionError: -1.0 != 0.0
+
+======================================================================
+FAIL: test_full_battery_does_not_invent_future_charging_demand (__main__.StoragePlanningTests.test_full_battery_does_not_invent_future_charging_demand)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/tradeArena/tests/test_storage_planning.py", line 30, in test_full_battery_does_not_invent_future_charging_demand
+    self.assertEqual(self.contribution(room, room.start_day + timedelta(days=2), 12), 0.)
+AssertionError: 1.0 != 0.0
+
+======================================================================
+FAIL: test_partial_current_hour_uses_only_uncommitted_quarters (__main__.StoragePlanningTests.test_partial_current_hour_uses_only_uncommitted_quarters)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/tradeArena/tests/test_storage_planning.py", line 52, in test_partial_current_hour_uses_only_uncommitted_quarters
+    self.assertAlmostEqual(self.contribution(room, room.start_day, 0), -.5)
+AssertionError: -1.0 != -0.5 within 7 places (0.5 difference)
+
+======================================================================
+FAIL: test_projected_lead_consumes_energy_before_the_delivery_hour (__main__.StoragePlanningTests.test_projected_lead_consumes_energy_before_the_delivery_hour)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/tradeArena/tests/test_storage_planning.py", line 46, in test_projected_lead_consumes_energy_before_the_delivery_hour
+    self.assertAlmostEqual(self.contribution(room, room.start_day, 1), -.35)
+AssertionError: -1.0 != -0.35 within 7 places (0.65 difference)
+
+======================================================================
+FAIL: test_projection_uses_no_future_dispatch_or_weather_and_mutates_nothing (__main__.StoragePlanningTests.test_projection_uses_no_future_dispatch_or_weather_and_mutates_nothing)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/tradeArena/tests/test_storage_planning.py", line 61, in test_projection_uses_no_future_dispatch_or_weather_and_mutates_nothing
+    self.assertAlmostEqual(self.contribution(room, room.start_day, 0), -.9)
+AssertionError: -1.0 != -0.9 within 7 places (0.09999999999999998 difference)
+
+----------------------------------------------------------------------
+Ran 7 tests in 0.645s
+
+FAILED (failures=7)

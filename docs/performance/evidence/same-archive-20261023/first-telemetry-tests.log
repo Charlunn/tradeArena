@@ -1,0 +1,8 @@
+test_fingerprint_retains_structural_order_and_solution_bits (tests.test_recovery_observer.RecoveryObserverTests.test_fingerprint_retains_structural_order_and_solution_bits) ... ok
+test_memory_and_system_reads_are_nonnegative (tests.test_recovery_observer.RecoveryObserverTests.test_memory_and_system_reads_are_nonnegative) ... ok
+test_native_problem_fingerprint_preserves_exact_sparse_inputs (tests.test_recovery_observer.RecoveryObserverTests.test_native_problem_fingerprint_preserves_exact_sparse_inputs) ... ok
+
+----------------------------------------------------------------------
+Ran 3 tests in 0.002s
+
+OK

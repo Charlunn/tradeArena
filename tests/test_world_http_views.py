@@ -1,5 +1,6 @@
 """Real HTTP regression: all views and the original terminal share one authority."""
 import json
+from datetime import date
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Thread
@@ -86,6 +87,7 @@ class WorldHttpViewTests(unittest.TestCase):
         self.assertFalse((Path(self.temp.name)/"world").exists())
     def test_real_post_scope_denied_views_spoofing_and_navigation_are_immutable(self):
         before=self.view("enterprise")
+        self.assertIn('observed_pv_mwh',before['own']['telemetry'])
         original=(len(self.room.commands),len(self.room.market.events),len(self.room.physical.rows))
         status,_=self.request("/api/world/rooms/"+self.rid+"/orders?view=trade",{"revision":before["room"]["revision"],"actor":self.seller,"hour":0,"side":"buy","quantity_mwh":.001,"price_yuan_per_mwh":200},self.tokens["buyer"])
         self.assertEqual(status,400)
@@ -98,6 +100,8 @@ class WorldHttpViewTests(unittest.TestCase):
         self.assertEqual(original,(len(self.room.commands),len(self.room.market.events),len(self.room.physical.rows)))
         trade=self.view("trade")
         self.assertNotIn("resources",trade["own"]); self.assertNotIn("plan",trade["own"])
+        self.assertNotIn('telemetry',trade['own'])
+        self.assertNotIn('own',self.view('public'))
         observation=self.room.client_observation(self.buyer,trade["observation_version"],{})["client_snapshot"]
         self.assertEqual(observation,{k:v for k,v in trade.items() if k!="observation_version"})
         self.assertNotIn("resources",observation["own"])
@@ -108,11 +112,23 @@ class WorldHttpViewTests(unittest.TestCase):
         status,planned=self.request("/api/world/rooms/"+self.rid+"/plan?view=enterprise",{
             "revision":before["room"]["revision"],"battery_mw":1.},self.tokens["vpp"])
         self.assertEqual(status,200,planned)
+        battery=before['own']['resources']['battery']
+        target=date.fromisoformat(planned['room']['delivery_day'])
+        lead_hours=max(0.,(target-self.room.start_day).days*24-self.room.physical.step/4)
+        # One finite charging budget, including hours before the viewed day.
+        expected_grid_mwh=max(0.,min(24.,(battery['capacity_mwh']-stored)/battery['efficiency']-lead_hours))
+        contributions=[]
         for original,hour in zip(before["own"]["hourly"],planned["own"]["hourly"]):
             self.assertEqual(hour["forecast_mwh"],original["forecast_mwh"])
-            self.assertAlmostEqual(hour["planned_meter_mwh"]-original["planned_meter_mwh"],1.)
-            self.assertAlmostEqual(hour["uncovered_mwh"]-original["uncovered_mwh"],1.)
+            delta=hour['planned_meter_mwh']-original['planned_meter_mwh']
+            contributions.append(delta)
+            self.assertGreaterEqual(delta,-1e-9);self.assertLessEqual(delta,1.+1e-9)
+            self.assertAlmostEqual(hour["uncovered_mwh"]-original["uncovered_mwh"],delta)
             self.assertEqual(hour["available_buy_mwh"],original["available_buy_mwh"])
+        self.assertAlmostEqual(sum(contributions),expected_grid_mwh)
+        self.assertAlmostEqual(contributions[0],1.)
+        self.assertAlmostEqual(contributions[-1],0.)
+        self.assertEqual(planned['own']['resources']['battery']['stored_mwh'],stored)
         admin=self.view("organizer","teacher")
         status,_=self.request("/api/world/rooms/"+self.rid+"/advance?view=organizer",{
             "revision":admin["room"]["revision"],"steps":1},self.admin)

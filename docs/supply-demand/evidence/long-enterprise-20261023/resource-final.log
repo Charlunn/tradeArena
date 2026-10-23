@@ -1,0 +1,14 @@
+test_complete_comparison_rejects_audit_mutation_with_equal_totals (tests.test_long_enterprise_acceptance.LongEnterpriseAcceptanceGuards.test_complete_comparison_rejects_audit_mutation_with_equal_totals) ... ok
+test_original_prefix_checks_ids_times_and_nested_observation (tests.test_long_enterprise_acceptance.LongEnterpriseAcceptanceGuards.test_original_prefix_checks_ids_times_and_nested_observation) ... ok
+test_policy_guard_blocks_future_oracle_and_restores_execution (tests.test_long_enterprise_acceptance.LongEnterpriseAcceptanceGuards.test_policy_guard_blocks_future_oracle_and_restores_execution) ... ok
+test_readonly_audit_digest_closes_connection_before_return (tests.test_long_enterprise_acceptance.LongEnterpriseAcceptanceGuards.test_readonly_audit_digest_closes_connection_before_return) ... ok
+test_archive_manifest_keys_are_portable_without_changing_file_bytes (tests.test_recovery_observer.RecoveryObserverTests.test_archive_manifest_keys_are_portable_without_changing_file_bytes) ... ok
+test_fingerprint_retains_structural_order_and_solution_bits (tests.test_recovery_observer.RecoveryObserverTests.test_fingerprint_retains_structural_order_and_solution_bits) ... ok
+test_memory_and_system_reads_are_nonnegative (tests.test_recovery_observer.RecoveryObserverTests.test_memory_and_system_reads_are_nonnegative) ... ok
+test_native_problem_fingerprint_preserves_exact_sparse_inputs (tests.test_recovery_observer.RecoveryObserverTests.test_native_problem_fingerprint_preserves_exact_sparse_inputs) ... ok
+test_startup_spans_preserve_native_result_and_restore_gc_callbacks (tests.test_recovery_observer.RecoveryObserverTests.test_startup_spans_preserve_native_result_and_restore_gc_callbacks) ... ok
+
+----------------------------------------------------------------------
+Ran 9 tests in 0.646s
+
+OK

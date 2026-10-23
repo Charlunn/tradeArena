@@ -1,0 +1,21 @@
+test_subprecision_hour_total_cannot_invent_opposite_sign_intervals (tests.test_npc_quarter_shape.QuarterShapeTests.test_subprecision_hour_total_cannot_invent_opposite_sign_intervals) ... FAIL
+
+======================================================================
+FAIL: test_subprecision_hour_total_cannot_invent_opposite_sign_intervals (tests.test_npc_quarter_shape.QuarterShapeTests.test_subprecision_hour_total_cannot_invent_opposite_sign_intervals)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/tradeArena/tests/test_npc_quarter_shape.py", line 148, in test_subprecision_hour_total_cannot_invent_opposite_sign_intervals
+    self.assertEqual(room.planned_meter_points('load_cement_002',day,12),(0.,)*4)
+AssertionError: Tuples differ: (-3.0000000000000004e-05, 1e-05, 1e-05, 1e-05) != (0.0, 0.0, 0.0, 0.0)
+
+First differing element 0:
+-3.0000000000000004e-05
+0.0
+
+- (-3.0000000000000004e-05, 1e-05, 1e-05, 1e-05)
++ (0.0, 0.0, 0.0, 0.0)
+
+----------------------------------------------------------------------
+Ran 1 test in 0.095s
+
+FAILED (failures=1)

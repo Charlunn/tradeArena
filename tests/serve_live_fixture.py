@@ -18,7 +18,19 @@ from arena.room import TrainingRoom,token_hash
 from arena.config import load_rules_for_date
 from tests.unified_fixture import WorldAPITestCase
 import arena.server as server
-p=argparse.ArgumentParser();p.add_argument('--port',type=int,default=18785);p.add_argument('--full',action='store_true');p.add_argument('--portfolios',action='store_true');p.add_argument('--selection',action='store_true');p.add_argument('--empty',action='store_true');p.add_argument('--npc',action='store_true');p.add_argument('--days',type=int,default=3);args=p.parse_args()
+p=argparse.ArgumentParser();p.add_argument('--port',type=int,default=18785);p.add_argument('--full',action='store_true');p.add_argument('--portfolios',action='store_true');p.add_argument('--selection',action='store_true');p.add_argument('--empty',action='store_true');p.add_argument('--npc',action='store_true');p.add_argument('--request-profile',action='store_true');p.add_argument('--days',type=int,default=3);args=p.parse_args()
+if args.request_profile:
+ import time,json
+ print('LISTENER '+json.dumps({'request_queue_size':getattr(server,'ArenaHTTPServer',server.ThreadingHTTPServer).request_queue_size}),flush=True)
+ def request_profile(fn):
+  def call(handler):
+   started=time.perf_counter()
+   print('HTTP_ENTRY '+json.dumps({'at_ms':time.time()*1000,'method':handler.command,'path':handler.path}),flush=True)
+   try:return fn(handler)
+   finally:print('HTTP_EXIT '+json.dumps({'at_ms':time.time()*1000,'method':handler.command,'path':handler.path,'seconds':time.perf_counter()-started}),flush=True)
+  return call
+ server.ArenaHandler.do_GET=request_profile(server.ArenaHandler.do_GET)
+ server.ArenaHandler.do_POST=request_profile(server.ArenaHandler.do_POST)
 # Fixture-only timing: preserve behavior and distinguish CPU work from lock wait.
 if args.npc:
  import time,threading,json

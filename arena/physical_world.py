@@ -184,11 +184,66 @@ class PhysicalWorld:
             if len(self._forecast_vintages)>32: del self._forecast_vintages[next(iter(self._forecast_vintages))]
         return deepcopy(self._forecast_vintages[key])
 
+    def _forecast_solar_factors(self, day, hour):
+        absolute = (day-self.start_day).days*96+hour*4
+        lead = max(0, absolute-self.step)
+        drift = (self._weather_projection(lead+4)[lead:lead+4]
+                 if lead+4 <= MAX_FORECAST_POINTS+96 else [(.35,.4)]*4)
+        return tuple(min(1.,max(0.,solar_shape(day,hour+(i+.5)/4)*
+                     (1-weather[0])*self.controls['solar_resource']))
+                     for i,weather in enumerate(drift))
+
+    def forecast_factory_points(self, key, day, hour, mode=None):
+        """Four quarter-hour forecasts from own plans and current issuance only."""
+        model = self.production[key]
+        fixed, flex = model.hourly_parts(day, mode)
+        gross = (fixed[hour]+flex[hour])*self.dt
+        rows = []
+        for factor in self._forecast_solar_factors(day,hour):
+            own = model.onsite_supply(gross,fixed[hour],factor,self.dt)
+            rows.append({'gross_mwh':gross,**own,
+                         'grid_mwh':max(0.,gross-own['pv_mwh']-own['waste_heat_mwh'])})
+        return tuple(rows)
+
+    def forecast_factory_hourly(self, key, day, hour, mode=None):
+        points = self.forecast_factory_points(key,day,hour,mode)
+        return round(sum(p['grid_mwh'] for p in points),4)
+
+    def production_summary(self, key, day):
+        model = self.production[key]
+        result = model.summary(day)
+        points = [p for h in range(24) for p in self.forecast_factory_points(key,day,h)]
+        curve = [round(sum(p['grid_mwh'] for p in points[h*4:h*4+4]),4) for h in range(24)]
+        result.update(hourly_forecast_mwh=curve,forecast_energy_mwh=round(sum(curve),3),
+                      onsite_pv_mwh=round(sum(p['pv_mwh'] for p in points),3),
+                      waste_heat_mwh=round(sum(p['waste_heat_mwh'] for p in points),3),
+                      onsite_pv_capacity_mw=model.profile['onsite_pv_mw']*model.load_factor,
+                      waste_heat_capacity_mw=model.profile['waste_heat_mw']*model.load_factor,
+                      forecast_issued_step=self.step,forecast_method='issued-room-weather-own-onsite-v1')
+        end=(day-self.start_day).days*96+96
+        result['forecast_basis']=('past_day_current_info_estimate' if end<=self.step else
+            'issued_weather_projection' if end-self.step<=MAX_FORECAST_POINTS else
+            'extended_or_climatological_plan_estimate')
+        return result
+
+    def realized_factory_onsite(self, row, key):
+        """Recover used own energy from committed output, never future rows.
+
+        PV/heat have priority before served grid power, so the served production
+        total has exactly the same used PV/heat bounds as the original demand.
+        Capacity and fixed kiln load are frozen room/profile inputs.
+        """
+        model = self.production[key]
+        day = self.start_day+timedelta(days=row['step']//96)
+        fixed, _ = model.hourly_parts(day)
+        return model.onsite_supply(row['produced_units'][key],fixed[row['point']//4],
+                                   row['solar_factor'],self.dt)
+
     def forecast_hourly(self, participant, day, hour):
         if participant.profile_id:
-            return self.production[participant.id].forecast_hourly(day,hour)
+            return self.forecast_factory_hourly(participant.id,day,hour)
         if participant.kind in {'retailer','vpp'}:
-            value = sum(self.production[c].forecast_hourly(day,hour) for c in participant.client_ids)
+            value = sum(self.forecast_factory_hourly(c,day,hour) for c in participant.client_ids)
             return value
         a = self.assets.get(participant.id)
         if not a: return 0.
@@ -212,11 +267,82 @@ class PhysicalWorld:
         else: fraction = .75
         return a['capacity_mw'] * min(1.,max(0.,fraction))
 
+    def forecast_meter_points(self, participant, day, hour):
+        """Signed MWh for four 15-minute intervals from current own information.
+
+        Flat dispatchable plans remain flat; no future dispatch or realization
+        is guessed. Retail/VPP meters aggregate client grid demand exactly once.
+        """
+        if participant.profile_id:
+            return tuple(p['grid_mwh'] for p in self.forecast_factory_points(participant.id,day,hour))
+        if participant.kind in {'retailer','vpp'}:
+            clients = [self.forecast_factory_points(c,day,hour) for c in participant.client_ids]
+            return tuple(sum(points[i]['grid_mwh'] for points in clients) for i in range(4))
+        asset = self.assets.get(participant.id)
+        if participant.kind == 'generator' and asset and participant.archetype in {'solar','wind'}:
+            if participant.archetype == 'solar':
+                factors = self._forecast_solar_factors(day,hour)
+            else:
+                absolute = (day-self.start_day).days*96+hour*4
+                lead = max(0,absolute-self.step)
+                drift = (self._weather_projection(lead+4)[lead:lead+4]
+                         if lead+4<=MAX_FORECAST_POINTS+96 else [(.35,.4)]*4)
+                factors = tuple(min(1.,max(0.,w[1]*self.controls['wind_resource'])) for w in drift)
+            return tuple(-asset['capacity_mw']*factor*self.dt for factor in factors)
+        value = self.forecast_hourly(participant,day,hour)
+        return ((-value if participant.kind == 'generator' else value)/4,)*4
+
+    def planned_battery_points(self, owner, day, hour):
+        """Held setpoint, finite inventory and efficiency, interval by interval."""
+        battery = self.batteries.get(owner)
+        power = self.battery_plans.get(owner,0.)
+        if battery is None or not power:
+            return (0.,)*4
+        start = (day-self.start_day).days*96+hour*4
+        eta = battery['efficiency']
+        available = ((battery['capacity_mwh']-battery['stored_mwh'])/eta
+                     if power>0 else battery['stored_mwh']*eta)
+        magnitude = abs(power)
+        points = []
+        for step in range(start,start+4):
+            if step<self.step:
+                points.append(0.)
+                continue
+            remaining = max(0.,available-magnitude*max(0,step-self.step)*self.dt)
+            energy = min(magnitude*self.dt,remaining)
+            points.append(energy if power>0 else -energy)
+        return tuple(points)
+
     def set_battery_plan(self, owner, power):
         b = self.batteries.get(owner)
         if b is None or type(power) not in (int,float) or not isfinite(power) or abs(power)>b['power_mw']:
             raise ValueError('battery setpoint exceeds owned power capability')
         self.battery_plans[owner] = float(power)
+
+    def planned_battery_hourly(self, owner, day, hour):
+        """Signed grid MWh under the current held setpoint and own inventory.
+
+        Project from the next uncommitted quarter, including energy used before
+        the requested hour. Assume the grid accepts/supplies the setpoint; future
+        shortages, spill and plan changes are unknown. No realized future path
+        is sampled, and this is neither a delivery guarantee nor a market limit.
+        """
+        battery = self.batteries.get(owner)
+        power = self.battery_plans.get(owner, 0.)
+        if battery is None or not power:
+            return 0.
+        start = (day - self.start_day).days * 96 + hour * 4
+        duration = max(0, start + 4 - max(start, self.step)) * self.dt
+        if not duration:
+            return 0.
+        lead_hours = max(0, start - self.step) * self.dt
+        stored = battery['stored_mwh']
+        eta = battery['efficiency']
+        if power > 0:
+            remaining = max(0., battery['capacity_mwh'] - stored - power * lead_hours * eta)
+            return min(power * duration, remaining / eta)
+        remaining = max(0., stored + power * lead_hours / eta)
+        return -min(-power * duration, remaining * eta)
 
     def _breakdown(self, key, day, curtail=True):
         m = self.production[key]
@@ -231,7 +357,9 @@ class PhysicalWorld:
             if equivalent and other in self._production_cache:
                 self._production_cache[signature] = self._production_cache[other]
             else:
-                self._production_cache[signature] = immutable_record(m.actual_breakdown(day, apply_curtail=curtail))
+                self._production_cache[signature] = immutable_record({
+                    **m.actual_breakdown(day, apply_curtail=curtail),
+                    'fixed_mw':m.hourly_parts(day)[0]})
         return self._production_cache[signature]
 
     def propose(self, day, point, generation_plans):
@@ -259,8 +387,8 @@ class PhysicalWorld:
         for key,m in self.production.items():
             actual = self._breakdown(key,day)
             g = min(actual['gross_mwh'][point], candidate_production[key]['remaining_units'])
-            fraction = g / actual['gross_mwh'][point] if actual['gross_mwh'][point] else 0.
-            local = (actual['pv_mwh'][point]+actual['waste_heat_mwh'][point])*fraction
+            own = m.onsite_supply(g,actual['fixed_mw'][point//4],max(0.,solar_factor),self.dt)
+            local = own['pv_mwh']+own['waste_heat_mwh']
             requested[key] = max(0.,g-local); gross[key]=g; onsite[key]=local
             full_gross[key] = self._breakdown(key,day,False)['gross_mwh'][point]
             demand[m.profile['zone']] += requested[key]/self.dt
@@ -374,6 +502,7 @@ class PhysicalWorld:
         user_price=min(high,max(low,user_price))  # floating-point residue of a bounded weighted mean
         rent=sum(result['flows_mw'][line['id']]*(raw_prices[line['target']]-raw_prices[line['source']])*self.dt for line in lines)
         row={**result,'step':self.step,'day':day.isoformat(),'point':point,'cloud':cloud,'wind_factor':wind,
+             'solar_factor':max(0.,solar_factor),
              'meters_mwh':meters,'requested_mw':demand,'served_fraction_by_zone':fractions,'lines':lines,
              'user_price_yuan_per_mwh':user_price,'network_congestion_rent_yuan':rent,
              'water':water_flows,'storage':storage_flows,'produced_units':produced,'lost_output_mwh':lost,

@@ -50,7 +50,7 @@ def prepare_factory_plan(room, actor_id, day, profile, state):
     for mode in ('normal','avoid_peak'):
         fixed,flex = model.hourly_parts(day,mode)
         gross_energy[mode] = fsum(fixed)+fsum(flex)
-        net = tuple(max(0.,fixed[h]+flex[h]-fsum(model.onsite_forecast_hourly(day,h,mode))) for h in range(24))
+        net = tuple(room.physical.forecast_factory_hourly(actor_id,day,h,mode) for h in range(24))
         daily_costs = []
         for probability,load,offset in cases:
             costs = []

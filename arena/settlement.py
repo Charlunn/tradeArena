@@ -109,7 +109,7 @@ class IllustrativeTwoSettlement:
 
 def volume_difference_point(meter, contract, contract_value, price, spot_rules, subject_type="user", base_contract_price=0.0,
                             *, fallback_reference=None, min_contract_price=0.0,
-                            max_contract_price=None, reference_phase="provisional"):
+                            max_contract_price=None, reference_phase="provisional", _cost_only=False):
     """Canonical unrounded V6 interval calculation, shared by room and daily bills.
 
     Inputs use MWh, yuan/kWh and yuan. Physical engines validate their own nodal
@@ -160,6 +160,11 @@ def volume_difference_point(meter, contract, contract_value, price, spot_rules, 
                          "not_required" if subject_type == "exempt_generator" or (over_qty == 0 and under_qty == 0)
                          else reference_phase)
     deviation = (meter-contract)*price*1000
+    # NPC hypothetical scoring needs only these two values. Keep exactly the
+    # canonical arithmetic above, but avoid allocating a complete audit row for
+    # every candidate/scenario/interval. Actual settlement always keeps its row.
+    if _cost_only:
+        return deviation+contract_value+charge, recovery_pending
     return {"contract_price_yuan_per_kwh":contract_price,"contract_price_source":price_source,
             "price_source":price_source,"settlement_status":settlement_status,
             "recovery_pending":recovery_pending,

@@ -1,0 +1,14 @@
+test_twenty_four_queued_clients_connect_then_receive_http_responses (tests.test_http_accept_burst.HttpAcceptBurstTests.test_twenty_four_queued_clients_connect_then_receive_http_responses) ... FAIL
+
+======================================================================
+FAIL: test_twenty_four_queued_clients_connect_then_receive_http_responses (tests.test_http_accept_burst.HttpAcceptBurstTests.test_twenty_four_queued_clients_connect_then_receive_http_responses)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/tradeArena/tests/test_http_accept_burst.py", line 42, in test_twenty_four_queued_clients_connect_then_receive_http_responses
+    self.assertEqual(sum(client is not None for client in clients), 24)
+AssertionError: 7 != 24
+
+----------------------------------------------------------------------
+Ran 1 test in 0.508s
+
+FAILED (failures=1)

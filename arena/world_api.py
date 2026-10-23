@@ -152,6 +152,7 @@ def snapshot(server, rid, room, account, data, view, query, *, issue_observation
                               financial_status=deepcopy(world.get("financial_status", {})),
                               portfolio_clients=deepcopy(own.get("portfolio_clients", [])),
                               production=deepcopy(world.get("production")), production_summary=deepcopy(own.get("production")),
+                              telemetry=deepcopy(own.get('telemetry')),
                               plan={"mode": room.production[seat].plans.get(target, "normal") if seat in room.production else None,
                                     "can_shift_load": (0 < room.production[seat].profile["flex_hours"] < 24 and room.production[seat].profile["fixed_share"] < 1 and room.production[seat].load_factor > 0) if seat in room.production else None,
                                     "recovery_capacity_mwh": room.production[seat].recovery_capacity_mwh() if seat in room.production else None,

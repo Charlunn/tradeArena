@@ -1,0 +1,46 @@
+{
+  "baseline_commit": "c5c9c4535541738467eef2dcd1bc00269e9ed801",
+  "current_commit": "c5c9c4535541738467eef2dcd1bc00269e9ed801",
+  "matched_inputs_and_conservation_pass": true,
+  "cases": [
+    {
+      "solar_resource": 0.2,
+      "old_new_net_forecast_mwh": [
+        0.2821,
+        0.3442
+      ],
+      "old_new_hedge_quantity_mwh": [
+        0.101,
+        0.163
+      ],
+      "old_new_delivery_grid_mwh": [
+        11.405486,
+        11.699315770287216
+      ],
+      "old_new_bill_yuan": [
+        2024.93,
+        2074.04
+      ]
+    },
+    {
+      "solar_resource": 1.3,
+      "old_new_net_forecast_mwh": [
+        0.2821,
+        0.2782
+      ],
+      "old_new_hedge_quantity_mwh": [
+        0.101,
+        0.097
+      ],
+      "old_new_delivery_grid_mwh": [
+        11.405486,
+        11.225699922874872
+      ],
+      "old_new_bill_yuan": [
+        2041.78,
+        2015.63
+      ]
+    }
+  ],
+  "scope": "Intentional onsite-weather model change; bills/physical output need not equal old model. Each version independently preserves exact replay and conservation. Standing offer is test liquidity, not market price discovery; no universal price direction asserted."
+}

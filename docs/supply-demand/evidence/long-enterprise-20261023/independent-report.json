@@ -1,0 +1,9 @@
+{
+  "seconds": 34.111589193002146,
+  "exact_full_state": true,
+  "audit": [
+    "57ba517407e5651bbad08aa703b7f7bbbf2c1084d631b8dbc3c1868e1e217433",
+    3483
+  ],
+  "checkpoint_cache_enabled": false
+}

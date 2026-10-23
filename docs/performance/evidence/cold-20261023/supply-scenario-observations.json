@@ -1,0 +1,331 @@
+{
+  "source_commit": "39512efc566b9a038e46b7a1efaf2bf84005ad82",
+  "engine_fingerprint": "a1ef5cb08e8ec242cf23dfa613c039b54d695966d41f939ad4617605acd734f0",
+  "scope": "additional isolated observations; tight has disclosed stress controls, not a normal-vs-tight causal pair; use test_supply_demand_scenarios for paired stress assertion",
+  "observations": [
+    {
+      "scenario": "normal",
+      "seed": 73,
+      "controls": {
+        "hydro_inflow": 1.06,
+        "wind_resource": 1.04,
+        "solar_resource": 0.94,
+        "load_factor": 1.01,
+        "import_capacity_factor": 1.42,
+        "coal_cost_yuan_per_mwh": 195,
+        "west_central_capacity_mw": 4.0,
+        "east_central_capacity_mw": 8.0
+      },
+      "step": 40,
+      "forecast": {
+        "issued_step": 40,
+        "kind": "uncalibrated_noiseless_weather_drift",
+        "points": [
+          {
+            "step": 40,
+            "solar_factor": 0.38588619277803254,
+            "wind_factor": 0.4738542652546294
+          },
+          {
+            "step": 41,
+            "solar_factor": 0.4173893560685764,
+            "wind_factor": 0.4717387918338427
+          },
+          {
+            "step": 42,
+            "solar_factor": 0.4466893370760502,
+            "wind_factor": 0.46970197643420547
+          },
+          {
+            "step": 43,
+            "solar_factor": 0.47364569461326594,
+            "wind_factor": 0.4677408515623422
+          }
+        ]
+      },
+      "generation_bounds": {
+        "gen_solar_001": [
+          0.0,
+          5.961815562623309
+        ],
+        "gen_wind_001": [
+          0.0,
+          0.994860137197671
+        ],
+        "gen_hydro_001": [
+          0.0,
+          0.8
+        ],
+        "gen_thermal_001": [
+          0.0,
+          0.0
+        ],
+        "physical_import": [
+          0.0,
+          1.42
+        ]
+      },
+      "requested_mw": {
+        "west": 1.616,
+        "central": 2.02,
+        "east": 2.146144
+      },
+      "unserved_mw": {
+        "west": 0.0,
+        "central": 0.0,
+        "east": 0.0
+      },
+      "prices_yuan_per_mwh": {
+        "west": 80.0,
+        "central": 80.0,
+        "east": 80.0
+      },
+      "meter_sum_mwh": 1.249000902703301e-16,
+      "cash_balance_yuan": 0.0,
+      "contract_sum_mwh": 0.0
+    },
+    {
+      "scenario": "light_load",
+      "seed": 73,
+      "controls": {
+        "hydro_inflow": 1.06,
+        "wind_resource": 1.04,
+        "solar_resource": 0.94,
+        "load_factor": 1.01,
+        "import_capacity_factor": 1.42,
+        "coal_cost_yuan_per_mwh": 195,
+        "west_central_capacity_mw": 4.0,
+        "east_central_capacity_mw": 8.0
+      },
+      "step": 40,
+      "forecast": {
+        "issued_step": 40,
+        "kind": "uncalibrated_noiseless_weather_drift",
+        "points": [
+          {
+            "step": 40,
+            "solar_factor": 0.38588619277803254,
+            "wind_factor": 0.4738542652546294
+          },
+          {
+            "step": 41,
+            "solar_factor": 0.4173893560685764,
+            "wind_factor": 0.4717387918338427
+          },
+          {
+            "step": 42,
+            "solar_factor": 0.4466893370760502,
+            "wind_factor": 0.46970197643420547
+          },
+          {
+            "step": 43,
+            "solar_factor": 0.47364569461326594,
+            "wind_factor": 0.4677408515623422
+          }
+        ]
+      },
+      "generation_bounds": {
+        "gen_solar_001": [
+          0.0,
+          5.961815562623309
+        ],
+        "gen_wind_001": [
+          0.0,
+          0.994860137197671
+        ],
+        "gen_hydro_001": [
+          0.0,
+          0.8
+        ],
+        "gen_thermal_001": [
+          0.0,
+          0.0
+        ],
+        "physical_import": [
+          0.0,
+          1.42
+        ]
+      },
+      "requested_mw": {
+        "west": 1.616,
+        "central": 2.02,
+        "east": 1.6953280000000002
+      },
+      "unserved_mw": {
+        "west": 0.0,
+        "central": 0.0,
+        "east": 0.0
+      },
+      "prices_yuan_per_mwh": {
+        "west": 80.0,
+        "central": 80.0,
+        "east": 80.0
+      },
+      "meter_sum_mwh": 1.0408340855860843e-16,
+      "cash_balance_yuan": 0.0,
+      "contract_sum_mwh": 0.0
+    },
+    {
+      "scenario": "tight",
+      "seed": 73,
+      "controls": {
+        "hydro_inflow": 0.3,
+        "wind_resource": 0.3,
+        "solar_resource": 0.3,
+        "load_factor": 3,
+        "import_capacity_factor": 0,
+        "coal_cost_yuan_per_mwh": 195,
+        "west_central_capacity_mw": 4.0,
+        "east_central_capacity_mw": 8.0
+      },
+      "step": 40,
+      "forecast": {
+        "issued_step": 40,
+        "kind": "uncalibrated_noiseless_weather_drift",
+        "points": [
+          {
+            "step": 40,
+            "solar_factor": 0.12315516790788274,
+            "wind_factor": 0.13668873036191234
+          },
+          {
+            "step": 41,
+            "solar_factor": 0.1332093689580563,
+            "wind_factor": 0.13607849764437768
+          },
+          {
+            "step": 42,
+            "solar_factor": 0.142560426726399,
+            "wind_factor": 0.1354909547406362
+          },
+          {
+            "step": 43,
+            "solar_factor": 0.1511635195574253,
+            "wind_factor": 0.1349252456429833
+          }
+        ]
+      },
+      "generation_bounds": {
+        "gen_solar_001": [
+          0.0,
+          1.9027070944542477
+        ],
+        "gen_wind_001": [
+          0.0,
+          0.28697888573009733
+        ],
+        "gen_hydro_001": [
+          2.7,
+          3.5
+        ],
+        "gen_thermal_001": [
+          0.0,
+          0.0
+        ],
+        "physical_import": [
+          0.0,
+          0.0
+        ]
+      },
+      "requested_mw": {
+        "west": 4.800000000000001,
+        "central": 6.0,
+        "east": 6.374692
+      },
+      "unserved_mw": {
+        "west": 3.2103140198156557,
+        "central": 2.8,
+        "east": 5.474691999999999
+      },
+      "prices_yuan_per_mwh": {
+        "west": 650.0,
+        "central": 650.0,
+        "east": 650.0
+      },
+      "meter_sum_mwh": 2.1510571102112408e-16,
+      "cash_balance_yuan": 0.0,
+      "contract_sum_mwh": 0.0
+    },
+    {
+      "scenario": "cloudy",
+      "seed": 73,
+      "controls": {
+        "hydro_inflow": 1.06,
+        "wind_resource": 1.04,
+        "solar_resource": 0.94,
+        "load_factor": 1.01,
+        "import_capacity_factor": 1.42,
+        "coal_cost_yuan_per_mwh": 195,
+        "west_central_capacity_mw": 4.0,
+        "east_central_capacity_mw": 8.0
+      },
+      "step": 40,
+      "forecast": {
+        "issued_step": 40,
+        "kind": "uncalibrated_noiseless_weather_drift",
+        "points": [
+          {
+            "step": 40,
+            "solar_factor": 0.38588619277803254,
+            "wind_factor": 0.4738542652546294
+          },
+          {
+            "step": 41,
+            "solar_factor": 0.4173893560685764,
+            "wind_factor": 0.4717387918338427
+          },
+          {
+            "step": 42,
+            "solar_factor": 0.4466893370760502,
+            "wind_factor": 0.46970197643420547
+          },
+          {
+            "step": 43,
+            "solar_factor": 0.47364569461326594,
+            "wind_factor": 0.4677408515623422
+          }
+        ]
+      },
+      "generation_bounds": {
+        "gen_solar_001": [
+          0.0,
+          1.4904538906558273
+        ],
+        "gen_wind_001": [
+          0.0,
+          0.994860137197671
+        ],
+        "gen_hydro_001": [
+          0.0,
+          0.8
+        ],
+        "gen_thermal_001": [
+          0.0,
+          0.0
+        ],
+        "physical_import": [
+          0.0,
+          1.42
+        ]
+      },
+      "requested_mw": {
+        "west": 1.616,
+        "central": 2.02,
+        "east": 2.146144
+      },
+      "unserved_mw": {
+        "west": 0.0,
+        "central": 0.0,
+        "east": 1.0768299721465016
+      },
+      "prices_yuan_per_mwh": {
+        "west": 650.0,
+        "central": 650.0,
+        "east": 650.0
+      },
+      "meter_sum_mwh": 9.020562075079397e-17,
+      "cash_balance_yuan": 0.0,
+      "contract_sum_mwh": 0.0
+    }
+  ]
+}
