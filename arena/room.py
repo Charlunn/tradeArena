@@ -531,15 +531,15 @@ class TrainingRoom:
     def planned_meter_hourly(self, seat_id: str, day: date, period: int) -> float:
         """One-hour plan assumption, distinct from a realized meter or limit.
 
-        VPP customer forecasts keep their existing market-limit basis.  The
-        current battery setpoint adds MW * one hour to the signed plan; future
-        inventory, shortage and dispatch can constrain its actual execution.
+        VPP customer forecasts keep their existing market-limit basis. Their
+        storage contribution projects the held setpoint through own inventory
+        and efficiency; future grid constraints can still limit execution.
         """
         forecast = self._forecast(seat_id, day, period)
         row = self.participants[seat_id]
         planned = -forecast if row.kind == "generator" else forecast
         if row.kind == "vpp":
-            planned += self.physical.battery_plans.get(seat_id, 0.)
+            planned += self.physical.planned_battery_hourly(seat_id, day, period)
         return planned
 
     def _generation_factors(self, day: date) -> dict[str, float]:

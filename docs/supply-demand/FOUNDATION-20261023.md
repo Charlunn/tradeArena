@@ -1,0 +1,89 @@
+# Supply/demand foundation: first bounded storage closure
+
+This is isolated simulated training, not a calibrated Qinghai model or real
+trading. Work continues from PR20 `2efe7216cfd92b6e774ae7b9df5ab0b81ca5e584`;
+PR19 remains its unmerged dependency. No production data or accounts are used.
+
+## Existing authority and remaining model gaps
+
+| Layer | Existing behavior | Remaining boundary |
+| --- | --- | --- |
+| Physical supply | Sequential three-node DC cost dispatch; wind/solar weather; thermal ramp, minimum output/up/down and faults; hydro water/ramp inventory; explicit shortage, spill and dump | Synthetic fleet/cost/weather assumptions; no calibrated provincial assets, optimal commitment or water valuation |
+| Demand | Industry fixed/flexible schedules, production task inventory, plan changes, curtailment, onsite PV/waste heat, retailer/VPP client ownership | Calendar/weather demand sensitivity is not a calibrated industry model; task units are teaching abstractions |
+| Storage | MW power and MWh inventory limits, charge/discharge efficiency, one physical battery meter, no simultaneous charge/discharge | No optimized multi-period dispatch or promised future grid availability |
+| Contracts and accounts | Contracts transfer exposures/cash; physical dispatch does not read contract positions; interval meters and clearing-pool cash balance | Existing simplified training settlement and recovery rules remain in force |
+| Enterprise decisions | Own forecast/positions/working orders, public forecast vintages and notices; bounded expected-cost/tail-risk hedge selection | Synthetic risk/scenario probabilities and weather price-response coefficients, not fitted behavioral probabilities or market price forecasts |
+
+Physical intervals are 15 minutes (`dt=.25` hours), dispatch in MW and meters in
+MWh. Enterprise plans/contracts are hourly MWh. Physical/public prices are
+yuan/MWh; matching/settlement internals use yuan/kWh with explicit `*1000` cash
+conversion. Positive account meters consume electricity, negative meters supply
+it. VPP customer meters appear once; the VPP account aggregates those meters and
+its separate battery meter rather than creating another physical customer.
+
+## Located defect and implemented increment
+
+Actual storage delivery already enforced energy limits, but
+`TrainingRoom.planned_meter_hourly` previously added the current battery MW
+setpoint to **every** future delivery hour. An empty battery could therefore
+appear to supply another MWh in each D+2 hour; a full battery could invent
+charging demand. The UI called this an assumption, but it was not a physically
+feasible inventory assumption and could distort the enterprise hedge direction.
+
+`PhysicalWorld.planned_battery_hourly` now projects the current held setpoint from
+the next uncommitted quarter through the requested hour, respecting own energy,
+headroom and efficiency. Earlier projected charge/discharge uses the same finite
+inventory. This reads no future actual dispatch/weather/random draws and mutates
+no physical state. Grid shortage, spill and later plan changes can still reduce
+execution, so the display describes a projection rather than a guarantee.
+Existing market declaration limits and physical dispatch rules are unchanged.
+
+For seed73's small roster, holding discharge at -1 MW exhausts the battery before
+D+2 noon. The corrected VPP exposure produces a **buy** hedge of0.062 MWh at
+0.0863 yuan/kWh, matched with an allowed hydro sell. The unhedged remainder is
+less than0.001 MWh; contract matching leaves physical history unchanged. The
+three-day simulated session reaches delivery and settlement, then independently
+replays with the full state digest equal. These are deterministic test inputs,
+not a general recommendation or a claim about inevitable market prices.
+
+## Verification evidence
+
+Seven inventory/efficiency/planning tests fail on the untouched PR19 source and
+pass with this change. The initial new integration fixtures had one incorrect
+method keyword and a scarcity contrast whose surplus baseline had already shut
+thermal generation down; the final fixture uses identical disclosed stress
+controls on both sides, keeping normal thermal supply online before the forced
+outage. Failed logs are retained, not counted as passing results.
+
+The13-test focused suite passes: eight storage tests (including the full
+decision→fill→delivery→settlement→replay chain) and five seed73 contrasts:
+baseline balance, light-load surplus, scarce supply under the same stress
+inputs, cloudy forecast error, and storage charging response. They check energy,
+cash/contract conservation, inventory losses, no duplicated customer meter, no
+future actual reads and allowed quote/order execution. They do not encode a
+universal shortage→price increase rule.
+
+Reproduce:
+
+```sh
+python -m unittest tests.test_storage_planning tests.test_supply_demand_scenarios -v
+node tests/browser_storage_planning.cjs
+python -m unittest discover -s tests -v
+```
+
+Logs are in `../performance/evidence/cold-20261023/`. At the initial checkpoint,
+13 focused Python tests and61 JavaScript tests passed; full Python and Windows
+CI remained running/pending. Local browser launch was blocked by the execution
+image's Chromium SUID sandbox setup; its log is retained and sandbox protection
+was not disabled. Windows CI includes real rendered storage plan save and24-hour
+exposure verification at1440px and390px after starting a fresh fixture service.
+
+## Next model closure
+
+Continue the existing cold-restore investigation alongside business work. Next
+extend an explicitly issued supply/demand observation through enterprise
+exposure and decisions, with known asset/industry parameters and forecast error
+contrasts. First define information release, units, temporal boundaries and
+uncalibrated assumptions; retain existing contract/energy independence. Long
+sessions, multiple real people and the actual office LAN remain separate
+acceptance work, not covered by this increment.

@@ -8,6 +8,42 @@ concurrency:
   group: multiuser-persistence-verification
   cancel-in-progress: true
 jobs:
+  controlled-cold-replay:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: b4e7c9642f4e4c0718ce483bd19920d7866c404e
+          path: cold-baseline
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 2efe7216cfd92b6e774ae7b9df5ab0b81ca5e584
+          path: cold-pr20
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13.5'
+      - run: python -m pip install numpy==2.2.4 scipy==1.15.3
+      # One runner, fixed command streams, eight fresh processes in AABB BBAA
+      # order. Source-specific fingerprints remain fully enforced.
+      - name: Original source first pair
+        run: python scripts/diagnose_cold_restore.py --source-root cold-baseline --output-dir output/cold-analysis/a1 --repeats 2
+      - name: PR20 four repeats
+        run: python scripts/diagnose_cold_restore.py --source-root cold-pr20 --output-dir output/cold-analysis/b --repeats 4
+      - name: Original source final pair
+        run: python scripts/diagnose_cold_restore.py --source-root cold-baseline --output-dir output/cold-analysis/a2 --repeats 2
+      - name: Validate controlled workloads and summarize phases
+        run: python scripts/summarize_cold_restore.py output/cold-analysis/a1 output/cold-analysis/b output/cold-analysis/a2 --output output/cold-analysis/comparison.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: controlled-cold-replay
+          path: output/cold-analysis
   paired-measurement:
     runs-on: windows-latest
     timeout-minutes: 20
@@ -101,6 +137,8 @@ jobs:
         run: node tests/browser_enterprise_decisions.cjs
       - name: Full-roster live browser responsiveness
         run: node tests/browser_live_scale.cjs
+      - name: Storage planning at desktop and narrow widths
+        run: node tests/browser_storage_planning.cjs
       - name: Paired retail market behavior and exact replay
         run: python tests/check_enterprise_market_behavior.py
       - uses: actions/upload-artifact@v4
@@ -111,5 +149,6 @@ jobs:
             output/enterprise-decisions-ui
             output/portfolio-ui
             output/live-scale-ui
+            output/storage-planning-ui
             output/enterprise-market-v3/*-report.json
             output/enterprise-market-v3/comparison.json

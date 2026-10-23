@@ -218,6 +218,31 @@ class PhysicalWorld:
             raise ValueError('battery setpoint exceeds owned power capability')
         self.battery_plans[owner] = float(power)
 
+    def planned_battery_hourly(self, owner, day, hour):
+        """Signed grid MWh under the current held setpoint and own inventory.
+
+        Project from the next uncommitted quarter, including energy used before
+        the requested hour. Assume the grid accepts/supplies the setpoint; future
+        shortages, spill and plan changes are unknown. No realized future path
+        is sampled, and this is neither a delivery guarantee nor a market limit.
+        """
+        battery = self.batteries.get(owner)
+        power = self.battery_plans.get(owner, 0.)
+        if battery is None or not power:
+            return 0.
+        start = (day - self.start_day).days * 96 + hour * 4
+        duration = max(0, start + 4 - max(start, self.step)) * self.dt
+        if not duration:
+            return 0.
+        lead_hours = max(0, start - self.step) * self.dt
+        stored = battery['stored_mwh']
+        eta = battery['efficiency']
+        if power > 0:
+            remaining = max(0., battery['capacity_mwh'] - stored - power * lead_hours * eta)
+            return min(power * duration, remaining / eta)
+        remaining = max(0., stored + power * lead_hours / eta)
+        return -min(-power * duration, remaining * eta)
+
     def _breakdown(self, key, day, curtail=True):
         m = self.production[key]
         signature = (key,day,curtail,m.plans.get(day),m.recovery_targets.get(day),len(m.curtailments))

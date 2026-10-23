@@ -18,10 +18,11 @@ def tiny_room(**options):
     customer=replace(original['load_food_processing_010'],kind='retail_customer',side='none',retailer_id='vpp_001',claimable=False)
     vpp=replace(original['vpp_001'],client_ids=(customer.id,))
     seats += [direct,customer,vpp]
+    physical_options = {'npc_enabled': False, **options.pop('physical_options', {})}
     return TrainingRoom(load_rules_for_date(day),day,73,token_hash('host'),token_hash('invite'),
                         roster_saved=[asdict(p) for p in seats],
                         roster_settings={'generation_scale':1,'industry_base_load_factor':.07},
-                        physical_options={'npc_enabled':False},**options)
+                        physical_options=physical_options,**options)
 
 
 class SharedPhysicalTests(unittest.TestCase):

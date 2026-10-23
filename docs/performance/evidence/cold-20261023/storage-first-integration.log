@@ -1,0 +1,36 @@
+test_charge_forecast_respects_headroom_and_efficiency (tests.test_storage_planning.StoragePlanningTests.test_charge_forecast_respects_headroom_and_efficiency) ... ok
+test_discharge_forecast_respects_energy_and_efficiency (tests.test_storage_planning.StoragePlanningTests.test_discharge_forecast_respects_energy_and_efficiency) ... ok
+test_empty_battery_cannot_offer_energy_to_a_future_hedge (tests.test_storage_planning.StoragePlanningTests.test_empty_battery_cannot_offer_energy_to_a_future_hedge) ... ok
+test_full_battery_does_not_invent_future_charging_demand (tests.test_storage_planning.StoragePlanningTests.test_full_battery_does_not_invent_future_charging_demand) ... ok
+test_inventory_bounded_exposure_reaches_fill_delivery_settlement_and_replay (tests.test_storage_planning.StoragePlanningTests.test_inventory_bounded_exposure_reaches_fill_delivery_settlement_and_replay) ... ERROR
+test_partial_current_hour_uses_only_uncommitted_quarters (tests.test_storage_planning.StoragePlanningTests.test_partial_current_hour_uses_only_uncommitted_quarters) ... ok
+test_projected_lead_consumes_energy_before_the_delivery_hour (tests.test_storage_planning.StoragePlanningTests.test_projected_lead_consumes_energy_before_the_delivery_hour) ... ok
+test_projection_uses_no_future_dispatch_or_weather_and_mutates_nothing (tests.test_storage_planning.StoragePlanningTests.test_projection_uses_no_future_dispatch_or_weather_and_mutates_nothing) ... ok
+test_baseline_balances_physical_energy_and_cash (tests.test_supply_demand_scenarios.SupplyDemandScenarioTests.test_baseline_balances_physical_energy_and_cash) ... ok
+test_forecast_error_does_not_retroactively_publish_the_future_actual (tests.test_supply_demand_scenarios.SupplyDemandScenarioTests.test_forecast_error_does_not_retroactively_publish_the_future_actual) ... /opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/copy.py:151: DeprecationWarning: Pickle, copy, and deepcopy support will be removed from itertools in Python 3.14.
+  rv = reductor(4)
+ok
+test_scarcity_outage_reduces_available_supply_with_explicit_shortage (tests.test_supply_demand_scenarios.SupplyDemandScenarioTests.test_scarcity_outage_reduces_available_supply_with_explicit_shortage) ... FAIL
+test_storage_response_conserves_energy_after_losses (tests.test_supply_demand_scenarios.SupplyDemandScenarioTests.test_storage_response_conserves_energy_after_losses) ... ok
+test_surplus_contrast_changes_industrial_demand_without_duplicate_meters (tests.test_supply_demand_scenarios.SupplyDemandScenarioTests.test_surplus_contrast_changes_industrial_demand_without_duplicate_meters) ... ok
+
+======================================================================
+ERROR: test_inventory_bounded_exposure_reaches_fill_delivery_settlement_and_replay (tests.test_storage_planning.StoragePlanningTests.test_inventory_bounded_exposure_reaches_fill_delivery_settlement_and_replay)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/tradeArena/tests/test_storage_planning.py", line 84, in test_inventory_bounded_exposure_reaches_fill_delivery_settlement_and_replay
+    room.submit('vpp_001', **proposal)
+TypeError: TrainingRoom.submit() got an unexpected keyword argument 'delivery_day'
+
+======================================================================
+FAIL: test_scarcity_outage_reduces_available_supply_with_explicit_shortage (tests.test_supply_demand_scenarios.SupplyDemandScenarioTests.test_scarcity_outage_reduces_available_supply_with_explicit_shortage)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/tradeArena/tests/test_supply_demand_scenarios.py", line 41, in test_scarcity_outage_reduces_available_supply_with_explicit_shortage
+    self.assertGreater(normal.physical.rows[-1]['generation_bounds']['gen_thermal_001'][1], 0.)
+AssertionError: 0.0 not greater than 0.0
+
+----------------------------------------------------------------------
+Ran 13 tests in 2.785s
+
+FAILED (failures=1, errors=1)
