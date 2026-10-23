@@ -22,6 +22,15 @@ its durable pending evidence. Member original/summary reads and teacher export
 validate conflicting pending IDs before merging, failing explicitly rather than
 silently choosing either original. No automatic corruption repair is attempted.
 
+Conflicts are server-integrity failures, not invalid trading intents. A real HTTP
+regression first reproduced400 after an order had already matched and saved.
+The dedicated conflict exception now returns503 with `decision_evidence_conflict`;
+it does not claim that the trade was rejected. The existing client treats5xx as
+unknown and retains its original pending request. The authenticated receipt-status
+query still returns the actual committed receipt without another trade/action.
+Teacher capture validates before beginning an export response, and conflicting
+member exports return no silently substituted original.
+
 Normal reads without pending outbox records retain their prior path; new unique
 batches do not perform the duplicate verification query. Collision checks use
 bounded primary-key lookups, not full historical-index scans. These properties

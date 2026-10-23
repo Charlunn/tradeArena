@@ -13,6 +13,10 @@ import json
 from math import isfinite
 from pathlib import Path
 import sqlite3
+
+
+class DecisionEvidenceConflict(RuntimeError):
+    """Derived index differs from a committed original; never an intent denial."""
 from uuid import uuid4
 
 
@@ -105,7 +109,7 @@ class DecisionStore:
         for row in values:
             canonical = self._original(row)
             if row[0] in expected and expected[row[0]] != canonical:
-                raise ValueError("decision evidence ID conflict")
+                raise DecisionEvidenceConflict("decision evidence ID conflict")
             expected[row[0]] = canonical
         ids = list(expected)
         found = set()
@@ -114,10 +118,10 @@ class DecisionStore:
             for row in connection.execute("SELECT * FROM decisions WHERE id IN (" +
                     ",".join("?" for _ in chunk) + ")", chunk):
                 if self._original(tuple(row)) != expected[row['id']]:
-                    raise ValueError("decision evidence ID conflict")
+                    raise DecisionEvidenceConflict("decision evidence ID conflict")
                 found.add(row['id'])
         if require_all and found != set(expected):
-            raise ValueError("decision evidence conflict or missing indexed record")
+            raise DecisionEvidenceConflict("decision evidence conflict or missing indexed record")
 
     def validate_pending(self, pending):
         records = list(pending)

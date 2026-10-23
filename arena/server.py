@@ -23,7 +23,7 @@ from uuid import uuid4
 from zipfile import ZipFile, ZIP_DEFLATED
 
 from .config import MarketRules, load_rules_for_date
-from .decision_data import (DecisionStore, SCHEMA_VERSION as DECISION_SCHEMA_VERSION,
+from .decision_data import (DecisionStore, DecisionEvidenceConflict, SCHEMA_VERSION as DECISION_SCHEMA_VERSION,
                             TAXONOMY_VERSION, utc_now)
 from .engine_version import ENGINE_VERSION, ENGINE_FINGERPRINT, require_compatible
 from .core import MarketError
@@ -290,6 +290,7 @@ def capture_training_export(room_id: str, room: TrainingRoom) -> TrainingExportS
         frozen.__dict__.update(deepcopy(projection))
         pending = tuple(deepcopy(room.pending_decisions))
         store = decision_store()
+        store.validate_pending(pending)
         prefix = store.capture_prefix(room_id)
         boundary = {"room_id": room_id, "captured_at": utc_now(), **prefix,
             "commands": len(frozen.commands), "market_events": len(frozen.market.events),
@@ -1531,6 +1532,8 @@ class ArenaHandler(BaseHTTPRequestHandler):
                             "error": "培训房间恢复失败，请联系组织者检查服务记录。"})
         except PermissionError as exc:
             self._json(403, {"error": str(exc)})
+        except DecisionEvidenceConflict:
+            self._decision_conflict()
         except (ValueError, MarketError, KeyError, TypeError) as exc:
             self._json(400, {"error": str(exc)})
         except OSError:
@@ -1714,6 +1717,8 @@ class ArenaHandler(BaseHTTPRequestHandler):
         except ProgressCursorChanged:
             self._json(409, {"code": "progress_cursor_changed",
                             "error": "房间已离开本次推进的原状态，本次未重复执行。请核对当前日期和时点。"})
+        except DecisionEvidenceConflict:
+            self._decision_conflict()
         except (ValueError, MarketError, KeyError, TypeError, OverflowError) as exc:
             self._json(400, {"error": str(exc)})
         except RoomCommitError as exc:
@@ -2194,6 +2199,10 @@ class ArenaHandler(BaseHTTPRequestHandler):
             self._json(200, {"ok": True})
             return
 
+    def _decision_conflict(self):
+        self._json(503, {"code": "decision_evidence_conflict",
+            "error": "审计索引与已保存原件冲突，请联系组织者；操作结果须用原请求标识核对，勿重新提交。"})
+
     def _world_request(self, method: str, parts: list[str], query: dict, body: dict | None) -> None:
         # All page projections address the original room repository and lock.
         with MANAGEMENT_LOCK:
@@ -2213,6 +2222,9 @@ class ArenaHandler(BaseHTTPRequestHandler):
         except ModuleNotFoundError:
             self._json(503, {"error": "虚拟青海需要现有可选物理求解依赖，请联系组织者配置。",
                              "code": "world_unavailable"})
+            return
+        except DecisionEvidenceConflict:
+            self._decision_conflict()
             return
         except (RuntimeError, OSError) as exc:
             print(f"world request failed: {type(exc).__name__}", flush=True)
