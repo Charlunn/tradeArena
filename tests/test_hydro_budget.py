@@ -119,6 +119,7 @@ class HydroBudgetTests(unittest.TestCase):
                     out=root/(str(budget)+'-'+mode)
                     live=run_case(budget,mode,out/'uninterrupted')
                     resumed=run_case(budget,mode,out/'resumed',resume=True,expected=live)
+                    self.assertEqual(set(live['checkpoints']),{'95','136','191','232','384'})
                     self.assertEqual(live['final'],resumed['final'])
                     self.assertEqual(live['water'],resumed['water'])
                     self.assertEqual(live['water']['midnight_steps'],[96,192,288])

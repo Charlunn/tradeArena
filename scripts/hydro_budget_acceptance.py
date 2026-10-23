@@ -104,7 +104,7 @@ def run_case(budget,mode,out,resume=False,expected=None):
             'trade':r.market.trades[0],'basis':'real policy quote executed against explicit isolated test liquidity;not two spontaneous native decisions'})
         while True:
             check_intervals(r,last,counts);last=r.physical.step
-            if r.physical.step in (95,96,191,192) or r.finished:
+            if r.physical.step in (95,136,191,232) or r.finished:
                 server.save_room(RID,r,directory=data);key=str(r.physical.step);before=capture(r,data)
                 checkpoints[key]=before
                 if expected:assert before==expected['checkpoints'][key],f'live mismatch at{key}'
@@ -117,6 +117,7 @@ def run_case(budget,mode,out,resume=False,expected=None):
             if r.finished:break
             r.advance_tick()
         assert r.physical.step==384 and r.npc_enabled and r.uses_enterprise_arrivals
+        assert set(checkpoints)=={'95','136','191','232','384'},'all reachable before/after-midnight restore points required'
         hydro_trades=[t for t in r.market.trades if t.seller_id==HYDRO or t.buyer_id==HYDRO]
         assert samples and hydro_trades,'native hydro observations and actual policy-quote fill required'
         water=water_check(r);retail=verify_projection(r)
