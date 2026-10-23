@@ -47,6 +47,14 @@ candidate15.821/14.984s. Median15.665→15.402s (-1.68%), within sample variatio
 **no whole-restore speedup is established**. The complete command/event/physical/
 trade/settlement/cursor digest is exactly equal across all four runs. Each
 source's archive/evidence IDs are preserved and independently replay exactly.
+The initial Windows cold comparison exposed another fixture nondeterminism:
+the one artificial pending original had fresh UUID/time on every block. Fix
+only that synthetic trace creation with deterministic UUID/time inputs. Preserve
+cross-block ID equality and strengthen the check to compare complete original
+record content both across blocks and against the derived index after restore.
+Production UUID generation, outbox acknowledgement and canonical records are
+unchanged. The actual failed CI log is retained.
+
 The compact allocation/score improvement is useful, but it does not remove the
 previous fine-shape model's extra scoring work or resolve the55.247s Windows
 fresh-service sample.

@@ -11,6 +11,7 @@ def main():
         assert len({d[key] for d in reports})==1,key
     assert len({d['digest'] for d in expected})==1,'complete decisions/trades/meters/bills/cursor differ'
     assert len({tuple(d['evidence_ids']) for d in expected})==1,'pending evidence IDs differ across sources'
+    assert all(d['pending_records']==expected[0]['pending_records'] for d in expected),'original evidence content differs'
     assert reports[0]['engine_fingerprint']==reports[3]['engine_fingerprint']
     assert reports[1]['engine_fingerprint']==reports[2]['engine_fingerprint']
     rows=[]

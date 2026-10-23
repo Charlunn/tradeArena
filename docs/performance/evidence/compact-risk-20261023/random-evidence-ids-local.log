@@ -1,0 +1,8 @@
+Traceback (most recent call last):
+  File "/workspace/tradeArena/scripts/compare_equivalent_cold.py", line 27, in <module>
+    if __name__=='__main__':main()
+                            ^^^^^^
+  File "/workspace/tradeArena/scripts/compare_equivalent_cold.py", line 13, in main
+    assert len({tuple(d['evidence_ids']) for d in expected})==1,'pending evidence IDs differ across sources'
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: pending evidence IDs differ across sources

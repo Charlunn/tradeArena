@@ -17,6 +17,7 @@ import subprocess
 import sys
 from time import perf_counter, process_time
 from unittest.mock import patch
+from uuid import UUID
 
 
 def peak_memory_bytes():
@@ -111,7 +112,9 @@ def main():
         actual = record_digest(restored)
         assert actual == expected['digest'], 'complete live/replay mismatch'
         assert hashlib.sha256(archive.read_bytes()).hexdigest() == before, 'archive changed'
-        assert {r['id'] for r in DecisionStore(directory / 'decisions.sqlite3').decisions(room_id)} == set(expected['evidence_ids'])
+        indexed = DecisionStore(directory / 'decisions.sqlite3').decisions(room_id)
+        assert {r['id'] for r in indexed} == set(expected['evidence_ids'])
+        assert indexed == expected['pending_records'], 'indexed original content changed'
         report = {'seconds': seconds, 'cpu_seconds': cpu_seconds, 'stages': stages,
                   'peak_process_memory_bytes': peak_bytes,
                   'gc': collections, 'digest': actual, 'archive_sha256': before,
@@ -143,9 +146,15 @@ def main():
             room.submit(actor, 'buy', date(2026, 10, 31), period, .08, .001)
     # Keep one genuine pending original without changing replay economics.
     room.record_decisions = True
-    room.trace(actors[0], 'human', 'cold_probe', {}, {}, {'accepted': True})
+    # Fix only this synthetic original's creation inputs. Different archives
+    # must retain the same ID/content for cross-source equivalence; production
+    # UUID/time generation and durable acknowledgement are unchanged.
+    with patch('arena.decision_data.uuid4',return_value=UUID('00000000-0000-4000-8000-000000007325')), \
+         patch('arena.decision_data.utc_now',return_value='2026-10-28T00:00:00.000+00:00'):
+        room.trace(actors[0], 'human', 'cold_probe', {}, {}, {'accepted': True})
     api.save_room(room_id, room, directory=template, index_decisions=False)
-    expected = {'digest': record_digest(room), 'evidence_ids': [r['id'] for r in room.pending_decisions]}
+    expected = {'digest': record_digest(room), 'evidence_ids': [r['id'] for r in room.pending_decisions],
+                'pending_records': room.pending_decisions}
     assert len(expected['evidence_ids']) == 1, 'probe must exercise a real pending original'
     (output / 'expected.json').write_text(json.dumps(expected, indent=2))
     commands_digest = hashlib.sha256(json.dumps(room.commands, sort_keys=True).encode()).hexdigest()
