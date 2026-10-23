@@ -1,0 +1,51 @@
+{
+  "commit": "25eb31a4e4d02372beba94c48bde3b5a15f50d75",
+  "subjects": 1350,
+  "physical_steps": 136,
+  "startup_health_seconds": 0.11267985399899771,
+  "login_seconds": 0.040814637000949006,
+  "first_overview_status": 202,
+  "first_overview_seconds": 0.047020412001074874,
+  "teacher_login_during_restore_seconds": 0.04488536400094745,
+  "ready_seconds": 19.866811436999342,
+  "positions_equal": true,
+  "cursor_equal": true,
+  "archive_unchanged": true,
+  "archive_sha256": "a37dda1f33397aa3b3f076cf0eaeca923120267e3716fc904f76902872b86788",
+  "independent_replay_digest": "8ccbbb6af65518f55eae42143c213b499e23ef3097420f8c3c0f241e7c81a086",
+  "exact_replay": true,
+  "restore_profile": {
+    "construct": {
+      "calls": 1,
+      "seconds": 0.10811116799959564,
+      "process_cpu_seconds": 0.11652830099999997,
+      "thread_cpu_seconds": 0.063910767
+    },
+    "freeze_export": {
+      "calls": 3,
+      "seconds": 1.464594742998088,
+      "process_cpu_seconds": 1.4784082260000004,
+      "thread_cpu_seconds": 1.2488320950000011
+    },
+    "start": {
+      "calls": 1,
+      "seconds": 7.033928376000404,
+      "process_cpu_seconds": 7.792114037999999,
+      "thread_cpu_seconds": 5.9471250829999995
+    },
+    "advance_day": {
+      "calls": 1,
+      "seconds": 11.116449462000674,
+      "process_cpu_seconds": 11.190666538,
+      "thread_cpu_seconds": 9.320318939
+    },
+    "load_room": {
+      "calls": 1,
+      "seconds": 19.810735086999557,
+      "process_cpu_seconds": 20.700504722,
+      "thread_cpu_seconds": 16.667721228999998
+    }
+  },
+  "profiled": true,
+  "scope": "single fresh local service process, virtual accounts; not office LAN or OS disk-cold measurement"
+}

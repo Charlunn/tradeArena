@@ -1,0 +1,5 @@
+Traceback (most recent call last):
+  File "/workspace/tradeArena/scripts/compare_equivalent_restart.py", line 6, in <module>
+    assert len({r['independent_replay_digest'] for r in reports})==1
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError

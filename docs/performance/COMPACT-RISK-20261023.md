@@ -59,6 +59,13 @@ server code is unchanged. On one runner,25eb/current/current/25eb fresh HTTP
 processes record health/login,202→200 readiness, restoration phase wall/process
 CPU/thread CPU, unchanged positions/cursor/archive and independent full replay.
 Both versions get the same instrumentation; inclusive stage timers overlap.
+An initial raw-digest comparison failed even between two unmodified baselines:
+the disposable management fixture generated different room-token hashes in its
+assignment command. Retain the failed inputs/log. Fix the synthetic fixture
+secret before creating its virtual accounts, only inside TemporaryDirectory;
+keep the complete raw digest assertion. No authentication field is excluded,
+production Management/security configuration is unchanged and no persistent
+access is created or expanded. Random login sessions/password salts remain.
 No OS cache purge or forced scheduler/CPU-frequency attribution.
 
 CI retains historical controls and adds source-matched direct ABBA, HTTP ABBA,

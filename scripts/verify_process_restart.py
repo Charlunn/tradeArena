@@ -27,6 +27,9 @@ a.output.parent.mkdir(parents=True,exist_ok=True)
 root=ROOT
 with TemporaryDirectory(prefix='process-restart-perf-') as td:
  data=Path(td);manager=Management(data/'management.json');accounts=manager.read();rid='restartperf1'
+ # Only this disposable loopback fixture: stabilize room-token hashes so raw
+ # command/event digests compare exactly across probes; real auth is untouched.
+ accounts['secret']=hashlib.sha256(b'virtual-restart-benchmark-seed73-only').hexdigest()
  for user,role in [('teacher','super_admin'),('member','member')]:
   manager.create_account(accounts,user,'virtual-restart-password',user,role,'assigned')
  accounts['room_id']=rid;accounts['accounts']['member'].update(room_id=rid,seat_id='load_cement_002');manager.save(accounts)
