@@ -1,0 +1,38 @@
+test_complete_comparison_rejects_audit_mutation_with_equal_totals (tests.test_long_enterprise_acceptance.LongEnterpriseAcceptanceGuards.test_complete_comparison_rejects_audit_mutation_with_equal_totals) ... ok
+test_original_prefix_checks_ids_times_and_nested_observation (tests.test_long_enterprise_acceptance.LongEnterpriseAcceptanceGuards.test_original_prefix_checks_ids_times_and_nested_observation) ... ERROR
+test_policy_guard_blocks_future_oracle_and_restores_execution (tests.test_long_enterprise_acceptance.LongEnterpriseAcceptanceGuards.test_policy_guard_blocks_future_oracle_and_restores_execution) ... ok
+
+======================================================================
+ERROR: test_original_prefix_checks_ids_times_and_nested_observation (tests.test_long_enterprise_acceptance.LongEnterpriseAcceptanceGuards.test_original_prefix_checks_ids_times_and_nested_observation)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/tradeArena/tests/test_long_enterprise_acceptance.py", line 29, in test_original_prefix_checks_ids_times_and_nested_observation
+    self.assertNotEqual(before['audit'],original_prefix(r,path,0,{},1,0)['audit'])
+                                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/tradeArena/scripts/check_long_enterprise.py", line 97, in original_prefix
+    'audit':digest(itertools.islice(DecisionStore(directory/'decisions.sqlite3').iter_decisions(RID),audits)),
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/tradeArena/scripts/check_long_enterprise.py", line 42, in digest
+    for row in rows:h.update(json.dumps(plain(row),sort_keys=True,separators=(',',':'),allow_nan=False).encode());h.update(b'\n')
+               ^^^^
+  File "/workspace/tradeArena/arena/decision_data.py", line 312, in iter_decisions
+    yield self._decision(row)
+          ^^^^^^^^^^^^^^^^^^^
+  File "/workspace/tradeArena/arena/decision_data.py", line 321, in _decision
+    "observation": safe_evidence(json.loads(row["observation_json"])),
+                                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/json/__init__.py", line 346, in loads
+    return _default_decoder.decode(s)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/json/decoder.py", line 338, in decode
+    obj, end = self.raw_decode(s, idx=_w(s, 0).end())
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/json/decoder.py", line 354, in raw_decode
+    obj, end = self.scan_once(s, idx)
+               ^^^^^^^^^^^^^^^^^^^^^^
+json.decoder.JSONDecodeError: Expecting ',' delimiter: line 1 column 20 (char 19)
+
+----------------------------------------------------------------------
+Ran 3 tests in 0.100s
+
+FAILED (errors=1)

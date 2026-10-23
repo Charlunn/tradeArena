@@ -1,0 +1,499 @@
+{
+  "checkpoints": {
+    "2026-10-31": {
+      "components": {
+        "configuration": "a6505603b634923027348ff0618b9dadff445ed640fc908ae0644c872d390e3e",
+        "commands": "944c9cfe537be923145aa019c0ce62ef96eeeb353af45d41ee952f9cc7512fe5",
+        "orders": "fe2c7065dcbedd5bb586d151a2a99e6357588a18a5f71cb3c42af1b2da837aba",
+        "trades": "3e73ac7e38ace6c31c7dbbf51e19d1dfdfe0483803f11108eb828855ba376a20",
+        "events": "552720d8fdef71f1e75fdf7ea3c966116a8ac3c4ce3ebf808b66ed0a2389e8c7",
+        "market_authority": "918997fd721f43850ca4254463bfb961ec670547ad43a04ef3374e90f2a2a9b7",
+        "contracts": "4a2b3841c6921340334cc0baa0fcebdd570a286f03a39cb7a631d01ba3532891",
+        "physical": "20a195d0127986ed1fa1e43d86fd51e9016ab64feac4ebd2de251aa3675e8861",
+        "ledger": "db6d36a02523b9526f7d0ebeeb55c9b572f63ecc3c040d6300479f414aefe525",
+        "inventory": "68d111cb668777d594c21a5c339a90d8947ef9ca62f38c8ca097220592bc5d00",
+        "plans": "cbcbfd760c8c903c033b8964c85b5c4be454448bacb6c4d52cbda74e61153207",
+        "published_information": "49895cf52a29a180cf08fe92e1cb0ce19a3962b3874277eb2d6bc0944934a767",
+        "npc": "2a0fcc1440b84285ea1a9728ab07e34eff5873c8c98fa124debdaff4d2434d18",
+        "bills": "7c9da621f41ae5943ac5bce5d17204ec41bf28aee98f6f641572f007b5b1588d",
+        "display_bills": "6fbf0658fae36abff63becd093fc97932f4042f3ef105868a42d75fce2b743fc",
+        "adjustments": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "monthly": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "finality": "4023b55af7c90d25af8ce3c957627f2f78432f4625e12307c38123b18605f0b6",
+        "positions": "b4cf3b3f079fc7efd37cc6da87ff5e0568491739f40ea639884a425dfda63de4",
+        "original_audit": "7f9f4af4d8ce46b5f472e1192d7b0993f224d85b12f1414676636124065eb099"
+      },
+      "digest": "6915fc5ff234340f553c8de455d49b8269264104aca822edf18e92e9cf2ef8fe",
+      "audit_records": 12,
+      "points": 232,
+      "orders": 96,
+      "trades": 35,
+      "cursor": {
+        "trading_day": "2026-10-31",
+        "is_trading_day": false,
+        "current_point": 40,
+        "started": true,
+        "finished": false,
+        "arrival_microseconds": 0
+      }
+    },
+    "2026-11-01": {
+      "components": {
+        "configuration": "a6505603b634923027348ff0618b9dadff445ed640fc908ae0644c872d390e3e",
+        "commands": "809527edd8c14d4cf4c3db759114d774ef836f4c9acc2d1527c1f41578163d91",
+        "orders": "fe2c7065dcbedd5bb586d151a2a99e6357588a18a5f71cb3c42af1b2da837aba",
+        "trades": "3e73ac7e38ace6c31c7dbbf51e19d1dfdfe0483803f11108eb828855ba376a20",
+        "events": "35a8d55a3e5bba38d901bd979d0c05882abd78f86c02c60e62bc7b665e2aecb7",
+        "market_authority": "7586fbfd4eef4c2660590cbdfebe894120295acfb97f94eb08df59e4d8b7a691",
+        "contracts": "4a2b3841c6921340334cc0baa0fcebdd570a286f03a39cb7a631d01ba3532891",
+        "physical": "8eea5484531967f42987644419c684240a36f18cb68f09600cb6578d46cfcf59",
+        "ledger": "0bed07150127533f18c95a67aa12f297506484572eba76d4218f701b648a0444",
+        "inventory": "0c57f0772d34d3c8340860b640745323fb8643b0249fb43e0a93464a47960d3f",
+        "plans": "cbcbfd760c8c903c033b8964c85b5c4be454448bacb6c4d52cbda74e61153207",
+        "published_information": "0ffd49f855b174a24f90beb0c8fcd997f7cd318ac32dc7cea424fe7ddbfbb1cf",
+        "npc": "4d65b4429ee107536c76f16212de77b900edcfdea7b01c81655f73fdefc53dae",
+        "bills": "bee2cc34f84a6e6d5ba27a67df7d3805da539e701844958473c3c59ed33a5fff",
+        "display_bills": "7099dc2344a911f7cabecb42aba3a4a46a9adc810d5fc72a0935a1f9ef89ff04",
+        "adjustments": "dea14748a33d447cca193666e9833ba58f89ff19f1c3f7b5203e15a38779ac10",
+        "monthly": "e08e6337ed56a754dd4602b452033879520eca33facddaa82c10f61c5c0c86c0",
+        "finality": "ff5554fdde0cf8674b8c2821fb8ff2cf137fbb8c325006d25dcf3e20f80e9104",
+        "positions": "b4cf3b3f079fc7efd37cc6da87ff5e0568491739f40ea639884a425dfda63de4",
+        "original_audit": "7f9f4af4d8ce46b5f472e1192d7b0993f224d85b12f1414676636124065eb099"
+      },
+      "digest": "dd332bf51b1c3a47a74a40a4e64175afce56b32194d466aa08fa8c80e03aec00",
+      "audit_records": 12,
+      "points": 328,
+      "orders": 96,
+      "trades": 35,
+      "cursor": {
+        "trading_day": "2026-11-01",
+        "is_trading_day": false,
+        "current_point": 40,
+        "started": true,
+        "finished": false,
+        "arrival_microseconds": 0
+      }
+    },
+    "2026-11-15": {
+      "components": {
+        "configuration": "a6505603b634923027348ff0618b9dadff445ed640fc908ae0644c872d390e3e",
+        "commands": "92a92694f01972e04255d22e78910256de788985e844066ce4b463fa48f38fd7",
+        "orders": "bf700452bbba1e19bea261a378ff183cd5bdd77a869170eb7988d520a49c13ad",
+        "trades": "b25af571dc3c34ed1d528aa2cf95c0f41a41809cfd730b4c1e6cd88d94b38608",
+        "events": "8aa81e80907ee1208fda14aa01ffa6f721016033602ab8152edd3c1e71d7282d",
+        "market_authority": "270208733d3d2866b9351fd70991b9aad40ee98c88ca19cd89337b5eeee0d34d",
+        "contracts": "4a2b3841c6921340334cc0baa0fcebdd570a286f03a39cb7a631d01ba3532891",
+        "physical": "c611effbabfc6eb43f9a24c7846d82d959d3c6e00d94cbced16fdb8479b97830",
+        "ledger": "346c2607b63d4985f48231255b1f622476eab44e2cdaac9f9548a1fccce956cd",
+        "inventory": "95a5ae0dc023ac1cfa2c9ced67e8a0f86299f9b59f5493fcab62a8ded177d2ed",
+        "plans": "efd84668029bdf1f0c1e4f61292c00d37f62e7d16762a2240ab24240695d7e0e",
+        "published_information": "38ba55c07f5fbee435794ed2719d11e50e46e423e3b0c51f74e17db1e5988e23",
+        "npc": "0d71758b2a99a0204c4ff6c6afcee30773924bc1ffb8cfd24d96a1f92d5a639d",
+        "bills": "e0f62f03f2f3d08f478251e379392f940c1cabc9c0c60887c0dd1247deeb5663",
+        "display_bills": "34521c9c9e4063d5258745880559750d11080f60288d6e1f7087063d223fcda6",
+        "adjustments": "dea14748a33d447cca193666e9833ba58f89ff19f1c3f7b5203e15a38779ac10",
+        "monthly": "e08e6337ed56a754dd4602b452033879520eca33facddaa82c10f61c5c0c86c0",
+        "finality": "a433e22ea1b159dfbc47b00073c0b53382947c6460b573c2a6ab36a355455117",
+        "positions": "3eeb73a181f59cbf174d3dcdf3cae53cf8cad63f56d58e8745dcceedbd8b16a5",
+        "original_audit": "2c3d7725cf39af7e7c5cb3daa2b655e6b3fdc48a5c947c8e7bd126e609608a1c"
+      },
+      "digest": "21f80b1a82299fd8e53fa41c1fc27196644ee055bd3aa0e45727c95b5fb85bf2",
+      "audit_records": 2586,
+      "points": 1672,
+      "orders": 12432,
+      "trades": 1199,
+      "cursor": {
+        "trading_day": "2026-11-15",
+        "is_trading_day": false,
+        "current_point": 40,
+        "started": true,
+        "finished": false,
+        "arrival_microseconds": 0
+      }
+    },
+    "finished": {
+      "components": {
+        "configuration": "a6505603b634923027348ff0618b9dadff445ed640fc908ae0644c872d390e3e",
+        "commands": "e175f48a2bba918f48b04552e1d78dc5654199bd79bff8ecf12e321cb52ff94d",
+        "orders": "5aa688319b599888aece85f2f0968a9f08447cedc2e3673030d5f04a8a77aee8",
+        "trades": "8091badc0f629d17ba8d4cef205b6b8e161efbe9caf6afa11ca09c9fc3fb6cc7",
+        "events": "01c3eb85e9166725b1ef617b94e7455c5d90df6dc2afca0fb43b37266d19b0d4",
+        "market_authority": "b3b1a91836fb386e2fec2e5c9fc5d2fb784eab4eff5418a4374d5fb12dbefd78",
+        "contracts": "4a2b3841c6921340334cc0baa0fcebdd570a286f03a39cb7a631d01ba3532891",
+        "physical": "8ceba38b95b19c3594665b16e2b6b4623f5395a6ce17fde7464b78a6d2926392",
+        "ledger": "bafe10a21e1841db87e4eaf28026c64fb2fd50cb573929be086a2d05e007496d",
+        "inventory": "5320011747bb5e05a31571ea6a629e0163ebaedc3dc5f9c0dcd5fec0e1ab9152",
+        "plans": "07d64b23101b0ad52ea54fa0103eb8a040627fd46d7cb88e560c2d1364472e61",
+        "published_information": "a8a2077cf1eb1abdd479b8ebfa4725490c318147ef794d8c69e89f78e53f0330",
+        "npc": "02481bd152db7cd43e0acf4805e7a73d19119d733a65260383c84270806030e3",
+        "bills": "56ced8b0cf2acb630ea02080d32b3cebcdff60a67b0ca05d08c4f1d299fb6636",
+        "display_bills": "9f5a8a4c4f69483e147e17cecb8650c8a82b16c09da0cdfb6ed1b443b07bf952",
+        "adjustments": "3091f6db60a3a4bac7502e2e38545c2c1637e12b91e1d1a9070f651718a6730c",
+        "monthly": "d64b59ac57c653034ef68565199f01f608056880c4bf2dac21aad23c30268615",
+        "finality": "ac0351c402044aed448d1dec60ddbff716ee64f7fe2fe2d973290114fa6ef9e7",
+        "positions": "62375178f6e628abab20d0d372cfd4275da18b6acbedcf640ad8da9f7708580c",
+        "original_audit": "57ba517407e5651bbad08aa703b7f7bbbf2c1084d631b8dbc3c1868e1e217433"
+      },
+      "digest": "1e2127d2a1e40f82e7799075c60c5435eb82724c6d21ecfbe24a915934169b37",
+      "audit_records": 3483,
+      "points": 3168,
+      "orders": 16401,
+      "trades": 1261,
+      "cursor": {
+        "trading_day": "2026-11-30",
+        "is_trading_day": true,
+        "current_point": 96,
+        "started": true,
+        "finished": true,
+        "arrival_microseconds": 17999999999
+      }
+    }
+  },
+  "immutable_prefixes": {
+    "2026-10-31": {
+      "bounds": {
+        "points": 232,
+        "bills": {
+          "gen_solar_001": 2,
+          "gen_wind_001": 2,
+          "gen_hydro_001": 2,
+          "gen_thermal_001": 2,
+          "load_cement_002": 2,
+          "load_food_processing_010": 0,
+          "vpp_001": 2
+        },
+        "audits": 12,
+        "monthly": 0
+      },
+      "digest": {
+        "physical": "20a195d0127986ed1fa1e43d86fd51e9016ab64feac4ebd2de251aa3675e8861",
+        "interval": "db6d36a02523b9526f7d0ebeeb55c9b572f63ecc3c040d6300479f414aefe525",
+        "bills": "7c9da621f41ae5943ac5bce5d17204ec41bf28aee98f6f641572f007b5b1588d",
+        "audit": "ad5fb632685072d2f37020bf7216819ec6ba113dd0a63bab88d08f32c4f8b85a",
+        "monthly": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    "2026-11-01": {
+      "bounds": {
+        "points": 328,
+        "bills": {
+          "gen_solar_001": 3,
+          "gen_wind_001": 3,
+          "gen_hydro_001": 3,
+          "gen_thermal_001": 3,
+          "load_cement_002": 3,
+          "load_food_processing_010": 0,
+          "vpp_001": 3
+        },
+        "audits": 12,
+        "monthly": 288
+      },
+      "digest": {
+        "physical": "8eea5484531967f42987644419c684240a36f18cb68f09600cb6578d46cfcf59",
+        "interval": "0bed07150127533f18c95a67aa12f297506484572eba76d4218f701b648a0444",
+        "bills": "bee2cc34f84a6e6d5ba27a67df7d3805da539e701844958473c3c59ed33a5fff",
+        "audit": "ad5fb632685072d2f37020bf7216819ec6ba113dd0a63bab88d08f32c4f8b85a",
+        "monthly": "e08e6337ed56a754dd4602b452033879520eca33facddaa82c10f61c5c0c86c0"
+      }
+    },
+    "2026-11-15": {
+      "bounds": {
+        "points": 1672,
+        "bills": {
+          "gen_solar_001": 17,
+          "gen_wind_001": 17,
+          "gen_hydro_001": 17,
+          "gen_thermal_001": 17,
+          "load_cement_002": 17,
+          "load_food_processing_010": 0,
+          "vpp_001": 17
+        },
+        "audits": 2586,
+        "monthly": 288
+      },
+      "digest": {
+        "physical": "c611effbabfc6eb43f9a24c7846d82d959d3c6e00d94cbced16fdb8479b97830",
+        "interval": "346c2607b63d4985f48231255b1f622476eab44e2cdaac9f9548a1fccce956cd",
+        "bills": "e0f62f03f2f3d08f478251e379392f940c1cabc9c0c60887c0dd1247deeb5663",
+        "audit": "315645c9822b34423094673f45c7b9b01c9221bc947331e4d3ec5279506e062f",
+        "monthly": "e08e6337ed56a754dd4602b452033879520eca33facddaa82c10f61c5c0c86c0"
+      }
+    }
+  },
+  "policy_information_guards": {
+    "prepare_factory_plan": 3054,
+    "assess_delivery_plan": 3054
+  },
+  "nonzero_adjustments": 40,
+  "daily": [
+    {
+      "day": "2026-10-30",
+      "points": 136,
+      "orders": 96,
+      "trades": 35,
+      "seconds": 0.7546536779991584
+    },
+    {
+      "day": "2026-10-31",
+      "points": 232,
+      "orders": 96,
+      "trades": 35,
+      "seconds": 1.1247601249997388
+    },
+    {
+      "restored_at": "2026-10-31",
+      "seconds": 1.2881537670000398
+    },
+    {
+      "day": "2026-11-01",
+      "points": 328,
+      "orders": 96,
+      "trades": 35,
+      "seconds": 3.168990459998895
+    },
+    {
+      "restored_at": "2026-11-01",
+      "seconds": 1.7500439399991592
+    },
+    {
+      "day": "2026-11-02",
+      "points": 424,
+      "orders": 96,
+      "trades": 35,
+      "seconds": 5.680889085000672
+    },
+    {
+      "day": "2026-11-03",
+      "points": 520,
+      "orders": 2517,
+      "trades": 960,
+      "seconds": 7.894956180000008
+    },
+    {
+      "day": "2026-11-04",
+      "points": 616,
+      "orders": 4128,
+      "trades": 1107,
+      "seconds": 9.758040019998589
+    },
+    {
+      "day": "2026-11-05",
+      "points": 712,
+      "orders": 5408,
+      "trades": 1121,
+      "seconds": 11.497464002000925
+    },
+    {
+      "day": "2026-11-06",
+      "points": 808,
+      "orders": 6777,
+      "trades": 1130,
+      "seconds": 13.208791590001056
+    },
+    {
+      "day": "2026-11-07",
+      "points": 904,
+      "orders": 7694,
+      "trades": 1136,
+      "seconds": 14.879662732000725
+    },
+    {
+      "day": "2026-11-08",
+      "points": 1000,
+      "orders": 7694,
+      "trades": 1136,
+      "seconds": 15.399132210997777
+    },
+    {
+      "day": "2026-11-09",
+      "points": 1096,
+      "orders": 7694,
+      "trades": 1136,
+      "seconds": 15.843099351001001
+    },
+    {
+      "day": "2026-11-10",
+      "points": 1192,
+      "orders": 8851,
+      "trades": 1160,
+      "seconds": 17.404950046999147
+    },
+    {
+      "day": "2026-11-11",
+      "points": 1288,
+      "orders": 9633,
+      "trades": 1164,
+      "seconds": 18.865677532998234
+    },
+    {
+      "day": "2026-11-12",
+      "points": 1384,
+      "orders": 10644,
+      "trades": 1166,
+      "seconds": 20.33824139599892
+    },
+    {
+      "day": "2026-11-13",
+      "points": 1480,
+      "orders": 11563,
+      "trades": 1199,
+      "seconds": 21.87074911599848
+    },
+    {
+      "day": "2026-11-14",
+      "points": 1576,
+      "orders": 12432,
+      "trades": 1199,
+      "seconds": 23.36826590900091
+    },
+    {
+      "day": "2026-11-15",
+      "points": 1672,
+      "orders": 12432,
+      "trades": 1199,
+      "seconds": 23.832473506998213
+    },
+    {
+      "restored_at": "2026-11-15",
+      "seconds": 20.67311603499911
+    },
+    {
+      "day": "2026-11-16",
+      "points": 1768,
+      "orders": 12432,
+      "trades": 1199,
+      "seconds": 48.616097081998305
+    },
+    {
+      "day": "2026-11-17",
+      "points": 1864,
+      "orders": 12960,
+      "trades": 1202,
+      "seconds": 49.784308113001316
+    },
+    {
+      "day": "2026-11-18",
+      "points": 1960,
+      "orders": 13587,
+      "trades": 1204,
+      "seconds": 51.00509536299796
+    },
+    {
+      "day": "2026-11-19",
+      "points": 2056,
+      "orders": 14165,
+      "trades": 1216,
+      "seconds": 52.414756492999004
+    },
+    {
+      "day": "2026-11-20",
+      "points": 2152,
+      "orders": 14737,
+      "trades": 1228,
+      "seconds": 53.74214284499976
+    },
+    {
+      "day": "2026-11-21",
+      "points": 2248,
+      "orders": 15216,
+      "trades": 1241,
+      "seconds": 54.69632097000067
+    },
+    {
+      "day": "2026-11-22",
+      "points": 2344,
+      "orders": 15216,
+      "trades": 1241,
+      "seconds": 55.16581589099951
+    },
+    {
+      "day": "2026-11-23",
+      "points": 2440,
+      "orders": 15216,
+      "trades": 1241,
+      "seconds": 55.567022860999714
+    },
+    {
+      "day": "2026-11-24",
+      "points": 2536,
+      "orders": 15585,
+      "trades": 1246,
+      "seconds": 56.408210919998965
+    },
+    {
+      "day": "2026-11-25",
+      "points": 2632,
+      "orders": 15837,
+      "trades": 1250,
+      "seconds": 57.18031256500035
+    },
+    {
+      "day": "2026-11-26",
+      "points": 2728,
+      "orders": 16086,
+      "trades": 1255,
+      "seconds": 57.855573402997834
+    },
+    {
+      "day": "2026-11-27",
+      "points": 2824,
+      "orders": 16277,
+      "trades": 1260,
+      "seconds": 58.49464111099951
+    },
+    {
+      "day": "2026-11-28",
+      "points": 2920,
+      "orders": 16401,
+      "trades": 1261,
+      "seconds": 59.13632313099879
+    },
+    {
+      "day": "2026-11-29",
+      "points": 3016,
+      "orders": 16401,
+      "trades": 1261,
+      "seconds": 59.555407576001016
+    },
+    {
+      "day": "2026-11-30",
+      "points": 3112,
+      "orders": 16401,
+      "trades": 1261,
+      "seconds": 59.960663325000496
+    },
+    {
+      "day": "2026-11-30",
+      "points": 3168,
+      "orders": 16401,
+      "trades": 1261,
+      "seconds": 60.72821797099823
+    }
+  ],
+  "storage_checks": {
+    "charged_intervals": 1556,
+    "discharged_intervals": 1266
+  },
+  "production_assessments": 21,
+  "production_plan_modes": {
+    "avoid_peak": 21
+  },
+  "seconds": 66.62045635699906,
+  "subjects": 7,
+  "days": 33,
+  "seed": 73,
+  "npc_states": [
+    "gen_thermal_001",
+    "gen_wind_001",
+    "gen_hydro_001",
+    "vpp_001",
+    "gen_solar_001",
+    "load_cement_002"
+  ],
+  "max_monthly_actions": 294,
+  "finalized_months": [
+    "2026-10",
+    "2026-11"
+  ],
+  "scope": "Seven synthetic subjects, real enterprise NPCs, 33 days/two calendar months.\n\nCorrectness acceptance, not 1350-subject month performance or office LAN.\nOnly audit UUID/time are fixed in the disposable fixture, never policy inputs.\n"
+}

@@ -224,7 +224,7 @@ jobs:
             output/compact-risk
             output/enterprise-market-v3/*-report.json
             output/enterprise-market-v3/comparison.json
-  startup-diagnosis:
+  long-enterprise:
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
@@ -236,22 +236,18 @@ jobs:
           python-version: '3.13.5'
       - name: Install existing pinned numerical dependencies
         run: python -m pip install numpy==2.2.4 scipy==1.15.3
-      - name: Validate telemetry semantics and native result preservation
-        run: python -m unittest tests.test_recovery_observer -v
-      - name: Freeze one current-source virtual archive
-        run: python scripts/diagnose_same_archive.py build --source . --output output/startup-snapshot
-      - name: Bounded same-source startup decomposition and observer controls
-        run: python scripts/diagnose_startup.py --snapshot output/startup-snapshot --output output/startup-diagnosis
+      - name: Verify acceptance guards reject changed originals and future oracles
+        run: python -m unittest tests.test_long_enterprise_acceptance -v
+      - name: Real NPC33-day business continuity and fresh independent replay
+        run: python scripts/check_long_enterprise.py --output output/long-enterprise
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: startup-diagnosis
+          name: long-enterprise
           path: |
-            output/startup-snapshot/manifest.json
-            output/startup-snapshot/template/rooms/*.json
-            output/startup-diagnosis/instrumentation.json
-            output/startup-diagnosis/results.json
-            output/startup-diagnosis/progress.json
-            output/startup-diagnosis/*/result.json
-            output/startup-diagnosis/*/profile.json
-            output/startup-diagnosis/*/service.log
+            output/long-enterprise/comparison.json
+            output/long-enterprise/*/report.json
+            output/long-enterprise/*/progress.json
+            output/long-enterprise/*/original-decisions.jsonl
+            output/long-enterprise/*/data/longnpc00001.json
+            output/long-enterprise/*/data/decisions.sqlite3

@@ -1,0 +1,9 @@
+{
+  "baseline_commit": "74ce5290199cae90f42a1100ed4528129d668174",
+  "local_fixture_was_uncommitted": true,
+  "scripts": {
+    "scripts/check_long_enterprise.py": "ddd1555e441f8d689cc843a4bf8d5d379f738746cb33035113c408b52230c738",
+    "tests/test_long_enterprise_acceptance.py": "1971bd7dc7baed093c2ddd316c6853b443639d9bdaf1b4b79ac3c8451616f98c"
+  },
+  "limits": "Local timing overlapped full regression; correctness acceptance, not controlled performance. Exact final commit CI is required separately."
+}
