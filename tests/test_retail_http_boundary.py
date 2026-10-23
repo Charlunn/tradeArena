@@ -206,6 +206,8 @@ class RetailHttpBoundaryTests(unittest.TestCase):
         self.assertEqual(room.trading_day.isoformat(), '2026-10-31')
         api.save_room(self.rid, room)
         before = self.read(); body = self.progress()
+        self.assertEqual(before['financial_status']['phase'], 'pending_reference')
+        self.assertTrue(before['financial_status']['known_amount_only'])
         counts = (len(room.physical.rows), {a: len(v) for a, v in room.settlements.items()},
                   snapshot(room, api.ROOM_DATA)['audit_records'], len(room.monthly_adjustment_ledger))
         prefix = original_prefix(room, api.ROOM_DATA, *counts)
@@ -258,6 +260,16 @@ class RetailHttpBoundaryTests(unittest.TestCase):
             command.get('request_id') == order['request_id'] for command in restored.commands), 1)
         self.assertEqual(original_prefix(restored, api.ROOM_DATA, *counts), prefix)
         projection = verify_projection(restored)
+        self.assertEqual(after['financial_status']['months'], projection['financial_months'])
+        self.assertEqual(after['financial_status']['phase'], 'pending_reference')
+        self.assertTrue(after['financial_status']['known_amount_only'])
+        self.assertEqual(after['financial_status']['pending_reference_points'],
+                         projection['current']['recovery_pending_points'])
+        october = next(m for m in projection['financial_months'] if m['month'] == '2026-10')
+        self.assertTrue(october['calendar_month_finalized'])
+        self.assertEqual(october['phase'], 'pending_reference')
+        self.assertGreater(october['pending_reference_points'], 0)
+        self.assertTrue(october['known_amount_only'])
         self.assertTrue(any(abs(a['adjustment_yuan']) > .001 for a in restored.settlement_adjustments[RETAILER]))
         self.assertGreater(after['retail_statement']['recovery_pending_points'], 0)
         # Both a pre-boundary and post-boundary fresh-process load are covered.
