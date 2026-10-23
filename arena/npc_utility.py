@@ -143,13 +143,13 @@ def _score_validated(obs, quantity_mwh, spot_rules):
             if row is None:
                 row = volume_difference_point(*key, spot_rules, obs.subject_type,
                     fallback_reference=fallback, min_contract_price=obs.min_contract_price,
-                    max_contract_price=obs.max_contract_price)
+                    max_contract_price=obs.max_contract_price, _cost_only=True)
                 point_results[key] = row
-            if row["recovery_pending"]:
+            if row[1]:
                 return HedgeChoice(quantity_mwh, None, None, None, "missing_reference")
-            if not isfinite(row["total_yuan"]):
+            if not isfinite(row[0]):
                 raise ValueError("nonfinite hypothetical settlement")
-            points.append(row["total_yuan"])
+            points.append(row[0])
         cost = fsum(points)
         costs.append((cost, scenario.probability))
         # Ordinary cost-plus procurement is passed through to represented

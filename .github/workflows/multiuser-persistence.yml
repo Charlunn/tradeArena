@@ -26,6 +26,11 @@ jobs:
           ref: 2efe7216cfd92b6e774ae7b9df5ab0b81ca5e584
           path: cold-pr20
           persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 25eb31a4e4d02372beba94c48bde3b5a15f50d75
+          path: compact-reference
+          persist-credentials: false
       - uses: actions/setup-python@v5
         with:
           python-version: '3.13.5'
@@ -40,6 +45,16 @@ jobs:
         run: python scripts/diagnose_cold_restore.py --source-root cold-baseline --output-dir output/cold-analysis/a2 --repeats 2
       - name: Validate controlled workloads and summarize phases
         run: python scripts/summarize_cold_restore.py output/cold-analysis/a1 output/cold-analysis/b output/cold-analysis/a2 --output output/cold-analysis/comparison.json
+      - name: Shape-policy source before compact risk allocation - A1
+        run: python scripts/diagnose_cold_restore.py --source-root compact-reference --output-dir output/cold-analysis/equivalent/a1 --repeats 1
+      - name: Compact candidate cold replay - B1
+        run: python scripts/diagnose_cold_restore.py --source-root . --output-dir output/cold-analysis/equivalent/b1 --repeats 1
+      - name: Compact candidate cold replay - B2
+        run: python scripts/diagnose_cold_restore.py --source-root . --output-dir output/cold-analysis/equivalent/b2 --repeats 1
+      - name: Shape-policy source before compact risk allocation - A2
+        run: python scripts/diagnose_cold_restore.py --source-root compact-reference --output-dir output/cold-analysis/equivalent/a2 --repeats 1
+      - name: Require exact decisions trades bills and replay across allocation change
+        run: python scripts/compare_equivalent_cold.py output/cold-analysis/equivalent/a1 output/cold-analysis/equivalent/b1 output/cold-analysis/equivalent/b2 output/cold-analysis/equivalent/a2 --output output/cold-analysis/equivalent/comparison.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -47,7 +62,7 @@ jobs:
           path: output/cold-analysis
   paired-measurement:
     runs-on: windows-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
         with:
@@ -75,8 +90,25 @@ jobs:
         run: python scripts/compare_multiuser_persistence.py output/persistence-performance/baseline.json output/persistence-performance/candidate.json --output output/persistence-performance/comparison.json
       - name: Current weather model multiuser receipts, outbox and exact replay
         run: python scripts/benchmark_multiuser_persistence.py --cold-http --output output/persistence-performance/current-model.json
+      - uses: actions/checkout@v4
+        with:
+          ref: 25eb31a4e4d02372beba94c48bde3b5a15f50d75
+          path: compact-reference
+          persist-credentials: false
       - name: Verify fresh service process login and cold replay
         run: python scripts/verify_process_restart.py --output output/persistence-performance/process-restart.json
+      # Extra paired probes need job budget; individual HTTP/recovery deadlines
+      # and the retained multi-page browser waits remain unchanged.
+      - name: Source-matched fresh HTTP process - A1
+        run: python scripts/verify_process_restart.py --source-root compact-reference --profile-restore --output output/persistence-performance/http-abba/a1.json
+      - name: Compact candidate fresh HTTP process - B1
+        run: python scripts/verify_process_restart.py --profile-restore --output output/persistence-performance/http-abba/b1.json
+      - name: Compact candidate fresh HTTP process - B2
+        run: python scripts/verify_process_restart.py --profile-restore --output output/persistence-performance/http-abba/b2.json
+      - name: Source-matched fresh HTTP process - A2
+        run: python scripts/verify_process_restart.py --source-root compact-reference --profile-restore --output output/persistence-performance/http-abba/a2.json
+      - name: Require unchanged HTTP recovery positions cursor bills and exact replay
+        run: python scripts/compare_equivalent_restart.py output/persistence-performance/http-abba/a1.json output/persistence-performance/http-abba/b1.json output/persistence-performance/http-abba/b2.json output/persistence-performance/http-abba/a2.json --output output/persistence-performance/http-abba/comparison.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -150,7 +182,9 @@ jobs:
       - name: Economic and arrival regressions
         run: python -m unittest tests.test_enterprise_decisions tests.test_npc_amendment_utility tests.test_arrival_budget tests.test_arrival_runtime -v
       - name: Rooftop weather boundaries and vertical economic closure
-        run: python -m unittest tests.test_rooftop_weather tests.test_npc_production tests.test_npc_quarter_shape tests.test_storage_planning -v
+        run: python -m unittest tests.test_rooftop_weather tests.test_npc_production tests.test_npc_quarter_shape tests.test_storage_planning tests.test_compact_risk -v
+      - name: Fixed input exact score choice and allocation ABBA comparison
+        run: python scripts/check_compact_risk.py --count 1000 --repeats 6 --output output/compact-risk/report.json
       - name: Accepted rooftop model controlled behavior
         run: python scripts/check_rooftop_weather.py --source-root rooftop-reference --output-dir output/rooftop-weather/reference
       - name: Current rooftop model controlled behavior and replay
@@ -187,5 +221,6 @@ jobs:
             output/rooftop-weather
             output/rooftop-weather-ui
             output/quarter-shape
+            output/compact-risk
             output/enterprise-market-v3/*-report.json
             output/enterprise-market-v3/comparison.json

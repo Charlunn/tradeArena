@@ -1,0 +1,61 @@
+{
+  "seed": 7325,
+  "count": 300,
+  "exact_score_comparisons": 600,
+  "exact_choice_comparisons": 300,
+  "timings": [
+    {
+      "source": "reference",
+      "seconds": 0.06159051600116072
+    },
+    {
+      "source": "current",
+      "seconds": 0.06546377199993003
+    },
+    {
+      "source": "current",
+      "seconds": 0.0624171950003074
+    },
+    {
+      "source": "reference",
+      "seconds": 0.06455094199918676
+    },
+    {
+      "source": "current",
+      "seconds": 0.06341392300055304
+    },
+    {
+      "source": "reference",
+      "seconds": 0.06315102500047942
+    },
+    {
+      "source": "reference",
+      "seconds": 0.06477299200014386
+    },
+    {
+      "source": "current",
+      "seconds": 0.07536853600140603
+    }
+  ],
+  "medians": {
+    "reference": 0.06385098349983309,
+    "current": 0.06443884750024154
+  },
+  "ratio": 1.0092068119891995,
+  "allocation": {
+    "reference": {
+      "calls": 17794,
+      "full_rows": 17794,
+      "return_container_bytes": 8256416,
+      "tracemalloc_peak_bytes": 15304
+    },
+    "current": {
+      "calls": 17794,
+      "full_rows": 17794,
+      "return_container_bytes": 8256416,
+      "tracemalloc_peak_bytes": 15304
+    }
+  },
+  "scope": "Fixed-seed exact score/choice and allocation benchmark, no room/actual oracle.\n\nABBA alternates reference/candidate order per repeat on one process and machine.\nMeasured shallow return-container bytes are cumulative, not peak RSS or total\nallocation. tracemalloc peaks are a separate instrumented diagnostic.\n",
+  "source_note": "Local precommit checkpoint based on25eb31a. After/current includes uncommitted compact implementation; not a final-head CI result."
+}

@@ -1,0 +1,213 @@
+{
+  "scope": "Strict economics/decision/full-replay equivalence for allocation-only changes.",
+  "order": "ABBA",
+  "workload": {
+    "subjects": 1350,
+    "physical_steps": 136,
+    "commands": 32,
+    "commands_sha256": "c51c01f585e766174cc511643d93c3b8d7fc270a468a9a8aea0e0f4d2fb15bf6"
+  },
+  "full_digest": "a16c264b21d346315c23510590f6a3c7aa605834d37ac7ea3f651db3ad2853c7",
+  "all_exact_equivalence": true,
+  "rows": [
+    {
+      "source": "baseline",
+      "commit": "25eb31a4e4d02372beba94c48bde3b5a15f50d75",
+      "seconds": 15.518335431001105,
+      "cpu_seconds": 16.036509747999997,
+      "stages": {
+        "json_decode": {
+          "calls": 972,
+          "wall_seconds": 0.05616286102122103,
+          "cpu_seconds": 0.05565568400000012
+        },
+        "construct": {
+          "calls": 1,
+          "wall_seconds": 0.07181325500096136,
+          "cpu_seconds": 0.07181327799999998
+        },
+        "assign_seat": {
+          "calls": 6,
+          "wall_seconds": 2.6459998480277136e-05,
+          "cpu_seconds": 2.6951000000025038e-05
+        },
+        "freeze_export": {
+          "calls": 32,
+          "wall_seconds": 1.2398802459938452,
+          "cpu_seconds": 1.239828485999997
+        },
+        "start": {
+          "calls": 1,
+          "wall_seconds": 5.439287557999705,
+          "cpu_seconds": 5.958148490999999
+        },
+        "advance_day": {
+          "calls": 1,
+          "wall_seconds": 8.756251329001316,
+          "cpu_seconds": 8.755666549
+        },
+        "submit": {
+          "calls": 24,
+          "wall_seconds": 0.0014052060032554436,
+          "cpu_seconds": 0.0014081140000001824
+        },
+        "index": {
+          "calls": 1,
+          "wall_seconds": 0.000914182999622426,
+          "cpu_seconds": 0.0009153400000023737
+        }
+      }
+    },
+    {
+      "source": "candidate",
+      "commit": "25eb31a4e4d02372beba94c48bde3b5a15f50d75",
+      "seconds": 15.820693245999792,
+      "cpu_seconds": 16.405345236,
+      "stages": {
+        "json_decode": {
+          "calls": 972,
+          "wall_seconds": 0.05429136199927598,
+          "cpu_seconds": 0.05397667799999467
+        },
+        "construct": {
+          "calls": 1,
+          "wall_seconds": 0.06867977399997471,
+          "cpu_seconds": 0.06867889100000002
+        },
+        "assign_seat": {
+          "calls": 6,
+          "wall_seconds": 2.4938002752605826e-05,
+          "cpu_seconds": 2.5298000000006926e-05
+        },
+        "freeze_export": {
+          "calls": 32,
+          "wall_seconds": 1.3155381370124815,
+          "cpu_seconds": 1.3154727789999945
+        },
+        "start": {
+          "calls": 1,
+          "wall_seconds": 5.655398285998672,
+          "cpu_seconds": 6.241552329
+        },
+        "advance_day": {
+          "calls": 1,
+          "wall_seconds": 8.770823455000937,
+          "cpu_seconds": 8.76941305
+        },
+        "submit": {
+          "calls": 24,
+          "wall_seconds": 0.0013172910003049765,
+          "cpu_seconds": 0.0013199429999914969
+        },
+        "index": {
+          "calls": 1,
+          "wall_seconds": 0.0011427879999246215,
+          "cpu_seconds": 0.001141896000000031
+        }
+      }
+    },
+    {
+      "source": "candidate",
+      "commit": "25eb31a4e4d02372beba94c48bde3b5a15f50d75",
+      "seconds": 14.983612714000628,
+      "cpu_seconds": 15.498322752,
+      "stages": {
+        "json_decode": {
+          "calls": 972,
+          "wall_seconds": 0.05487547101620294,
+          "cpu_seconds": 0.05439399200000397
+        },
+        "construct": {
+          "calls": 1,
+          "wall_seconds": 0.06658256700029597,
+          "cpu_seconds": 0.06657671800000001
+        },
+        "assign_seat": {
+          "calls": 6,
+          "wall_seconds": 2.346499968552962e-05,
+          "cpu_seconds": 2.37640000000372e-05
+        },
+        "freeze_export": {
+          "calls": 32,
+          "wall_seconds": 1.2312048170006165,
+          "cpu_seconds": 1.2311681569999993
+        },
+        "start": {
+          "calls": 1,
+          "wall_seconds": 5.51337903700005,
+          "cpu_seconds": 6.028579237000001
+        },
+        "advance_day": {
+          "calls": 1,
+          "wall_seconds": 8.161137156999757,
+          "cpu_seconds": 8.160723141
+        },
+        "submit": {
+          "calls": 24,
+          "wall_seconds": 0.0014323829982458847,
+          "cpu_seconds": 0.0014348419999983264
+        },
+        "index": {
+          "calls": 1,
+          "wall_seconds": 0.0008333200003107777,
+          "cpu_seconds": 0.0008339290000005661
+        }
+      }
+    },
+    {
+      "source": "baseline",
+      "commit": "25eb31a4e4d02372beba94c48bde3b5a15f50d75",
+      "seconds": 15.812167109999791,
+      "cpu_seconds": 16.344067659999997,
+      "stages": {
+        "json_decode": {
+          "calls": 972,
+          "wall_seconds": 0.052900814976965194,
+          "cpu_seconds": 0.05246120499999758
+        },
+        "construct": {
+          "calls": 1,
+          "wall_seconds": 0.06154239600073197,
+          "cpu_seconds": 0.06154174599999998
+        },
+        "assign_seat": {
+          "calls": 6,
+          "wall_seconds": 2.635100099723786e-05,
+          "cpu_seconds": 2.6561000000036028e-05
+        },
+        "freeze_export": {
+          "calls": 32,
+          "wall_seconds": 1.2600803779951093,
+          "cpu_seconds": 1.259994404000002
+        },
+        "start": {
+          "calls": 1,
+          "wall_seconds": 5.631028747000528,
+          "cpu_seconds": 6.164957731
+        },
+        "advance_day": {
+          "calls": 1,
+          "wall_seconds": 8.849184344000605,
+          "cpu_seconds": 8.847275330999999
+        },
+        "submit": {
+          "calls": 24,
+          "wall_seconds": 0.0018432049964758335,
+          "cpu_seconds": 0.0018465219999974636
+        },
+        "index": {
+          "calls": 1,
+          "wall_seconds": 0.0009427250006410759,
+          "cpu_seconds": 0.000997882000000061
+        }
+      }
+    }
+  ],
+  "medians": {
+    "baseline": 15.665251270500448,
+    "candidate": 15.40215298000021
+  },
+  "ratio": 0.9832049747586441,
+  "interpretation": "One-machine fresh-process direct restore. No OS disk-cache purge, HTTP-process55s causality, office LAN or month-sized acceptance. Timings are observations, not hardcoded test thresholds.",
+  "source_note": "Local precommit checkpoint based on25eb31a. After/current includes uncommitted compact implementation; not a final-head CI result."
+}
