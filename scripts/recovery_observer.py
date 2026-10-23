@@ -82,7 +82,13 @@ def install(api,room_class,profile_path,mode,validator):
         nonlocal attached
         if attached:return
         attached=True
-        import scipy.optimize as optimize
+        if mode=='startup':
+            import importlib
+            measured('numpy_import',lambda:importlib.import_module('numpy'))()
+            optimize=measured('scipy_optimize_import',lambda:importlib.import_module('scipy.optimize'))()
+            measured('scipy_sparse_import',lambda:importlib.import_module('scipy.sparse'))()
+        else:
+            import scipy.optimize as optimize
         original=optimize.linprog
         def solve(*args,**kwargs):
             hstart=perf_counter();fingerprint=problem_hash(args,kwargs);hash_seconds=perf_counter()-hstart
@@ -96,13 +102,22 @@ def install(api,room_class,profile_path,mode,validator):
         else:collections.append({'generation':info['generation'],'seconds':perf_counter()-active_gc.pop(info['generation']),'collected':info['collected']})
     def sampler():
         while not stop.wait(.5):samples.append(sample_system())
-    if mode=='full':
+    detailed=mode in ('full','startup')
+    if mode=='startup':
+        # Inclusive nested spans; never sum these as disjoint work. Preserve
+        # natural room initialization and the full observer's import location.
+        from arena import day_ahead,physical_world
+        for owner,attribute,name in ((room_class,'__init__','room_state_init'),(physical_world.PhysicalWorld,'__init__','physical_state_init'),(room_class,'_open_day','open_day'),(room_class,'_commit_interval','commit_interval'),(day_ahead,'clear_day','day_ahead_clear'),(physical_world,'dc_dispatch','dispatch_build_solve_validate')):
+            setattr(owner,attribute,measured(name,getattr(owner,attribute)))
+        day_ahead.dc_dispatch=physical_world.dc_dispatch
+        attach_solver=measured('solver_import_and_attach',attach_solver)
+    if detailed:
         for owner,attribute,name in ((api,'_room_from_archive','construct'),(api,'_prepare_export_records','freeze_export'),(room_class,'start','start'),(room_class,'advance_day','advance_day')):
             setattr(owner,attribute,measured(name,getattr(owner,attribute),attach_solver if name=='start' else None))
     original=api.load_room
     def load(*args,**kwargs):
         samples.append(sample_system());thread=None
-        if mode=='full':
+        if detailed:
             gc.callbacks.append(gc_event);thread=threading.Thread(target=sampler,daemon=True);thread.start()
         gc_before=gc.get_stats();gc_settings={'enabled':gc.isenabled(),'thresholds':gc.get_threshold()}
         wall,cpu,own=perf_counter(),process_time(),thread_time()
@@ -110,7 +125,7 @@ def install(api,room_class,profile_path,mode,validator):
         finally:
             load_timing={'wall':perf_counter()-wall,'cpu':process_time()-cpu,'thread_cpu':thread_time()-own}
             gc_after=gc.get_stats()
-            if mode=='full':gc.callbacks.remove(gc_event);stop.set();thread.join()
+            if detailed:gc.callbacks.remove(gc_event);stop.set();thread.join()
             samples.append(sample_system())
         wall,cpu=perf_counter(),process_time();validated=validator(room)
         validation={'wall':perf_counter()-wall,'cpu':process_time()-cpu}

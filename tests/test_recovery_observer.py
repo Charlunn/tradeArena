@@ -3,6 +3,7 @@ from copy import deepcopy
 from pathlib import Path,PureWindowsPath
 from tempfile import TemporaryDirectory
 import hashlib
+import json,subprocess,sys,textwrap
 from scripts.diagnose_same_archive import relative_key,file_manifest
 import unittest
 import numpy as np
@@ -11,6 +12,47 @@ from scripts.recovery_observer import problem_hash,array_hash,sample_system
 
 
 class RecoveryObserverTests(unittest.TestCase):
+    def test_startup_spans_preserve_native_result_and_restore_gc_callbacks(self):
+        # Run disposable monkeypatches in their own process, as the real probe
+        # does. Check actual native execution and exception cleanup, not mocks
+        # of the numerical solver or assertions about a hard-coded timing.
+        with TemporaryDirectory() as td:
+            script=textwrap.dedent('''
+                import gc,json
+                from pathlib import Path
+                from types import SimpleNamespace
+                from scripts.recovery_observer import install
+                class Room:
+                    def __init__(self):self.value=None
+                    def _open_day(self):pass
+                    def _commit_interval(self):pass
+                    def advance_day(self):pass
+                    def start(self):
+                        from scipy.optimize import linprog
+                        self.value=linprog([1.],bounds=[(2.,3.)],method='highs').x.tolist()
+                api=SimpleNamespace(_room_from_archive=lambda:Room(),_prepare_export_records=lambda:None)
+                def load(fail=False):
+                    r=api._room_from_archive();r.start()
+                    if fail:raise ValueError('original failure')
+                    return r
+                api.load_room=load
+                before=list(gc.callbacks)
+                install(api,Room,PROFILE,'startup',lambda r:r.value)
+                r=api.load_room()
+                assert r.value==[2.] and gc.callbacks==before
+                p=json.loads(Path(PROFILE).read_text())
+                assert p['validated']==[2.] and len(p['solvers'])==1
+                assert p['solvers'][0]['success'] and p['solvers'][0]['nit']>=0
+                for name in ('room_state_init','numpy_import','scipy_optimize_import','solver_import_and_attach','start'):
+                    assert p['stages'][name]['calls']==1 and p['stages'][name]['wall']>=0
+                try:api.load_room(True)
+                except ValueError as e:assert str(e)=='original failure'
+                else:raise AssertionError('swallowed original error')
+                assert gc.callbacks==before
+            ''').replace('PROFILE',repr(str(Path(td)/'profile.json')))
+            result=subprocess.run([sys.executable,'-c',script],cwd=Path(__file__).resolve().parents[1],capture_output=True,text=True)
+            self.assertEqual(result.returncode,0,result.stderr)
+
     def test_native_problem_fingerprint_preserves_exact_sparse_inputs(self):
         args=([1.,2.],);kwargs={'A_eq':csr_matrix([[1.,1.]]),'b_eq':[3.],'bounds':[(0.,None),(0.,4.)],'method':'highs'}
         before=(kwargs['A_eq'].data.copy(),kwargs['A_eq'].indices.copy(),kwargs['A_eq'].indptr.copy());clone=deepcopy(kwargs)

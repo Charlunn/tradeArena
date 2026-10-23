@@ -77,7 +77,9 @@ def probe(source,snapshot,out,mode):
         except HTTPError as r:status,value=r.code,json.load(r)
         requests.append({'path':path,'status':status,'seconds':time.perf_counter()-start});return status,value
     with (out/'service.log').open('w') as log:
+        launch_began=time.perf_counter()
         process=subprocess.Popen([sys.executable,str(wrapper),'--host','127.0.0.1','--port',str(port),'--data-dir',str(data)],cwd=source,stdout=log,stderr=log)
+        spawn_seconds=time.perf_counter()-launch_began
         try:
             began=time.perf_counter();deadline=began+30
             while time.perf_counter()<deadline:
@@ -103,7 +105,7 @@ def probe(source,snapshot,out,mode):
             try:process.wait(timeout=15)
             except subprocess.TimeoutExpired:process.kill();process.wait()
     report=json.loads(profile.read_text());assert report['validated']['business_digest']==manifest['business_digest'] and report['validated']['cursor']==manifest['cursor'];assert sha(archive)==archive_before==manifest['files']['rooms/'+RID+'.json']
-    report.update(runtime_commit=subprocess.check_output(['git','rev-parse','HEAD'],cwd=source,text=True).strip(),commit=manifest['commit'],fingerprint=fp,archive_sha256=archive_before,input_files_equal=True,archive_unchanged=True,positions_equal=True,cursor_equal=True,ready_seconds=ready,startup_seconds=startup,requests=requests,parent_holds_live_room=True,platform=platform.platform(),python=sys.version)
+    report.update(runtime_commit=subprocess.check_output(['git','rev-parse','HEAD'],cwd=source,text=True).strip(),commit=manifest['commit'],fingerprint=fp,archive_sha256=archive_before,input_files_equal=True,archive_unchanged=True,positions_equal=True,cursor_equal=True,ready_seconds=ready,startup_seconds=startup,spawn_seconds=spawn_seconds,process_to_health_seconds=startup+spawn_seconds,timing_scope='Parent spawn-to-health includes Popen and child scheduling/import/startup/polling; ready starts at first overview and includes restore queue scheduling and validation; child load excludes pre-call queue scheduling but includes descheduling during call. Not OS disk-cold.',requests=requests,parent_holds_live_room=True,platform=platform.platform(),python=sys.version)
     (out/'result.json').write_text(json.dumps(report,indent=2));print(json.dumps({'commit':report['commit'],'mode':mode,'load':report['load'],'ready':ready}))
 
 
@@ -134,7 +136,7 @@ def main():
     p=argparse.ArgumentParser(description=__doc__);sub=p.add_subparsers(dest='command',required=True)
     for name in ('build','probe'):
         q=sub.add_parser(name);q.add_argument('--source',type=Path,required=True);q.add_argument('--output',type=Path,required=True)
-        if name=='probe':q.add_argument('--snapshot',type=Path,required=True);q.add_argument('--mode',choices=('minimal','full'),required=True)
+        if name=='probe':q.add_argument('--snapshot',type=Path,required=True);q.add_argument('--mode',choices=('minimal','full','startup'),required=True)
     q=sub.add_parser('run');q.add_argument('--baseline',type=Path,required=True);q.add_argument('--candidate',type=Path,default=ROOT);q.add_argument('--output',type=Path,required=True);q.add_argument('--cycles',type=int,default=2)
     a=p.parse_args()
     if a.command=='build':build(a.source.resolve(),a.output.resolve())
