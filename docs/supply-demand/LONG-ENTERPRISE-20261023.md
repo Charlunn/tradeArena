@@ -113,3 +113,16 @@ Existing1350-subject/four-day retail regressions remain separate evidence.
 Historical cold slow samples, including55.247seconds, remain unexplained.
 PR20 body is still paused; no merge, release, real funds, production data,
 persistent access or security-setting change.
+
+## First Windows correction
+
+Run39946214844 at d532a83 stopped in a guard test before executing the33-day
+scenario: the test's `with sqlite3.connect(...)` committed but did not close the
+connection, so Windows correctly refused temporary-file cleanup (WinError32).
+The connection is now explicitly closed, with cleanup and mutation assertions
+retained. Investigation also proved the shared read-only diagnostic `evidence`
+reader left its connection open; a new lifecycle test fails on that old helper
+and passes after explicit `closing`. This changes only test/diagnostic resource
+handling, not production database settings or business semantics. Nine targeted
+guard/observer tests passed. Full failed Windows logs and the lifecycle red test
+are retained here. The preceding CI is not cancelled or presented as passed.

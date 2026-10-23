@@ -1,10 +1,11 @@
 """All-sample attribution for frozen-archive recovery; never discard slow cases."""
 import argparse,hashlib,json,sqlite3,statistics
+from contextlib import closing
 from pathlib import Path
 
 
 def evidence(path):
-    with sqlite3.connect(path.resolve().as_uri()+'?mode=ro',uri=True) as db:
+    with closing(sqlite3.connect(path.resolve().as_uri()+'?mode=ro',uri=True)) as db:
         query=db.execute('SELECT * FROM decisions ORDER BY id');columns=[x[0] for x in query.description];rows=[]
         for raw in query:
             row=dict(zip(columns,raw))
