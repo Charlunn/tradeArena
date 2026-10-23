@@ -96,6 +96,36 @@ These corrections implement the new physical assumption; they do not waive
 inventory, energy, price/order, actual-delivery or replay assertions. Final full
 and browser results are recorded in the PR's latest exact-head CI checkpoint.
 
+The Linux complete rerun at9682b21 passed307 tests in684.873s. Its Windows
+desktop storage case also passed; a second, narrow, independent same-account
+page timed out waiting for initial data, which arrived roughly30 seconds later.
+The eventual screenshot has correct storage values. This is a separate real
+multi-session latency observation, not evidence of a storage arithmetic defect.
+
+That multi-session scenario remains a required regression: the test retains
+the administrator and both member pages, the original30-second wait and all
+24-hour numeric checks. It now captures browser request/connection timing and
+fixture-only server-entry/exit timing, without logging authorization headers.
+No responsive case is replaced by closing the other page.
+
+One independently reproduced connection-capacity gap was found: the existing
+server's standard accept backlog is5. With the accept loop deliberately paused,
+only7 of24 isolated loopback connects completed in0.5s. A backlog of64 allowed
+all24 connects and their subsequent real HTTP responses (one regression passed
+in0.034s). `ArenaHTTPServer` now supplies that bounded queue to the actual CLI;
+authentication, bind address/port, room locks and economic execution are
+unchanged. This test proves burst capacity, not the unique cause of the earlier
+30-second browser delay. Windows multi-page timing must confirm the behavior.
+The original HTTP benchmark uses the actual selected source's listener class,
+falling back to its original standard listener for old source checkouts.
+
+The9682b21 Windows full-regression job completed successfully:307 Python tests
+in1069.561s and61 JavaScript tests, zero failures/errors/skips. Its overall
+workflow still failed the distinct narrow multi-page snapshot wait; those full
+passes do not override that failure. The listener follow-up adds one independent
+accept-burst regression (total308 Python tests) and retains the existing real
+multi-page browser assertion for final verification.
+
 ## Next model closure
 
 Continue the existing cold-restore investigation alongside business work. Next

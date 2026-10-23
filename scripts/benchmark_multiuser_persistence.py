@@ -114,7 +114,7 @@ def main():
                 timer=Timer(a.lock_seconds,blocker.rollback);timer.start();restore_leases.append((timer,blocker))
             return measured('sqlite_append',original_append)(store,records)
         stack.enter_context(patch.object(DecisionStore,'append',append))
-        http=ThreadingHTTPServer(('127.0.0.1',0),api.ArenaHandler)
+        http=getattr(api,'ArenaHTTPServer',ThreadingHTTPServer)(('127.0.0.1',0),api.ArenaHandler)
         thread=Thread(target=http.serve_forever,daemon=True);thread.start()
         origin=f'http://127.0.0.1:{http.server_port}'
         def call(path,body=None,token=None):

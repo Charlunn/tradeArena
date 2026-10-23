@@ -46,6 +46,17 @@ from .presets import month_preset, monthly_presets, scenario_controls as preset_
 
 
 ROOT = Path(__file__).resolve().parent.parent
+
+
+class ArenaHTTPServer(ThreadingHTTPServer):
+    # Browser pages load assets/snapshots while existing clients keep live
+    # streams open. The Python 3.13 default backlog of five is too small for a
+    # short classroom connection burst while the accept loop is descheduled.
+    # This only buffers connections; authorization and economic locks stay in
+    # ArenaHandler and no additional interface or port is exposed.
+    request_queue_size = 64
+
+
 STATIC = ROOT / "static"
 DATA = ROOT / "data" / "matches"
 MATCHES: dict[str, GameSession] = {}
@@ -2293,7 +2304,7 @@ def main() -> None:
     MANAGEMENT = Management(args.data_dir / "management.json")
     ArenaHandler.home_page = "room.html" if args.home == "room" else "index.html"
     with StateDirectoryLock(args.data_dir):
-        server = ThreadingHTTPServer((args.host, args.port), ArenaHandler)
+        server = ArenaHTTPServer((args.host, args.port), ArenaHandler)
         start_clock_scheduler(args.data_dir)
         print(f"Elec Trade Arena: http://{args.host}:{args.port}", flush=True)
         try:

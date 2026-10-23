@@ -131,3 +131,26 @@ memory than a standalone replay process, **not** that memory/GC caused the
 historical37.752s outlier. No stable doubling or root cause has been established;
 no speculative backend optimization was applied. Continue original-workload
 Windows profiling and repeated matched runs before closing the regression.
+
+At9682b21, another four-per-source Windows fixed-workload block gave medians
+19.136362→19.379494s, with all invariants passing. The instrumented original
+HTTP workload gave direct20.131→20.127s, process CPU19.812→19.844s,
+GC0.546→0.620s, and near-identical corresponding peaks660,246,528→658,948,096
+bytes. Contended slowest requests were8.258→4.926s; ordinary p95 was
+4.579→4.473s (still no significant improvement claim). The two Windows batches
+run on separate machines and must not be pooled as one machine's samples.
+No current profile explains the historical near doubling.
+
+The second storage browser attempt passed desktop but found a distinct initial
+snapshot delay with multiple same-account pages left open. Its log and failure
+are retained; no timeout/physical assertion is relaxed. A separate24-client
+paused-accept-loop regression demonstrates the standard backlog's capacity gap;
+the CLI's new listener queue64 addresses that measured gap while preserving the
+same three-page browser scenario. Detailed client/server timings are added to
+test causation rather than assume the old browser delay is explained.
+
+CI concurrency is now isolated per commit and does not cancel older runs when a
+follow-up is pushed. This retains the already-running complete regression while
+allowing the corrective revision's verification. Job coverage, permissions and
+timeouts are unchanged; cancelled/failed earlier attempts remain failures or
+incomplete evidence, never final passes.

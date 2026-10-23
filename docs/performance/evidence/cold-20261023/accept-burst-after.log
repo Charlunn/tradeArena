@@ -1,0 +1,6 @@
+test_twenty_four_queued_clients_connect_then_receive_http_responses (tests.test_http_accept_burst.HttpAcceptBurstTests.test_twenty_four_queued_clients_connect_then_receive_http_responses) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.034s
+
+OK

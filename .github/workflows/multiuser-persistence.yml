@@ -5,8 +5,9 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: multiuser-persistence-verification
-  cancel-in-progress: true
+  # Retain complete evidence for each revision while a follow-up is verified.
+  group: multiuser-persistence-${{ github.sha }}
+  cancel-in-progress: false
 jobs:
   controlled-cold-replay:
     runs-on: windows-latest
