@@ -84,18 +84,60 @@ class DecisionStore:
         finally:
             connection.close()
 
-    def append(self, records: list[dict]) -> None:
-        if not records:
-            return
-        with self._connect() as connection:
-            connection.executemany("""INSERT OR IGNORE INTO decisions VALUES
-                (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""", [
+    @staticmethod
+    def _values(records):
+        return [
                 (r["id"], r["room_id"], r["schema_version"], r["seat_id"], r["controller"],
                  r["kind"], r["recorded_at"], r["trading_day"], r["point"],
                  r["market_event_index"], json.dumps(safe_evidence(r["observation"]), ensure_ascii=False, allow_nan=False),
                  json.dumps(safe_evidence(r["intent"]), ensure_ascii=False, allow_nan=False),
                  json.dumps(safe_evidence(r["outcome"]), ensure_ascii=False, allow_nan=False),
-                 json.dumps(safe_evidence(r["policy"]), ensure_ascii=False, allow_nan=False)) for r in records])
+                 json.dumps(safe_evidence(r["policy"]), ensure_ascii=False, allow_nan=False)) for r in records]
+
+    @staticmethod
+    def _original(values):
+        # Object-key order is not a change of evidence; JSON types/content are.
+        return json.dumps([*values[:10], *(json.loads(v) for v in values[10:])],
+                          sort_keys=True, ensure_ascii=False, allow_nan=False)
+
+    def _check_existing(self, connection, values, *, require_all=False):
+        expected = {}
+        for row in values:
+            canonical = self._original(row)
+            if row[0] in expected and expected[row[0]] != canonical:
+                raise ValueError("decision evidence ID conflict")
+            expected[row[0]] = canonical
+        ids = list(expected)
+        found = set()
+        for start in range(0, len(ids), 400):
+            chunk = ids[start:start + 400]
+            for row in connection.execute("SELECT * FROM decisions WHERE id IN (" +
+                    ",".join("?" for _ in chunk) + ")", chunk):
+                if self._original(tuple(row)) != expected[row['id']]:
+                    raise ValueError("decision evidence ID conflict")
+                found.add(row['id'])
+        if require_all and found != set(expected):
+            raise ValueError("decision evidence conflict or missing indexed record")
+
+    def validate_pending(self, pending):
+        records = list(pending)
+        if records:
+            with self._connect() as connection:
+                self._check_existing(connection, self._values(records))
+        return records
+
+    def append(self, records: list[dict]) -> None:
+        if not records:
+            return
+        values = self._values(records)
+        with self._connect() as connection:
+            cursor = connection.executemany("""INSERT OR IGNORE INTO decisions VALUES
+                (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""", values)
+            # New unique batches retain the existing fast path. Any ignored
+            # row must match the complete original while this write transaction
+            # remains locked; a conflict rolls back the entire batch.
+            if cursor.rowcount != len(values):
+                self._check_existing(connection, values, require_all=True)
 
     def annotate(self, room_id: str, decision_id: str, label_key: str, label_value: str,
                  annotator_id: str, rationale: str, confidence: float | None = None,
@@ -158,6 +200,7 @@ class DecisionStore:
 
     def member_decisions(self, room_id: str, seat_id: str, pending=(), *, rowid_cutoff=None) -> list[dict]:
         """Complete own originals, including durably committed deferred indexing."""
+        pending = self.validate_pending(pending)
         records = list(self.iter_decisions(room_id, seat_id, rowid_cutoff=rowid_cutoff))
         ids = {record["id"] for record in records}
         for record in pending:
@@ -175,6 +218,7 @@ class DecisionStore:
         The ID digest identifies the exact ordered immutable evidence prefix;
         IDs and their order can be resolved in the complete own/teacher export.
         """
+        pending = self.validate_pending(pending)
         paths = ("visibility", "observation_version", "point", "market_event_index",
                  "trading_day", "delivery_day", "period", "actions_remaining",
                  "forecast_mwh", "position_mwh", "public_book_top", "public_spot_today",

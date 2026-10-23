@@ -230,6 +230,7 @@ class TrainingExportSnapshot:
     pending: tuple
 
     def decisions(self):
+        self.store.validate_pending(self.pending)
         pending = {row["id"]: row for row in self.pending}
         for row in self.store.iter_decisions(self.boundary["room_id"],
                 rowid_cutoff=self.boundary["decision_rowid"]):
