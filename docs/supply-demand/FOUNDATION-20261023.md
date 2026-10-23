@@ -78,6 +78,24 @@ image's Chromium SUID sandbox setup; its log is retained and sandbox protection
 was not disabled. Windows CI includes real rendered storage plan save and24-hour
 exposure verification at1440px and390px after starting a fresh fixture service.
 
+The first complete local regression then ran307 tests in671.508s with one
+failure: an old HTTP assertion required+1 MWh charging in every future hour,
+even after the battery fills. That assertion is replaced by an independent
+finite daily charging-energy budget (including pre-delivery charging), hourly
+power bounds, corresponding exposure changes, unchanged forecast/declaration
+limits and immediate inventory, while retaining the original actual next-quarter
+meter and account-ledger checks. The expanded14-test focused suite passes.
+
+The first Windows browser assertion also exposed a fixture scale difference:
+the rendered fixture owns50 MWh, so its -1 MW plan legitimately still contributes
+at the start of D+2. The test now uses the UI's actual owned discharge limit and
+first proves inventory is exhausted before D+2, then retains the full24-hour
+comparison at both widths. First failures and screenshots remain in
+[CI39912360403](https://github.com/Charlunn/tradeArena/actions/runs/39912360403).
+These corrections implement the new physical assumption; they do not waive
+inventory, energy, price/order, actual-delivery or replay assertions. Final full
+and browser results are recorded in the PR's latest exact-head CI checkpoint.
+
 ## Next model closure
 
 Continue the existing cold-restore investigation alongside business work. Next

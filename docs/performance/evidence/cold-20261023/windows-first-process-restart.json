@@ -1,0 +1,18 @@
+{
+  "commit": "39512efc566b9a038e46b7a1efaf2bf84005ad82",
+  "subjects": 1350,
+  "physical_steps": 136,
+  "startup_health_seconds": 0.2536788999999544,
+  "login_seconds": 0.1428064000000404,
+  "first_overview_status": 202,
+  "first_overview_seconds": 0.06322950000003402,
+  "teacher_login_during_restore_seconds": 0.3018043999999236,
+  "ready_seconds": 24.949287600000048,
+  "positions_equal": true,
+  "cursor_equal": true,
+  "archive_unchanged": true,
+  "archive_sha256": "0648c53af1acea7583458980eca06adf2cb24bfc627f2955f4beec334fa2fc1b",
+  "independent_replay_digest": "1650a2576479c408c87b3cd770ec375e065a3259fd0bdeb458c5c16191bd6c65",
+  "exact_replay": true,
+  "scope": "single fresh local service process, virtual accounts; not office LAN or OS disk-cold measurement"
+}

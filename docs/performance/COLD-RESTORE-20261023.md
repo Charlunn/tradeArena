@@ -86,3 +86,48 @@ Continue matched original-workload repetitions and finer profiling if Windows
 still diverges. Preserve the measured contention gain, durable outbox, exact
 acknowledgement, idempotent receipts and exact replay. Local/CI synthetic tests
 do not constitute actual office-LAN or long-session cold-restore acceptance.
+
+## First Windows diagnostic result and continued investigation
+
+[Run39912360403](https://github.com/Charlunn/tradeArena/actions/runs/39912360403)
+at39512ef completed the controlled and original-workload jobs successfully.
+This run's new browser fixture failed and its full-regression result must not be
+described as a full pass. The storage browser assumed its50 MWh battery would
+exhaust at -1 MW before D+2; the screenshot showed a valid6-hour residual. The
+fixture now uses the actual owned power limit and explicitly checks exhaustion
+before applying the unchanged24-hour zero-extra-supply assertion.
+
+| Windows fixed workload, four samples/source | Enterprise source | PR20 2efe721 |
+| --- | ---: | ---: |
+| Median wall |19.203237s|19.182202s|
+| Range |19.152777–20.815670s|19.013188–19.299837s|
+| Median CPU |18.992188s|18.898438s|
+| Median start |7.570771s|7.592070s|
+| Median advance |9.757085s|9.716674s|
+| Median export freeze |1.619338s|1.591886s|
+| Median GC |0.293703s|0.298008s|
+| Peak process memory range |418,967,552–419,565,568 bytes|419,536,896–420,065,280 bytes|
+
+Every replay and cross-source full economic digest matched. Artifact SHA256:
+`5a6fb11b1112adbce70cf8f639df4d93d463bcbf935c95f836def41edebe69e3`.
+Comparison and complete phase/GC reports are archived beside the Linux reports.
+
+The repeated original HTTP workload on that runner (source39512ef, whose
+default zero-storage-plan economics equal PR20) gave direct20.314→18.728s,
+HTTP ready20.100→21.289s, contended slowest7.498→4.204s and ordinary
+p953.928→3.983s. All exact-replay/receipt/evidence checks passed; the last metric
+again does not improve. Fresh-service-process restoration reached200 in24.949s
+with unchanged archive bytes, own positions/cursor and independent replay equal.
+Original-workload artifact SHA256:
+`74df912343556d7cea77bcf7a8816e2f661d8ca3f64415be3f38b9c133b055bf`.
+
+The original-workload probe now additionally captures constructor/start/advance/
+export phases and per-restore GC/process-CPU/peak-memory profiles, preserving its
+HTTP request pattern and retained-room lifetime. A local diagnostic of this
+instrumentation gave direct13.674s (GC1.067s, peak688,750,592 bytes), contended
+13.113s (GC0.802s, peak914,980,864 bytes), and HTTP14.139s (GC1.111s,
+peak1,218,019,328 bytes). This confirms the probe retains progressively more
+memory than a standalone replay process, **not** that memory/GC caused the
+historical37.752s outlier. No stable doubling or root cause has been established;
+no speculative backend optimization was applied. Continue original-workload
+Windows profiling and repeated matched runs before closing the regression.

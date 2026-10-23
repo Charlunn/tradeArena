@@ -1,0 +1,2 @@
+AssertionError [ERR_ASSERTION]: D+2 battery is exhausted; no phantom supply
+    at D:\a\tradeArena\tradeArena\tests\browser_storage_planning.cjs:40:47

@@ -1,6 +1,8 @@
 """Isolated full-roster HTTP measurements; simulated clients, never site acceptance."""
 import argparse
 import hashlib
+import gc
+import importlib.util
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack
 from datetime import date
@@ -13,7 +15,7 @@ import subprocess
 import sys
 from tempfile import TemporaryDirectory
 from threading import Barrier, Lock, Thread, Timer
-from time import perf_counter, thread_time, sleep
+from time import perf_counter, thread_time, process_time, sleep
 from unittest.mock import patch
 from urllib.request import Request, urlopen
 from urllib.error import HTTPError
@@ -38,6 +40,11 @@ def main():
     from arena.config import load_rules_for_date
     from arena.decision_data import DecisionStore
     from scripts.benchmark_room_restore import record_digest
+    # Helper code comes from this measuring script's checkout; economic imports
+    # above still come exclusively from the explicitly selected source root.
+    spec=importlib.util.spec_from_file_location('cold_metrics',Path(__file__).with_name('diagnose_cold_restore.py'))
+    metrics=importlib.util.module_from_spec(spec);spec.loader.exec_module(metrics)
+    restore_profiles=[]
     stages=[];stage_lock=Lock();phase='setup';restore_leases=[]
     def measured(name,fn):
         def call(*args,**kwargs):
@@ -80,6 +87,26 @@ def main():
         stack.enter_context(patch.object(api,'deepcopy',measured('candidate_copy',api.deepcopy)))
         stack.enter_context(patch.object(api,'save_room',measured('save_room',api.save_room)))
         stack.enter_context(patch.object(api.json,'dump',measured('json_dump',api.json.dump)))
+        for owner,attribute,name in ((api,'_room_from_archive','restore_construct'),
+            (api,'_prepare_export_records','prepare_export_records'),
+            (TrainingRoom,'start','room_start'),(TrainingRoom,'advance_day','advance_day')):
+            stack.enter_context(patch.object(owner,attribute,measured(name,getattr(owner,attribute))))
+        original_load=api.load_room
+        def profiled_load(*args,**kwargs):
+            collections=[];active={}
+            def observe(event,info):
+                generation=info['generation']
+                if event=='start':active[generation]=perf_counter()
+                else:collections.append({'generation':generation,'seconds':perf_counter()-active.pop(generation),'collected':info['collected']})
+            before_peak=metrics.peak_memory_bytes()
+            wall,cpu=perf_counter(),process_time();gc.callbacks.append(observe)
+            try:return original_load(*args,**kwargs)
+            finally:
+                elapsed=perf_counter()-wall;cpu_elapsed=process_time()-cpu
+                gc.callbacks.remove(observe)
+                restore_profiles.append({'phase':phase,'seconds':elapsed,'process_cpu_seconds':cpu_elapsed,
+                    'peak_before_bytes':before_peak,'peak_after_bytes':metrics.peak_memory_bytes(),'gc':collections})
+        stack.enter_context(patch.object(api,'load_room',profiled_load))
         original_append=DecisionStore.append
         def append(store,records):
             if phase=='cold_restore_contended' and records:
@@ -204,10 +231,10 @@ def main():
                 'pending_after_contention':pending_after_contention,'pending_after_restore':recovery_pending,
                 'archive_bytes':(api.ROOM_DATA/(rid+'.json')).stat().st_size,
                 'economic_digest':expected,'exact_replay':True,'idempotent':True,'evidence_ids_preserved':True,
-                'stages':stages,'requests':{'normal':waves,'contended':contended},
+                'stages':stages,'restore_profiles':restore_profiles,'requests':{'normal':waves,'contended':contended},
                 'scope':'isolated synthetic HTTP clients; controlled SQLite write lease; not office LAN acceptance'}
             a.output.parent.mkdir(parents=True,exist_ok=True);a.output.write_text(json.dumps(report,indent=2),encoding='utf-8')
-            print(json.dumps({k:v for k,v in report.items() if k not in ('stages','requests')},indent=2))
+            print(json.dumps({k:v for k,v in report.items() if k not in ('stages','requests','restore_profiles')},indent=2))
         finally:http.shutdown();http.server_close();thread.join(timeout=2)
 
 if __name__=='__main__':main()
