@@ -87,6 +87,7 @@ class WorldHttpViewTests(unittest.TestCase):
         self.assertFalse((Path(self.temp.name)/"world").exists())
     def test_real_post_scope_denied_views_spoofing_and_navigation_are_immutable(self):
         before=self.view("enterprise")
+        self.assertIn('observed_pv_mwh',before['own']['telemetry'])
         original=(len(self.room.commands),len(self.room.market.events),len(self.room.physical.rows))
         status,_=self.request("/api/world/rooms/"+self.rid+"/orders?view=trade",{"revision":before["room"]["revision"],"actor":self.seller,"hour":0,"side":"buy","quantity_mwh":.001,"price_yuan_per_mwh":200},self.tokens["buyer"])
         self.assertEqual(status,400)
@@ -99,6 +100,8 @@ class WorldHttpViewTests(unittest.TestCase):
         self.assertEqual(original,(len(self.room.commands),len(self.room.market.events),len(self.room.physical.rows)))
         trade=self.view("trade")
         self.assertNotIn("resources",trade["own"]); self.assertNotIn("plan",trade["own"])
+        self.assertNotIn('telemetry',trade['own'])
+        self.assertNotIn('own',self.view('public'))
         observation=self.room.client_observation(self.buyer,trade["observation_version"],{})["client_snapshot"]
         self.assertEqual(observation,{k:v for k,v in trade.items() if k!="observation_version"})
         self.assertNotIn("resources",observation["own"])

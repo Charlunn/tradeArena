@@ -47,7 +47,7 @@ class RoomQueryTests(TestCase):
             first = room.snapshot("member")["query_data"]
             self.assertEqual([row["day"] for row in first["day_ahead"]], ["2026-10-28"])
             self.assertFalse(first["day_ahead"][0]["forecast"])
-            self.assertEqual(first["day_ahead"][0]["source"], "forecast-sequential-dc-v2")
+            self.assertEqual(first["day_ahead"][0]["source"], "forecast-sequential-dc-v3")
             self.assertEqual(first["day_ahead"][0]["published_step"], 0)
             self.assertEqual(first["day_ahead"], room.snapshot("member")["query_data"]["day_ahead"])
         self.assertEqual(len(first["realtime"][0]["prices"]), 40)

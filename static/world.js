@@ -298,6 +298,10 @@
       }
     }
     const r=own?.resources||{},battery=r.battery,hydro=r.hydro;text('world-resources',battery?`电池库存 ${fmt(battery.stored_mwh)} / ${fmt(battery.capacity_mwh)} MWh；功率上限 ${fmt(battery.power_mw)} MW，计划 ${fmt(battery.planned_mw)} MW（正充电、负放电），效率 ${fmt(Number(battery.efficiency)*100,0)}%。`:hydro?`水库库存 ${fmt(hydro.reservoir_m3,0)} / ${fmt(hydro.capacity_m3,0)} m³；机组状态按物理模型推进。`:'');
+    const onsite=own?.production_summary,observed=own?.telemetry;
+    const onsiteBasis=onsite?.forecast_basis==='extended_or_climatological_plan_estimate'?'规划基准自用光伏估算（超出公开天气预测范围）':onsite?.forecast_basis==='past_day_current_info_estimate'?'按当前信息回看的自用光伏计划估算（非历史预测）':'预测自用光伏';
+    text('world-onsite-energy',onsite?.forecast_method?`有效自备光伏容量 ${fmt(onsite.onsite_pv_capacity_mw)} MW；所选交割日 ${room.delivery_day} ${onsiteBasis} ${fmt(onsite.onsite_pv_mwh)} MWh（发行第 ${onsite.forecast_issued_step} 点，非实际）。${observed?.visible_points?` 当前交易日 ${room.trading_day} 已可见 ${observed.visible_points} 点自用光伏 ${fmt(observed.observed_pv_mwh)} MWh，延迟 ${observed.delay_minutes} 分钟。`:' 当前交易日尚无可见光伏实测。'}`:'');
+    hide('world-onsite-energy',!onsite?.forecast_method);
     html('world-exposure',own?(own.hourly||[]).map(h=>`<tr><td>${period(h.hour??h.period)}</td><td>${fmt(h.forecast_mwh??h.forecast)}</td><td>${fmt(h.planned_meter_mwh)}</td><td>${fmt(h.contract_mwh)}</td><td>${fmt(h.uncovered_mwh)}</td><td>${fmt(h.open_quantity_mwh)}</td><td>${availableText(h,own.side)}</td><td><a href="${link('trade',h.hour??h.period)}" aria-label="${period(h.hour??h.period)}进入该小时交易">进入该小时交易</a></td></tr>`).join(''):'<tr><td colspan="8">选择主体后查看本企业计划与敞口。</td></tr>');
     const supply=hourInfo(own,selectedHour);
     text('world-supply-help',kind==='generator'?`卖方口径：预测显示供应规模；计划、净合同和未覆盖量按供给方向记负。所选 ${period(selectedHour)} 计划供应 ${fmt(Math.max(0,-Number(supply.planned_meter_mwh||0)))} MWh，已签净售出 ${fmt(Math.max(0,-Number(supply.contract_mwh||0)))} MWh；${Number(supply.uncovered_mwh||0)<=0?'未覆盖供应 '+fmt(-Number(supply.uncovered_mwh||0)):'合同超出计划供应 '+fmt(Number(supply.uncovered_mwh||0))} MWh。负号不表示亏损；实际发电与收款以交割账单为准。`:own?'对照同一小时的计划用电、已成交净合同与未覆盖量；在途委托尚未成交。预测和计划不是已实现表计，账单在物理交割后产生。':'');

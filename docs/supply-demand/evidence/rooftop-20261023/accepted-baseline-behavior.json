@@ -1,0 +1,137 @@
+{
+  "source_commit": "c5c9c4535541738467eef2dcd1bc00269e9ed801",
+  "engine_fingerprint": "16d82ab5a266aaa77fcbe23ec938fb602aea3ed1963f7bf74eee1984eacfbd7d",
+  "cases": [
+    {
+      "solar_resource": 0.2,
+      "seed": 73,
+      "actor": "load_cement_002",
+      "delivery_day": "2026-10-30",
+      "hour": 13,
+      "issued_step": 40,
+      "weather_kind": "uncalibrated_noiseless_weather_drift",
+      "issued_weather_points": [
+        {
+          "step": 244,
+          "solar_factor": 0.12997642801009365,
+          "wind_factor": 0.4160489584289301
+        },
+        {
+          "step": 245,
+          "solar_factor": 0.1294666225562116,
+          "wind_factor": 0.4160473978558095
+        },
+        {
+          "step": 246,
+          "solar_factor": 0.12828444233051536,
+          "wind_factor": 0.41604588777269264
+        },
+        {
+          "step": 247,
+          "solar_factor": 0.1264349491323771,
+          "wind_factor": 0.41604442651796697
+        }
+      ],
+      "own_gross_schedule_mwh": 15.155817600000002,
+      "own_initial_contract_mwh": 0.18054400000000004,
+      "own_initial_contract_yuan": 28.712995584,
+      "net_forecast_mwh": 0.2821,
+      "uncovered_before_mwh": 0.10155599999999998,
+      "proposal": {
+        "delivery_day": "2026-10-30",
+        "period": 13,
+        "side": "buy",
+        "price": 0.0849,
+        "quantity_mwh": 0.101
+      },
+      "choice": {
+        "quantity_mwh": 0.10155599999999998,
+        "expected_cost_yuan": 37.40728120907366,
+        "tail_cost_yuan": 39.95280610936831,
+        "objective_yuan": 38.486743617394225,
+        "reason": "hypothetical_fill"
+      },
+      "standing_offer_price_yuan_per_kwh": 0.08,
+      "post_fill_position_mwh": 0.281544,
+      "post_fill_residual_mwh": 0.0005560000000000009,
+      "delivery_grid_meter_mwh": 11.405486,
+      "delivery_used_pv_mwh": null,
+      "daily_bill_yuan": 2024.93,
+      "steps": 288,
+      "full_digest": "7a917c2ed1bb595262571b56f42e63eed4533de8f3e26c16159d2aa1048c65f6",
+      "exact_replay": true,
+      "energy_and_cash_balance": true,
+      "contract_did_not_mutate_physics": true
+    },
+    {
+      "solar_resource": 1.3,
+      "seed": 73,
+      "actor": "load_cement_002",
+      "delivery_day": "2026-10-30",
+      "hour": 13,
+      "issued_step": 40,
+      "weather_kind": "uncalibrated_noiseless_weather_drift",
+      "issued_weather_points": [
+        {
+          "step": 244,
+          "solar_factor": 0.8448467820656087,
+          "wind_factor": 0.4160489584289301
+        },
+        {
+          "step": 245,
+          "solar_factor": 0.8415330466153754,
+          "wind_factor": 0.4160473978558095
+        },
+        {
+          "step": 246,
+          "solar_factor": 0.8338488751483498,
+          "wind_factor": 0.41604588777269264
+        },
+        {
+          "step": 247,
+          "solar_factor": 0.8218271693604512,
+          "wind_factor": 0.41604442651796697
+        }
+      ],
+      "own_gross_schedule_mwh": 15.155817600000002,
+      "own_initial_contract_mwh": 0.18054400000000004,
+      "own_initial_contract_yuan": 28.712995584,
+      "net_forecast_mwh": 0.2821,
+      "uncovered_before_mwh": 0.10155599999999998,
+      "proposal": {
+        "delivery_day": "2026-10-30",
+        "period": 13,
+        "side": "buy",
+        "price": 0.0849,
+        "quantity_mwh": 0.101
+      },
+      "choice": {
+        "quantity_mwh": 0.10155599999999998,
+        "expected_cost_yuan": 37.407350042845785,
+        "tail_cost_yuan": 39.95315027822893,
+        "objective_yuan": 38.486929210534015,
+        "reason": "hypothetical_fill"
+      },
+      "standing_offer_price_yuan_per_kwh": 0.08,
+      "post_fill_position_mwh": 0.281544,
+      "post_fill_residual_mwh": 0.0005560000000000009,
+      "delivery_grid_meter_mwh": 11.405486,
+      "delivery_used_pv_mwh": null,
+      "daily_bill_yuan": 2041.78,
+      "steps": 288,
+      "full_digest": "f90bc92de4fe337aa74378bb87ae2c548979bd7f10b4347d70c730024f37817d",
+      "exact_replay": true,
+      "energy_and_cash_balance": true,
+      "contract_did_not_mutate_physics": true
+    }
+  ],
+  "units": {
+    "dispatch": "MW",
+    "energy": "MWh",
+    "period_hours": 0.25,
+    "quote": "yuan/kWh",
+    "bill": "yuan"
+  },
+  "scope": "Controlled synthetic rooftop\u2192hedge\u2192fill\u2192delivery\u2192settlement evidence.\n\nEach source constructs its own compatible archive; this is not a price forecast,\nmarket calibration, office-LAN measurement or cross-version financial equality\ntest. The standing offer is explicit test liquidity at the configured floor.\n",
+  "forecast_and_contract_horizon": "three-day miniature roster; no real data"
+}

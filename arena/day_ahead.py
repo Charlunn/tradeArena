@@ -7,7 +7,7 @@ from copy import deepcopy
 from math import pi, sin
 from .physical_world import NODES, WATER_MWH_PER_M3, dc_dispatch
 
-METHOD = 'forecast-sequential-dc-v2'
+METHOD = 'forecast-sequential-dc-v3'
 
 
 def clear_day(room, day):
@@ -16,11 +16,12 @@ def clear_day(room, day):
     if world.step != boundary:
         raise ValueError('day-ahead must be frozen at the day boundary')
     vintage = world.forecast(96)
-    load = [{n: 0. for n in NODES} for _ in range(24)]
+    load = [{n: 0. for n in NODES} for _ in range(96)]
     # Each physical factory appears exactly once, including retail customers.
-    for model in room.production.values():
+    for key,model in room.production.items():
         for hour in range(24):
-            load[hour][model.profile['zone']] += model.forecast_hourly(day, hour)
+            for quarter,point in enumerate(world.forecast_factory_points(key,day,hour)):
+                load[hour*4+quarter][model.profile['zone']] += point['grid_mwh']/world.dt
     # Detached boundary states: never step the actual world or draw future faults.
     states = deepcopy(world.generator_state)
     batteries = deepcopy(world.batteries)
@@ -34,7 +35,7 @@ def clear_day(room, day):
     prices=[]; quantities=[]; shortages=[]; max_residual=0.; max_line_excess=0.
     for point, weather in enumerate(vintage['points']):
         hour=(point+.5)/4
-        demand=dict(load[point//4])
+        demand=dict(load[point])
         background={'west':1.6,'central':2.+max(0.,sin(pi*(hour-16)/8))*1.2,'east':1.5}
         for node in NODES:
             demand[node] += background[node]*world.scale*world.controls['load_factor']

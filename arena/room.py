@@ -1223,7 +1223,7 @@ class TrainingRoom:
                         and order.side == "sell")) * 1000 + 1e-9) / 1000
                     if seat.side in {"sell", "both"} else 0.0
                     for period in range(self.rules.periods_per_day)] if trading_target else [0.0] * self.rules.periods_per_day),
-                "production": model.summary(target) if model and target else None,
+                "production": self.physical.production_summary(seat_id,target) if model and target else None,
                 "resources": self.physical.resources(seat_id),
                 "telemetry": telemetry,
                 "settlements": [{key:value for key,value in row.items() if key != "point_rows"}
@@ -1556,9 +1556,12 @@ class TrainingRoom:
         delay=0 if model.telemetry_mode=="iot" else 16
         visible=max(0,len(rows)-delay); visible_rows=rows[:visible]
         metered=[r["meters_mwh"][seat_id] for r in visible_rows]
+        onsite=[self.physical.realized_factory_onsite(r,seat_id) for r in visible_rows]
         return {"mode":model.telemetry_mode,"delay_minutes":delay*15,"visible_points":visible,
                 "last_observed_mwh":metered[-1] if metered else None,"observed_energy_mwh":round(sum(metered),3),
                 "observed_gross_mwh":round(sum(r["produced_units"][seat_id] for r in visible_rows),3),
+                "observed_pv_mwh":round(sum(r['pv_mwh'] for r in onsite),3),
+                "observed_waste_heat_mwh":round(sum(r['waste_heat_mwh'] for r in onsite),3),
                 "observed_unserved_grid_mwh":round(sum(r["lost_output_mwh"][seat_id] for r in visible_rows),3),
                 "as_of_point":visible-1 if visible else None}
 

@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from datetime import date
 from hashlib import sha256
 import json
-from math import pi, sin
+from math import pi, sin, isfinite
 from pathlib import Path
 from random import Random
 from .solar_geometry import solar_shape
@@ -125,6 +125,23 @@ class ProductionModel:
     def gross_forecast_hourly(self, day: date, hour: int) -> float:
         fixed, flex = self.hourly_parts(day)
         return round(fixed[hour] + flex[hour], 4)
+
+    def onsite_supply(self, gross_mwh, fixed_mw, solar_factor, duration_hours):
+        """Own self-consumed energy from an explicitly supplied weather point.
+
+        Caller owns the information boundary: issued factors for a forecast,
+        current realized factors for delivery. No export or extra task output
+        is created; unavailable self-consumption is explicitly curtailed.
+        """
+        if (any(not isfinite(v) for v in (gross_mwh, fixed_mw, solar_factor, duration_hours))
+                or min(gross_mwh, fixed_mw, solar_factor) < 0 or duration_hours <= 0):
+            raise ValueError('invalid onsite energy inputs')
+        pv_raw = self.profile['onsite_pv_mw'] * self.load_factor * min(1., solar_factor) * duration_hours
+        heat_raw = min(self.profile['waste_heat_mw'] * self.load_factor, fixed_mw * .8) * duration_hours
+        pv = min(gross_mwh, pv_raw)
+        heat = min(gross_mwh - pv, heat_raw)
+        return {'pv_mwh': pv, 'waste_heat_mwh': heat,
+                'curtailed_generation_mwh': pv_raw + heat_raw - pv - heat}
 
     def _onsite_hourly(self, day: date, hour: float, realized: bool) -> tuple[float, float]:
         daylight = solar_shape(day,hour)

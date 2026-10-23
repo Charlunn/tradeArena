@@ -64,10 +64,17 @@ jobs:
         run: python -m pip install numpy==2.2.4 scipy==1.15.3
       - name: Measure original enterprise source
         run: python scripts/benchmark_multiuser_persistence.py --source-root baseline --cold-http --output output/persistence-performance/baseline.json
-      - name: Measure performance candidate
-        run: python scripts/benchmark_multiuser_persistence.py --cold-http --output output/persistence-performance/candidate.json
+      - uses: actions/checkout@v4
+        with:
+          ref: 2efe7216cfd92b6e774ae7b9df5ab0b81ca5e584
+          path: persistence-pr20
+          persist-credentials: false
+      - name: Measure historical index optimization under unchanged economics
+        run: python scripts/benchmark_multiuser_persistence.py --source-root persistence-pr20 --cold-http --output output/persistence-performance/candidate.json
       - name: Verify paired invariants and report timings
         run: python scripts/compare_multiuser_persistence.py output/persistence-performance/baseline.json output/persistence-performance/candidate.json --output output/persistence-performance/comparison.json
+      - name: Current weather model multiuser receipts, outbox and exact replay
+        run: python scripts/benchmark_multiuser_persistence.py --cold-http --output output/persistence-performance/current-model.json
       - name: Verify fresh service process login and cold replay
         run: python scripts/verify_process_restart.py --output output/persistence-performance/process-restart.json
       - uses: actions/upload-artifact@v4
@@ -119,6 +126,11 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: c5c9c4535541738467eef2dcd1bc00269e9ed801
+          path: rooftop-reference
+          persist-credentials: false
       - uses: actions/setup-python@v5
         with:
           python-version: '3.13.5'
@@ -132,6 +144,14 @@ jobs:
           npx playwright install chromium
       - name: Economic and arrival regressions
         run: python -m unittest tests.test_enterprise_decisions tests.test_npc_amendment_utility tests.test_arrival_budget tests.test_arrival_runtime -v
+      - name: Rooftop weather boundaries and vertical economic closure
+        run: python -m unittest tests.test_rooftop_weather tests.test_npc_production -v
+      - name: Accepted rooftop model controlled behavior
+        run: python scripts/check_rooftop_weather.py --source-root rooftop-reference --output-dir output/rooftop-weather/reference
+      - name: Current rooftop model controlled behavior and replay
+        run: python scripts/check_rooftop_weather.py --output-dir output/rooftop-weather/current
+      - name: Verify matched inputs and explain intentional model changes
+        run: python scripts/compare_rooftop_weather.py output/rooftop-weather/reference/report.json output/rooftop-weather/current/report.json --output output/rooftop-weather/comparison.json
       - name: Existing mixed-company and retailer browser journey
         run: node tests/browser_portfolio_workflow.cjs
       - name: NPC decision explanations in actual browser
@@ -140,6 +160,8 @@ jobs:
         run: node tests/browser_live_scale.cjs
       - name: Storage planning at desktop and narrow widths
         run: node tests/browser_storage_planning.cjs
+      - name: Rooftop issued forecast and delayed actual in real browser
+        run: node tests/browser_rooftop_weather.cjs
       - name: Paired retail market behavior and exact replay
         run: python tests/check_enterprise_market_behavior.py
       - uses: actions/upload-artifact@v4
@@ -151,5 +173,7 @@ jobs:
             output/portfolio-ui
             output/live-scale-ui
             output/storage-planning-ui
+            output/rooftop-weather
+            output/rooftop-weather-ui
             output/enterprise-market-v3/*-report.json
             output/enterprise-market-v3/comparison.json
