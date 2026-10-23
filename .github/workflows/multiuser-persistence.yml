@@ -131,6 +131,11 @@ jobs:
           ref: c5c9c4535541738467eef2dcd1bc00269e9ed801
           path: rooftop-reference
           persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 79d46474da07433c45bfef2013fa49cd8969a216
+          path: quarter-reference
+          persist-credentials: false
       - uses: actions/setup-python@v5
         with:
           python-version: '3.13.5'
@@ -145,13 +150,19 @@ jobs:
       - name: Economic and arrival regressions
         run: python -m unittest tests.test_enterprise_decisions tests.test_npc_amendment_utility tests.test_arrival_budget tests.test_arrival_runtime -v
       - name: Rooftop weather boundaries and vertical economic closure
-        run: python -m unittest tests.test_rooftop_weather tests.test_npc_production -v
+        run: python -m unittest tests.test_rooftop_weather tests.test_npc_production tests.test_npc_quarter_shape tests.test_storage_planning -v
       - name: Accepted rooftop model controlled behavior
         run: python scripts/check_rooftop_weather.py --source-root rooftop-reference --output-dir output/rooftop-weather/reference
       - name: Current rooftop model controlled behavior and replay
         run: python scripts/check_rooftop_weather.py --output-dir output/rooftop-weather/current
       - name: Verify matched inputs and explain intentional model changes
         run: python scripts/compare_rooftop_weather.py output/rooftop-weather/reference/report.json output/rooftop-weather/current/report.json --output output/rooftop-weather/comparison.json
+      - name: Accepted flat-quarter policy controlled experiment
+        run: python scripts/check_npc_quarter_shape.py --source-root quarter-reference --output-dir output/quarter-shape/reference
+      - name: Current issued-quarter policy controlled experiment and replay
+        run: python scripts/check_npc_quarter_shape.py --output-dir output/quarter-shape/current
+      - name: Verify same hourly totals and physics with changed risk decisions
+        run: python scripts/compare_npc_quarter_shape.py output/quarter-shape/reference/report.json output/quarter-shape/current/report.json --output output/quarter-shape/comparison.json
       - name: Existing mixed-company and retailer browser journey
         run: node tests/browser_portfolio_workflow.cjs
       - name: NPC decision explanations in actual browser
@@ -175,5 +186,6 @@ jobs:
             output/storage-planning-ui
             output/rooftop-weather
             output/rooftop-weather-ui
+            output/quarter-shape
             output/enterprise-market-v3/*-report.json
             output/enterprise-market-v3/comparison.json

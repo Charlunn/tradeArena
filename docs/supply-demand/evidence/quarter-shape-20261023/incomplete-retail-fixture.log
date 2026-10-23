@@ -1,0 +1,30 @@
+test_battery_depletes_or_fills_in_specific_interval_without_phantom_energy (tests.test_npc_quarter_shape.QuarterShapeTests.test_battery_depletes_or_fills_in_specific_interval_without_phantom_energy) ... ok
+test_flat_dispatchable_and_zero_solar_preserve_old_plan (tests.test_npc_quarter_shape.QuarterShapeTests.test_flat_dispatchable_and_zero_solar_preserve_old_plan) ... ok
+test_forecast_ignores_unrevealed_actuals_and_does_not_mutate_room (tests.test_npc_quarter_shape.QuarterShapeTests.test_forecast_ignores_unrevealed_actuals_and_does_not_mutate_room) ... ok
+test_no_onsite_pv_industrial_plan_is_flat (tests.test_npc_quarter_shape.QuarterShapeTests.test_no_onsite_pv_industrial_plan_is_flat) ... ok
+test_own_rooftop_shape_reaches_industrial_risk_scenarios (tests.test_npc_quarter_shape.QuarterShapeTests.test_own_rooftop_shape_reaches_industrial_risk_scenarios) ... ok
+test_published_points_target_hour_day_and_generation_plan (tests.test_npc_quarter_shape.QuarterShapeTests.test_published_points_target_hour_day_and_generation_plan) ... ok
+test_retail_and_vpp_aggregate_clients_once (tests.test_npc_quarter_shape.QuarterShapeTests.test_retail_and_vpp_aggregate_clients_once) ... ok
+test_retailer_scenarios_keep_client_shape_and_contract_mode (tests.test_npc_quarter_shape.QuarterShapeTests.test_retailer_scenarios_keep_client_shape_and_contract_mode) ... ERROR
+test_sunrise_and_sunset_change_decision_with_identical_hour_totals (tests.test_npc_quarter_shape.QuarterShapeTests.test_sunrise_and_sunset_change_decision_with_identical_hour_totals) ... ok
+test_sunset_observation_retains_known_zero_output_intervals (tests.test_npc_quarter_shape.QuarterShapeTests.test_sunset_observation_retains_known_zero_output_intervals) ... ok
+test_sunset_real_fill_delivery_settlement_and_exact_replay (tests.test_npc_quarter_shape.QuarterShapeTests.test_sunset_real_fill_delivery_settlement_and_exact_replay) ... ok
+test_wind_uses_issued_drift_with_own_capacity_and_no_actuals (tests.test_npc_quarter_shape.QuarterShapeTests.test_wind_uses_issued_drift_with_own_capacity_and_no_actuals) ... ok
+
+======================================================================
+ERROR: test_retailer_scenarios_keep_client_shape_and_contract_mode (tests.test_npc_quarter_shape.QuarterShapeTests.test_retailer_scenarios_keep_client_shape_and_contract_mode)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/tradeArena/tests/test_npc_quarter_shape.py", line 138, in test_retailer_scenarios_keep_client_shape_and_contract_mode
+    _declaration(room,actor,day,18,profile_for_room(room,actor),100,assessment=assessment)
+  File "/workspace/tradeArena/arena/npc_controller.py", line 37, in _declaration
+    retail = terms(getattr(room, "physical_options", {}).get("retail_contract"))
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/tradeArena/arena/retail_contracts.py", line 16, in terms
+    raise ValueError('请选择采购成本加服务费或固定电能价')
+ValueError: 请选择采购成本加服务费或固定电能价
+
+----------------------------------------------------------------------
+Ran 12 tests in 5.472s
+
+FAILED (errors=1)

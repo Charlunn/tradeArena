@@ -542,6 +542,24 @@ class TrainingRoom:
             planned += self.physical.planned_battery_hourly(seat_id, day, period)
         return planned
 
+    def planned_meter_points(self, seat_id: str, day: date, period: int) -> tuple:
+        """Own issued 15-minute shape with the existing rounded hourly total.
+
+        Only the largest interval absorbs hourly rounding (<0.00005 MWh),
+        preserving known zero-output intervals and mixed-sign VPP meters.
+        Contract quantities/cash continue to be allocated equally by settlement.
+        """
+        row = self.participants[seat_id]
+        points = list(self.physical.forecast_meter_points(row,day,period))
+        if row.kind == 'generator':
+            factor = self.generation_plans.get((seat_id,day),1.)
+            points = [p*factor for p in points]
+        if row.kind == 'vpp':
+            points = [p+b for p,b in zip(points,self.physical.planned_battery_points(seat_id,day,period))]
+        index = max(range(4),key=lambda i:abs(points[i]))
+        points[index] += self.planned_meter_hourly(seat_id,day,period)-fsum(points)
+        return tuple(points)
+
     def _generation_factors(self, day: date) -> dict[str, float]:
         if day in self._generation_factors_cache:
             return self._generation_factors_cache[day]

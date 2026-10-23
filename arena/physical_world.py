@@ -267,6 +267,52 @@ class PhysicalWorld:
         else: fraction = .75
         return a['capacity_mw'] * min(1.,max(0.,fraction))
 
+    def forecast_meter_points(self, participant, day, hour):
+        """Signed MWh for four 15-minute intervals from current own information.
+
+        Flat dispatchable plans remain flat; no future dispatch or realization
+        is guessed. Retail/VPP meters aggregate client grid demand exactly once.
+        """
+        if participant.profile_id:
+            return tuple(p['grid_mwh'] for p in self.forecast_factory_points(participant.id,day,hour))
+        if participant.kind in {'retailer','vpp'}:
+            clients = [self.forecast_factory_points(c,day,hour) for c in participant.client_ids]
+            return tuple(sum(points[i]['grid_mwh'] for points in clients) for i in range(4))
+        asset = self.assets.get(participant.id)
+        if participant.kind == 'generator' and asset and participant.archetype in {'solar','wind'}:
+            if participant.archetype == 'solar':
+                factors = self._forecast_solar_factors(day,hour)
+            else:
+                absolute = (day-self.start_day).days*96+hour*4
+                lead = max(0,absolute-self.step)
+                drift = (self._weather_projection(lead+4)[lead:lead+4]
+                         if lead+4<=MAX_FORECAST_POINTS+96 else [(.35,.4)]*4)
+                factors = tuple(min(1.,max(0.,w[1]*self.controls['wind_resource'])) for w in drift)
+            return tuple(-asset['capacity_mw']*factor*self.dt for factor in factors)
+        value = self.forecast_hourly(participant,day,hour)
+        return ((-value if participant.kind == 'generator' else value)/4,)*4
+
+    def planned_battery_points(self, owner, day, hour):
+        """Held setpoint, finite inventory and efficiency, interval by interval."""
+        battery = self.batteries.get(owner)
+        power = self.battery_plans.get(owner,0.)
+        if battery is None or not power:
+            return (0.,)*4
+        start = (day-self.start_day).days*96+hour*4
+        eta = battery['efficiency']
+        available = ((battery['capacity_mwh']-battery['stored_mwh'])/eta
+                     if power>0 else battery['stored_mwh']*eta)
+        magnitude = abs(power)
+        points = []
+        for step in range(start,start+4):
+            if step<self.step:
+                points.append(0.)
+                continue
+            remaining = max(0.,available-magnitude*max(0,step-self.step)*self.dt)
+            energy = min(magnitude*self.dt,remaining)
+            points.append(energy if power>0 else -energy)
+        return tuple(points)
+
     def set_battery_plan(self, owner, power):
         b = self.batteries.get(owner)
         if b is None or type(power) not in (int,float) or not isfinite(power) or abs(power)>b['power_mw']:
