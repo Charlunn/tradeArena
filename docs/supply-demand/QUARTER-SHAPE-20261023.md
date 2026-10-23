@@ -29,9 +29,13 @@ end charging/discharging within an hour, rather than spreading finite energy
 into later intervals. Forecasts remain conditional on grid acceptance.
 
 `TrainingRoom.planned_meter_points` preserves the exact existing hourly plan.
-Hourly forecast rounding (<0.00005MWh) is absorbed only in the largest interval;
-known zero solar intervals remain zero. Mixed-sign VPP intervals are not scaled
-by a potentially near-zero net hourly sum. `npc_controller` multiplies the four
+The single-sign own supply/client curve is scaled to its existing rounded hour
+total before storage is added; known zero solar intervals remain zero. This
+also handles aggregate clients whose individual rounded hour totals sum to zero:
+an extra red test caught an initial largest-interval residual adjustment creating
+a negative interval in a subprecision positive load. The regression is retained
+and corrected. Mixed-sign VPP intervals are not scaled by a potentially near-zero
+net hourly sum; only floating-point summation is reconciled after storage. `npc_controller` multiplies the four
 known meter estimates by the existing scenario load factors. Scenario weights,
 price beliefs, contract/cash equal allocation, action budgets, order/position
 limits and precision are unchanged. Lightweight adapters with only hourly plans

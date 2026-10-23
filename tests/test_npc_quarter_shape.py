@@ -142,6 +142,14 @@ class QuarterShapeTests(unittest.TestCase):
             self.assertGreater(len(set(obs.scenarios[1].meters_mwh)),1)
             self.assertEqual(obs.contracts_mwh,(room._position(actor,day,18)/4,)*4)
 
+    def test_subprecision_hour_total_cannot_invent_opposite_sign_intervals(self):
+        room=tiny_room();day=room.start_day
+        with patch.object(room.physical,'forecast_meter_points',return_value=(.00001,)*4),patch.object(room,'_forecast',return_value=0.):
+            self.assertEqual(room.planned_meter_points('load_cement_002',day,12),(0.,)*4)
+            self.assertEqual(room.planned_meter_points('vpp_001',day,12),(0.,)*4)
+        with patch.object(room.physical,'forecast_meter_points',return_value=(-.00001,)*4),patch.object(room,'_forecast',return_value=0.):
+            self.assertEqual(room.planned_meter_points('gen_solar_001',day,12),(0.,)*4)
+
     def test_sunset_real_fill_delivery_settlement_and_exact_replay(self):
         from arena.server import save_room,load_room
         from arena.management import Management
