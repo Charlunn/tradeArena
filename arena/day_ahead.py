@@ -15,7 +15,8 @@ def clear_day(room, day):
     boundary = (day - room.start_day).days * 96
     if world.step != boundary:
         raise ValueError('day-ahead must be frozen at the day boundary')
-    vintage = world.forecast(96)
+    from .weather_publication import bind_batch
+    vintage = bind_batch(room,day,world.forecast(96))
     load = [{n: 0. for n in NODES} for _ in range(96)]
     # Each physical factory appears exactly once, including retail customers.
     for key,model in room.production.items():

@@ -150,6 +150,8 @@ class TrainingRoom:
                 raise ValueError("scaled restore requires complete absolute physical snapshots")
             self.roster_settings["physical_quantity_multiplier_applied"] = quantity_multiplier
         resolved_physical_options = dict(physical_options or {})
+        if resolved_physical_options.get("weather_forecast_protocol") not in (None,"immutable-weather-v1"):
+            raise ValueError("unsupported weather forecast protocol")
         quantity_scale = max(1., scale / 20.) * quantity_multiplier
         # Saved rules already contain absolute limits. Mark the frozen settings
         # so archive reload/practice cloning cannot apply the scale twice.
@@ -1709,6 +1711,7 @@ class TrainingRoom:
         return result
 
     def world_snapshot(self, seat_id=None, organizer=False, *, include_records=False, history_limit=None):
+        from .weather_publication import rolling_diagnostic
         if seat_id is not None and seat_id not in self.participants: raise ValueError("unknown subject")
         own=[self._interval_account(seat_id,r) for r in self.physical.settlement_rows()] if seat_id else []
         keys=("meter_mwh","contract_mwh","contract_cash_yuan","spot_cash_yuan","recovery_charge_yuan","cash_yuan","physical_cash_yuan","contract_effect_yuan","original_cash_yuan","settlement_adjustment_yuan")
@@ -1723,7 +1726,7 @@ class TrainingRoom:
         output={"step":self.physical.step,
                 "time":f"{self.start_day+timedelta(days=self.physical.step//96)}T{(self.physical.step%96)//4:02d}:{(self.physical.step%4)*15:02d}:00+08:00",
                 "weather":{"cloud":self.physical.cloud,"wind_factor":self.physical.wind_factor},
-                "forecast":self.physical.forecast(),
+                "forecast":rolling_diagnostic(self,self.physical.forecast()),
                 "public_notices":[dict(e) for e in self.physical.events if e["published_step"]<=self.physical.step],
                 "history":self.physical.public_history(history_limit),
                 "resources":resources,"own_ledger":own,"own_totals":totals,

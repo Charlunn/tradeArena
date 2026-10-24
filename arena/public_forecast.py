@@ -3,7 +3,7 @@ from copy import deepcopy
 from .physical_world import MAX_FORECAST_POINTS
 
 
-def delivery_forecast(room, target):
+def _legacy_delivery_forecast(room, target):
     target_step = (target - room.start_day).days * 96
     current = room.physical.step
     if target_step < current:
@@ -30,3 +30,9 @@ def delivery_forecast(room, target):
 def published_notices(room):
     return [deepcopy(e) for e in room.physical.events
             if e.get('published_step', float('inf')) <= room.physical.step]
+
+
+def delivery_forecast(room, target):
+    """One public reader, optionally returning immutable full-day identity."""
+    from .weather_publication import bind_batch
+    return bind_batch(room,target,_legacy_delivery_forecast(room,target))

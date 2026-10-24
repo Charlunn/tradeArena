@@ -24,9 +24,15 @@ class PublicBelief:
     notice_ids: tuple
     fallback: str | None
     scenario_prices: tuple
+    forecast_publication_id: str | None = None
+    baseline_publication_id: str | None = None
+    forecast_publication_status: str | None = None
 
     def export(self):
-        return asdict(self)
+        result=asdict(self)
+        for key in ("forecast_publication_id","baseline_publication_id","forecast_publication_status"):
+            if result[key] is None:result.pop(key)
+        return result
 
 
 def _weather_hour(points, hour, origin):
@@ -81,8 +87,10 @@ def calculate_belief(*, persistence, low, high, issued_step, target_day,
     uncertainty = min(.06, .006+.002*max(0, lead_days)) + min(.03, risk)
     reference = min(high, max(low, persistence+delta))
     prices = tuple(min(high, max(low, reference+x*uncertainty)) for x in (-1, 0, 1))
+    from .weather_publication import references
+    publication_refs=references(forecast,baseline)
     return PublicBelief(METHOD, issued_step, target_day, hour, persistence, reference,
-                        uncertainty, delta, tuple(sorted(set(relevant))), fallback, prices)
+                        uncertainty, delta, tuple(sorted(set(relevant))), fallback, prices,*publication_refs)
 
 
 def public_beliefs(room, day):

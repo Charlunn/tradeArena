@@ -145,6 +145,9 @@ def assess_delivery_plan(room, actor_id, day, profile, remaining):
     if actor.kind == "retailer":
         from .retail_contracts import terms
         retail = terms(getattr(room, "physical_options", {}).get("retail_contract"))
+    from .weather_publication import enabled as publication_enabled
+    publication_refs = ({"weather_publications": {k:v for k,v in public_beliefs(room,day)[0].export().items()
+                         if "publication" in k}} if publication_enabled(room) else {})
     room.trace(actor_id, "ai", "enterprise_assessment",
         {"trading_day": room.trading_day.isoformat(), "point": room.current_point,
          "actions_remaining": remaining},
@@ -155,7 +158,7 @@ def assess_delivery_plan(room, actor_id, day, profile, remaining):
          "proposed_quantity_mwh": sum(order["quantity_mwh"] for order in orders),
          "hypothetical_objective_improvement_yuan": round(expected_gain, 4),
          "execution_confirmed": False},
-        {"policy_id": "enterprise-decisions-v2", "company_id": policy_identity(room, actor_id),
+        {**publication_refs,"policy_id": "enterprise-decisions-v2", "company_id": policy_identity(room, actor_id),
          "attention": profile.attention, "risk_aversion": profile.risk_aversion,
          "retail_contract": retail,
          "objective": "expected_procurement_cost_plus_own_loss_tail" if retail
