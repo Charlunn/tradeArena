@@ -51,6 +51,16 @@ def economic_state(r):
 
 
 class WeatherPublicationTests(unittest.TestCase):
+    def test_missing_configuration_on_legacy_adapter_stays_disabled(self):
+        from types import SimpleNamespace
+        from arena.weather_publication import enabled,bind_batch,rolling_diagnostic
+        legacy=SimpleNamespace();forecast={'issued_step':0,'kind':'legacy','points':[]}
+        self.assertFalse(enabled(legacy))
+        self.assertIs(bind_batch(legacy,START,forecast),forecast)
+        self.assertIs(rolling_diagnostic(legacy,forecast),forecast)
+        with self.assertRaisesRegex(ValueError,'unsupported'):
+            enabled(SimpleNamespace(physical_options={'weather_forecast_protocol':'unknown-v9'}))
+
     def test_opt_in_has_stable_detached_immutable_public_batch_identity(self):
         r=make_room();r.start();day=r.earliest_delivery
         first=delivery_forecast(r,day)

@@ -15,7 +15,7 @@ def _digest(value):
 
 
 def enabled(room):
-    value=room.physical_options.get('weather_forecast_protocol')
+    value=getattr(room,'physical_options',{}).get('weather_forecast_protocol')
     if value not in (None,OPTION):raise ValueError('unsupported weather forecast protocol')
     return value==OPTION
 
