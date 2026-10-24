@@ -1997,7 +1997,7 @@ class ArenaHandler(BaseHTTPRequestHandler):
                 if body.get("horizon_days") == 1 and end is None and rules.trading_weekdays_only and start_day.weekday() >= 5:
                     raise ValueError("单交割日训练的起始交易日不能是休市日")
                 options = body.get("physical_options", {})
-                if not isinstance(options, dict) or set(options) - {"scenario", "npc_enabled", "preseason_auction", "retail_contract"}:
+                if not isinstance(options, dict) or set(options) - {"scenario", "npc_enabled", "preseason_auction", "retail_contract", "weather_forecast_protocol"}:
                     raise ValueError("合成情景设置无效")
                 from .world_api import SCENARIOS
                 if not isinstance(options.get("scenario", "normal"), str) or options.get("scenario", "normal") not in SCENARIOS:
