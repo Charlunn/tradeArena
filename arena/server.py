@@ -360,6 +360,8 @@ def training_export(room_id: str, room: TrainingRoom | TrainingExportSnapshot) -
 
 
 def subject_analysis(room: TrainingRoom, decision_counts: dict[str, int]) -> list[dict]:
+    from .analysis_financial import closed_statement_status
+    realized_days = {row["day"] for row in room.interval_ledger}
     volumes: dict[str, float] = {}
     trades: dict[str, int] = {}
     for trade in room.market.trades:
@@ -376,7 +378,8 @@ def subject_analysis(room: TrainingRoom, decision_counts: dict[str, int]) -> lis
              "training_evaluation": room.evaluation(seat.id),
              "traded_mwh": round(volumes.get(seat.id, 0.0), 3),
              "simulated_settlement_yuan": room.statement_totals(seat.id)["closed_day_statement_yuan"],
-             "settlement_rounding_scope": "immutable_daily_cents_plus_existing_daily_adjustments"}
+             "settlement_rounding_scope": "immutable_daily_cents_plus_existing_daily_adjustments",
+             "settlement_financial_status": closed_statement_status(room, seat.id, realized_days)}
             for seat in room.seats.values()]
 
 

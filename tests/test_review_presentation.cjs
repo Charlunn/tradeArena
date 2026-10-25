@@ -131,8 +131,8 @@ test('calendar close with missing references never labels a month finally settle
 test('management analysis labels known closed-day totals without implying a full invoice',async()=>{
   const page=bundle('/manage','manage.html');page.managePayload={account:{username:'synthetic-user',role:'super_admin'},members:[],administrators:[],seats:[]};
   const env=await boot(page);env.ids.get('decision-room').value='synthetic-room';env.ids.get('decision-seat').value='';
-  env.ctx.fetch=async()=>({ok:true,status:200,json:async()=>({summary:{total:0,by_controller:{},expert_annotations:0},subjects:[{seat_id:'retailer-virtual',name:'合成售电',controller:'ai',decision_records:0,orders:0,trades:0,traded_mwh:0,simulated_settlement_yuan:123.45}],recent:[]})});
+  env.ctx.fetch=async()=>({ok:true,status:200,json:async()=>({summary:{total:0,by_controller:{},expert_annotations:0},subjects:[{seat_id:'retailer-virtual',name:'合成售电',controller:'ai',decision_records:0,orders:0,trades:0,traded_mwh:0,simulated_settlement_yuan:123.45,settlement_financial_status:{phase:'pending_reference',pending_reference_points:120}},{seat_id:'old-response',name:'旧响应',controller:'ai',decision_records:0,orders:0,trades:0,traded_mwh:0,simulated_settlement_yuan:0}],recent:[]})});
   await env.ids.get('load-decisions').onclick();
   const text=env.ids.get('subject-analysis').innerHTML;
-  assert.match(text,/123\.45/);assert.match(text,/已出日账累计/);assert.match(text,/待参考费用可能未计齐/);assert.match(text,/不代表全口径结清或企业净利润/);
+  assert.match(text,/123\.45/);assert.match(text,/已出日账累计/);assert.match(text,/待参考费用可能未计齐/);assert.match(text,/120点待参考/);assert.match(text,/状态未知/);assert.match(text,/费用部分覆盖/);assert.match(text,/不代表全口径结清或企业净利润/);
 });
