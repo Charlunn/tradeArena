@@ -16,8 +16,9 @@ from arena.production import Curtailment
 from arena.settlement import SettlementResult
 from arena.training_clock import TrainingClock
 from arena.request_receipts import restore as restore_receipt
+from scripts.shadow_experiment.json_budget import BODY_BUDGET,WRAPPER_BUDGET,dumps_document,loads_document,read_document
 
-SCHEMA='day-start-shadow-1';LIMIT=32*1024*1024
+SCHEMA='day-start-shadow-1'
 ROOM_KNOWN=set('market preseason interval_ledger rules spot_rules start_day seed host_digest additional_host_digests invite_digest training_end_day horizon_days managed observed_snapshots last_ai_point scenario_controls roster_settings month_preset roster roster_summary participants physical_options generation_snapshot production generation_plans generation_weights generation_portfolios physical scenario seats opening_contract_counterparty _opening_contract_cache _contract_book _generation_factors_cache _contract_slots _contract_index_revision finalized_months _final_settlements settlement_adjustments monthly_adjustment_ledger settlement_policy settlements public_spot day_ahead_results commands ai_ordered current_point ai_rounds_today npc_arrival_cursor request_receipts started finished room_id record_decisions pending_decisions clock npc_enabled npc_states npc_arrival_queue npc_arrival_budgets _npc_cash _npc_cash_cursor _npc_company_ids _npc_public_belief_cache _npc_public_belief_version _public_delivery_weather _export_record_counts'.split())
 PHYSICAL_KNOWN=set('seed start_day roster production fleet controls scale options price_bounds quantity_multiplier dt step cloud wind_factor cooling rows events _forecast_vintages _production_cache _hydro_projection_cache _day_rows _daily_tasks assets generator_state production_state batteries battery_plans lines _meter_totals _weather_projection_key _weather_projection_rows'.split())
 
@@ -37,7 +38,7 @@ def manifest(data):
  return {'npc_actors':sorted(data['npc']),'production_actors':sorted(data['production']),'bill_actors':sorted(data['bills']),'physical_rows':len(data['physical_rows']),'interval_rows':len(data['interval']),'events':len(data['market_events']),'bills':{k:len(v) for k,v in data['bills'].items()},'queue_pending':len(data['queue']['pending'])}
 
 def write(r,archive,path):
- boundary(r);raw=json.loads(Path(archive).read_text());require_compatible(raw)
+ boundary(r);raw=read_document(archive,BODY_BUDGET);require_compatible(raw)
  if raw['commands']!=r.commands or raw['clock_cursor']!=r.clock_cursor():raise ValueError('not committed boundary')
  data={'room':{k:getattr(r,k) for k in ROOM_FIELDS},'physical':{k:getattr(r.physical,k) for k in PHYSICAL_FIELDS},
  'static_physical':digest([r.physical.assets,r.physical.lines,r.physical.fleet]),'queue':r.npc_arrival_queue.export(),
@@ -48,11 +49,11 @@ def write(r,archive,path):
  'final_bills':[[k,day,cutoff,asdict(packed.unpack())] for (k,day),(cutoff,packed) in r._final_settlements.items()],
  'clock':r.clock.export(),'spot':r.public_spot,'day_ahead':r.day_ahead_results}
  body={'schema':SCHEMA,'engine':ENGINE_FINGERPRINT,'prefix_count':len(raw['commands']),'prefix_hash':digest(raw['commands']),'config_hash':config_digest(raw),'cursor':r.clock_cursor(),'manifest':manifest(data),'prefix_outbox_ids':[x['id'] for x in raw['pending_decisions']],'data':data}
- encoded=json.dumps(encode(body),separators=(',',':'),allow_nan=False).encode()
- if len(encoded)>LIMIT:raise ValueError('oversized shadow state')
+ encoded=dumps_document(encode(body),BODY_BUDGET)
+ serialized=dumps_document({'sha256':hashlib.sha256(encoded).hexdigest(),'body':encoded.decode()},WRAPPER_BUDGET)
  target=Path(path);temporary=target.with_suffix('.tmp')
- with temporary.open('w') as stream:
-  json.dump({'sha256':hashlib.sha256(encoded).hexdigest(),'body':encoded.decode()},stream);stream.flush();os.fsync(stream.fileno())
+ with temporary.open('wb') as stream:
+  stream.write(serialized);stream.flush();os.fsync(stream.fileno())
  temporary.replace(target);return body
 
 def tail(r,c):
@@ -69,17 +70,16 @@ def tail(r,c):
 
 EXPECTED=set('room physical static_physical queue npc production opening_meta opening market_events physical_rows interval monthly bills adjustments final_bills spot day_ahead clock'.split())
 def read(archive,checkpoint,directory,prefix_check=None):
- raw=json.loads(Path(archive).read_text());require_compatible(raw)
- if Path(checkpoint).stat().st_size>LIMIT*2:raise ValueError('oversized checkpoint file')
- blob=Path(checkpoint).read_bytes()
- if len(blob)>LIMIT:raise ValueError('oversized shadow checkpoint')
- wrapper=json.loads(blob)
- if set(wrapper)!={'sha256','body'}:raise ValueError('unknown wrapper fields')
+ wrapper=read_document(checkpoint,WRAPPER_BUDGET)
+ if not isinstance(wrapper,dict) or set(wrapper)!={'sha256','body'}:raise ValueError('unknown wrapper fields')
+ if (type(wrapper['body']) is not str or type(wrapper['sha256']) is not str or len(wrapper['sha256'])!=64 or any(c not in '0123456789abcdef' for c in wrapper['sha256'])):raise ValueError('invalid wrapper field types')
  wire=wrapper['body'].encode()
  if hashlib.sha256(wire).hexdigest()!=wrapper['sha256']:raise ValueError('checkpoint checksum')
- body=decode(json.loads(wire))
- if set(body)!={'schema','engine','prefix_count','prefix_hash','config_hash','cursor','manifest','prefix_outbox_ids','data'}:raise ValueError('unknown header fields')
+ body=decode(loads_document(wire,BODY_BUDGET))
+ if not isinstance(body,dict) or set(body)!={'schema','engine','prefix_count','prefix_hash','config_hash','cursor','manifest','prefix_outbox_ids','data'}:raise ValueError('unknown header fields')
  k=body['prefix_count'];data=body['data']
+ if not isinstance(data,dict):raise ValueError('invalid checkpoint data object')
+ raw=read_document(archive,BODY_BUDGET);require_compatible(raw)
  if body['schema']!=SCHEMA or body['engine']!=ENGINE_FINGERPRINT or type(k)is not int or not 0<k<=len(raw['commands']) or body['prefix_hash']!=digest(raw['commands'][:k]) or body['config_hash']!=config_digest(raw) or set(data)!=EXPECTED:raise ValueError('checkpoint binding/state mismatch')
  if manifest(data)!=body['manifest']:raise ValueError('missing state population')
  r=server._room_from_archive(raw)
