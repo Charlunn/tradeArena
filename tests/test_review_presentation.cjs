@@ -115,3 +115,24 @@ test('statement point labels retain native negative examples, every field, all 9
   assert.deepEqual(exported.point_rows.map(r=>r.original_cash_yuan),points.map(r=>r.original_cash_yuan));
   assert.equal(JSON.stringify(room),before);
 });
+test('calendar close with missing references never labels a month finally settled',async()=>{
+  const payload=member();payload.room.training_end_day='2026-11-01';
+  const months=[{month:'2026-10',calendar_month_finalized:true,phase:'pending_reference',pending_reference_points:120,known_amount_only:true},{month:'2026-11',calendar_month_finalized:false,phase:'provisional',pending_reference_points:0}];
+  payload.own.financial_status={months,phase:'pending_reference',known_amount_only:true};
+  payload.own.totals.pending_reference_points=120;
+  Object.assign(payload.own.statement_totals,{phase:'pending_reference',pending_reference_points:120,months});
+  const env=await boot(bundle('/enterprise','world-enterprise.html',payload));
+  assert.doesNotMatch(env.ids.get('world-ledger-scope').textContent,/已最终结算月份/);
+  assert.match(env.ids.get('world-ledger-scope').textContent,/日历已关账/);
+  assert.match(env.ids.get('world-bill-state').textContent,/120 点待参考价确认/);
+  assert.match(env.ids.get('world-total').textContent,/累计已知账单净付款/);
+  assert.match(env.ids.get('world-month-status').textContent,/待参考价结算/);
+});
+test('management analysis labels known closed-day totals without implying a full invoice',async()=>{
+  const page=bundle('/manage','manage.html');page.managePayload={account:{username:'synthetic-user',role:'super_admin'},members:[],administrators:[],seats:[]};
+  const env=await boot(page);env.ids.get('decision-room').value='synthetic-room';env.ids.get('decision-seat').value='';
+  env.ctx.fetch=async()=>({ok:true,status:200,json:async()=>({summary:{total:0,by_controller:{},expert_annotations:0},subjects:[{seat_id:'retailer-virtual',name:'合成售电',controller:'ai',decision_records:0,orders:0,trades:0,traded_mwh:0,simulated_settlement_yuan:123.45}],recent:[]})});
+  await env.ids.get('load-decisions').onclick();
+  const text=env.ids.get('subject-analysis').innerHTML;
+  assert.match(text,/123\.45/);assert.match(text,/已出日账累计/);assert.match(text,/待参考费用可能未计齐/);assert.match(text,/不代表全口径结清或企业净利润/);
+});

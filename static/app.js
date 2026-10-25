@@ -429,7 +429,7 @@ function render() {
   $('metric-savings').textContent = `${m.score.illustrative_savings_yuan >= 0 ? '+' : ''}${fmt(m.score.illustrative_savings_yuan, 0)}`;
   $('metric-savings').parentElement.classList.toggle('loss', m.score.illustrative_savings_yuan < 0);
   const time = `${String(Math.floor(m.current_point / m.rules.points_per_period)).padStart(2, '0')}:${String((m.current_point % m.rules.points_per_period) * 60 / m.rules.points_per_period).padStart(2, '0')}`;
-  $('rounds-note').textContent = m.finished ? '本月已结算' : `${time} · ${m.is_trading_day ? `AI剩余 ${m.ai_rounds_remaining} 轮` : '今日休市'}`;
+  $('rounds-note').textContent = m.finished ? '训练已结束，金额状态见对账单' : `${time} · ${m.is_trading_day ? `AI剩余 ${m.ai_rounds_remaining} 轮` : '今日休市'}`;
   renderHours(); renderBook(); renderOrders(); renderTrades(); renderSettlement(); renderStatement(); renderProduction(); renderChart(); syncButtons();
   window.renderSimulationMarket?.();
 }

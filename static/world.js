@@ -315,7 +315,7 @@
     const pending=Number(totals?.pending_reference_points||0),adjustments=own?.settlement_adjustments||[];
     const observer=teacher&&!own;
     const days=[...new Set(ledger.map(r=>r.day).filter(Boolean))].sort(),months=own?.financial_status?.months||[];
-    text('world-ledger-scope',observer?`组织者为观察身份，没有个人交割账单；本房已实现 ${room.committed_physical_steps??data.public_world?.step??room.steps} 点。成员在各自主体下查看账单，观察者空值不表示成员账单缺失。`:ledger.length?`本房累计已实现：${days[0]||'—'} 至 ${days.at(-1)||'—'}，共 ${ledger.length} 点。所选交割日 ${room.delivery_day} 用于计划与合同查看，不筛选以下累计账单。${months.some(m=>m.calendar_month_finalized)&&months.some(m=>!m.calendar_month_finalized)?' 累计包含已最终结算月份与暂计月份。':''}`:'本人尚无已实现交割账单；所选日期用于计划与合同查看。');
+    text('world-ledger-scope',observer?`组织者为观察身份，没有个人交割账单；本房已实现 ${room.committed_physical_steps??data.public_world?.step??room.steps} 点。成员在各自主体下查看账单，观察者空值不表示成员账单缺失。`:ledger.length?`本房累计已实现：${days[0]||'—'} 至 ${days.at(-1)||'—'}，共 ${ledger.length} 点。所选交割日 ${room.delivery_day} 用于计划与合同查看，不筛选以下累计账单。${months.some(m=>m.calendar_month_finalized)&&months.some(m=>!m.calendar_month_finalized)?' 累计包含日历已关账月份与尚未关账月份；金额是否最终确认以各月结算状态为准。':''}`:'本人尚无已实现交割账单；所选日期用于计划与合同查看。');
     text('world-download','下载本人全时段已实现结算 CSV');
     const finalized=statement?.phase==='final';
     const amountLabel=finalized?'最终账单净付款':pending?'累计已知账单净付款':'累计暂计账单净付款';
