@@ -37,9 +37,9 @@ def resolve(server, rid, account, data):
     if rid not in server.ROOMS:
         path = server.ROOM_DATA / (rid + ".json")
         if not path.exists(): raise FileNotFoundError("房间不存在")
-        import json
-        raw = json.loads(path.read_text(encoding="utf-8"))
         if account["role"] == "member" and account.get("room_id") != rid and rid not in account.get("room_assignments", {}):
+            import json
+            raw = json.loads(path.read_text(encoding="utf-8"))
             digest = token_hash(Management.room_token(data, rid, account["username"]))
             if not any(c.get("type") == "join" and c.get("token_digest") == digest for c in raw.get("commands", [])):
                 raise PermissionError("本账号未加入指定房间")
