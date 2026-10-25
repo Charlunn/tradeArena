@@ -150,7 +150,7 @@ class TrainingRoom:
                 raise ValueError("scaled restore requires complete absolute physical snapshots")
             self.roster_settings["physical_quantity_multiplier_applied"] = quantity_multiplier
         resolved_physical_options = dict(physical_options or {})
-        if 'data_center_cooling' in resolved_physical_options:
+        if {'data_center_cooling','npc_forecast_evidence'} & resolved_physical_options.keys():
             resolved_physical_options = deepcopy(resolved_physical_options)
         if resolved_physical_options.get("weather_forecast_protocol") not in (None,"immutable-weather-v1"):
             raise ValueError("unsupported weather forecast protocol")
@@ -258,6 +258,11 @@ class TrainingRoom:
             frozen=immutable_record(self.physical_options['data_center_cooling'])
             self.physical_options['data_center_cooling']=frozen
             self.physical.options['data_center_cooling']=frozen
+        from .forecast_evidence import validate as validate_forecast_evidence
+        validate_forecast_evidence(self)
+        if self.physical_options.get("npc_forecast_evidence") is not None:
+            from .compact_records import immutable_record
+            self.physical_options["npc_forecast_evidence"] = immutable_record(self.physical_options["npc_forecast_evidence"])
         # Ownership metadata does not create assets or consolidate settlement.
         from .generation_portfolio import validate_portfolios, build_training_portfolios
         if (self.physical_options.get("synthetic_mixed_generation") is True

@@ -36,6 +36,8 @@ def _declaration(room, actor_id, day, hour, profile, remaining, *, replacing=Fal
         from .retail_contracts import terms
         retail = terms(getattr(room, "physical_options", {}).get("retail_contract"))
     planned = room.planned_meter_hourly(actor_id, day, hour)
+    if assessment is not None:
+        assessment["planned_meter_mwh"] = planned
     position = room._position(actor_id, day, hour)
     side = actor.side if actor.side in {"buy", "sell"} else "buy" if planned >= position else "sell"
     gap = max(0., planned - position) if side == "buy" else max(0., position - planned)
@@ -125,11 +127,15 @@ def assess_delivery_plan(room, actor_id, day, profile, remaining):
     evidence boundary. Counts sum to the actual number of assessed periods.
     """
     orders, reasons = [], {}
+    from .forecast_evidence import selected, capture
+    recording = selected(room,actor_id) if hasattr(room,"physical_options") and hasattr(room,"record_decisions") else False
+    evidence_assessments = []
     expected_gain = 0.
     for hour in range(room.rules.periods_per_day):
         assessment = {}
         order = _declaration(room, actor_id, day, hour, profile, remaining,
                              assessment=assessment)
+        if recording:evidence_assessments.append(assessment)
         reason = assessment["reason"]
         reasons[reason] = reasons.get(reason, 0) + 1
         if order:
@@ -152,7 +158,8 @@ def assess_delivery_plan(room, actor_id, day, profile, remaining):
     cooling_refs=cooling.for_actor(actor,day) if cooling else None
     room.trace(actor_id, "ai", "enterprise_assessment",
         {"trading_day": room.trading_day.isoformat(), "point": room.current_point,
-         "actions_remaining": remaining},
+         "actions_remaining": remaining,
+         **({"forecast_evidence":capture(room,actor_id,day,evidence_assessments)} if recording else {})},
         {"delivery_day": day.isoformat(), "proposed_periods": len(orders)},
         {"reason_counts": reasons,
          "reason_code": ("proposed_order" if orders else
