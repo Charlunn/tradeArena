@@ -66,7 +66,7 @@ def dc_dispatch(generators, demand, injections, lines, shortage_cost=10000.):
 
 
 class PhysicalWorld:
-    def __init__(self, seed, start_day, roster, production, fleet, controls, scale, options=None, price_bounds=(80.,650.), quantity_multiplier=1.):
+    def __init__(self, seed, start_day, roster, production, fleet, controls, scale, options=None, price_bounds=(80.,650.), quantity_multiplier=1., training_points=None):
         self.seed, self.start_day = seed, start_day
         self.roster, self.production, self.fleet = roster, production, deepcopy(fleet)
         if (type(quantity_multiplier) not in (int,float) or not isfinite(quantity_multiplier)
@@ -78,6 +78,8 @@ class PhysicalWorld:
         if scenario not in {'normal','cloudy','outage','congested','tight','light_load'}:
             raise ValueError('unknown physical scenario')
         self.dt = .25; self.step = 0; self.cloud = .35; self.wind_factor = .4
+        from .data_center_cooling import build
+        self.cooling = build(self,self.options.get('data_center_cooling'),training_points)
         self.rows = CompactSequence(cache_size=96); self.events = []; self._forecast_vintages = {}; self._production_cache = {}
         self._hydro_projection_cache = {}
         self._day_rows = {}; self._daily_tasks = set()
@@ -200,10 +202,16 @@ class PhysicalWorld:
         fixed, flex = model.hourly_parts(day, mode)
         gross = (fixed[hour]+flex[hour])*self.dt
         rows = []
-        for factor in self._forecast_solar_factors(day,hour):
-            own = model.onsite_supply(gross,fixed[hour],factor,self.dt)
-            rows.append({'gross_mwh':gross,**own,
-                         'grid_mwh':max(0.,gross-own['pv_mwh']-own['waste_heat_mwh'])})
+        for index,factor in enumerate(self._forecast_solar_factors(day,hour)):
+            value=gross;extra={}
+            if self.cooling and key==self.cooling.client_id:
+                target=(day-self.start_day).days*96+hour*4+index
+                forecast=self.cooling.forecast(target);it=gross*self.cooling.it_fraction
+                cooling=self.cooling.power(forecast['temperature_celsius'])*self.dt;value=it+cooling
+                extra={'it_mwh':it,'cooling_mwh':cooling,'temperature_forecast':forecast}
+            own = model.onsite_supply(value,fixed[hour],factor,self.dt)
+            rows.append({'gross_mwh':value,**own,**extra,
+                         'grid_mwh':max(0.,value-own['pv_mwh']-own['waste_heat_mwh'])})
         return tuple(rows)
 
     def forecast_factory_hourly(self, key, day, hour, mode=None):
@@ -225,6 +233,14 @@ class PhysicalWorld:
         result['forecast_basis']=('past_day_current_info_estimate' if end<=self.step else
             'issued_weather_projection' if end-self.step<=MAX_FORECAST_POINTS else
             'extended_or_climatological_plan_estimate')
+        if self.cooling and key==self.cooling.client_id:
+            result['temperature_cooling']=self.cooling.references(day)
+            result['hourly_gross_mwh']=[sum(p['gross_mwh'] for p in points[h*4:h*4+4]) for h in range(24)]
+            result['it_forecast_mwh']=sum(p['it_mwh'] for p in points)
+            result['cooling_forecast_mwh']=sum(p['cooling_mwh'] for p in points)
+            result.update(gross_energy_mwh=round(sum(p['gross_mwh'] for p in points),3),
+                fixed_energy_mwh=self.cooling.it_reference_mw*24,shiftable_energy_mwh=0.,
+                process='continuous_it_plus_temperature_cooling_v1')
         return result
 
     def realized_factory_onsite(self, row, key):
@@ -237,7 +253,8 @@ class PhysicalWorld:
         model = self.production[key]
         day = self.start_day+timedelta(days=row['step']//96)
         fixed, _ = model.hourly_parts(day)
-        return model.onsite_supply(row['produced_units'][key],fixed[row['point']//4],
+        used=row.get('data_center_cooling',{}).get(key,{}).get('served_total_mwh',row['produced_units'][key])
+        return model.onsite_supply(used,fixed[row['point']//4],
                                    row['solar_factor'],self.dt)
 
     def planned_hydro_points(self, key, day, hour, generation_plans=None):
@@ -423,18 +440,26 @@ class PhysicalWorld:
             for key,m in self.production.items():
                 fixed,flex = m.hourly_parts(day, 'normal')
                 task = sum(fixed)+sum(flex)
+                if self.cooling and key==self.cooling.client_id:task*=self.cooling.it_fraction
                 candidate_production[key]['task_units'] += task
                 candidate_production[key]['remaining_units'] += task
                 added[key] = task
-        requested = {}; gross = {}; onsite = {}; full_gross = {}
+        requested = {}; gross = {}; onsite = {}; full_gross = {}; cooling_components={}
         demand = {node:0. for node in NODES}
         for key,m in self.production.items():
             actual = self._breakdown(key,day)
             g = min(actual['gross_mwh'][point], candidate_production[key]['remaining_units'])
+            if self.cooling and key==self.cooling.client_id and self.cooling.energy_enabled:
+                temperature=self.cooling.actual();it=actual['gross_mwh'][point]*self.cooling.it_fraction
+                auxiliary=self.cooling.power(temperature)*self.dt;g=it+auxiliary
+                cooling_components[key]={'source':'training_assumption','temperature_celsius':temperature,
+                    'it_demand_mwh':it,'cooling_demand_mwh':auxiliary,'cooling_mw':auxiliary/self.dt,
+                    'reference_it_mw':self.cooling.it_reference_mw,'max_cooling_mw':self.cooling.maximum}
             own = m.onsite_supply(g,actual['fixed_mw'][point//4],max(0.,solar_factor),self.dt)
             local = own['pv_mwh']+own['waste_heat_mwh']
             requested[key] = max(0.,g-local); gross[key]=g; onsite[key]=local
             full_gross[key] = self._breakdown(key,day,False)['gross_mwh'][point]
+            if key in cooling_components:full_gross[key]*=self.cooling.it_fraction
             demand[m.profile['zone']] += requested[key]/self.dt
         peak=max(0.,sin(pi*(hour-16)/8))
         background={'west':1.6,'central':2.+peak*1.2,'east':1.5}
@@ -513,8 +538,17 @@ class PhysicalWorld:
             delivered=requested[key]*fractions[m.profile['zone']]
             meters[key]=delivered
             produced[key]=onsite[key]+delivered
+            remaining=candidate_production[key]['remaining_units']
+            if key in cooling_components:
+                c=cooling_components[key];served=produced[key]
+                it_served=served*c['it_demand_mwh']/gross[key] if gross[key] else 0.
+                c.update(served_total_mwh=served,it_served_mwh=it_served,cooling_served_mwh=served-it_served,
+                         unserved_total_mwh=max(0.,gross[key]-served),
+                         cooling_shed_mwh=max(0.,c['cooling_demand_mwh']-(served-it_served)))
+                produced[key]=min(remaining,it_served)
             s=candidate_production[key]; s['remaining_units']=max(0.,s['remaining_units']-produced[key]); s['produced_units']+=produced[key]
             lost[key]=max(0.,full_gross[key]-produced[key])
+            if key in cooling_components:lost[key]=max(0.,min(full_gross[key],remaining)-produced[key])
         storage_flows={}
         for owner,b in candidate_batteries.items():
             node=self.assets['battery:'+owner]['node']; ch=charge[owner]*fractions[node]
@@ -552,6 +586,7 @@ class PhysicalWorld:
              'water':water_flows,'storage':storage_flows,'produced_units':produced,'lost_output_mwh':lost,
              'tasks_added_units':added,'generation_bounds':{g['id']:[g['minimum'],g['maximum']] for g in specs},
              'thermal_state':{key:deepcopy(s) for key,s in candidate_generation.items() if self.assets[key]['kind']=='thermal'}}
+        if cooling_components:row['data_center_cooling']=cooling_components
         return row, {'generation':candidate_generation,'production':candidate_production,'batteries':candidate_batteries,
                      'cloud':cloud,'wind_factor':wind,'events':new_events,'day':day}
 
@@ -631,4 +666,8 @@ class PhysicalWorld:
         if owner in self.production_state: result['production']=deepcopy(self.production_state[owner])
         clients=next((p.client_ids for p in self.roster if p.id==owner),())
         if clients: result['portfolio_production']={key:deepcopy(self.production_state[key]) for key in clients}
+        if self.cooling and (owner==self.cooling.client_id or self.cooling.client_id in clients):
+            last=next((r.get('data_center_cooling',{}).get(self.cooling.client_id) for r in reversed(self.rows) if self.cooling.client_id in r.get('data_center_cooling',{})),None)
+            result['temperature_cooling']={'client_id':self.cooling.client_id,'source':'training_assumption',
+                'last_committed':deepcopy(last),'it_reference_mw':self.cooling.it_reference_mw,'max_cooling_mw':self.cooling.maximum}
         return result

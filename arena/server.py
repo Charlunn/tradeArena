@@ -23,6 +23,7 @@ from uuid import uuid4
 from zipfile import ZipFile, ZIP_DEFLATED
 
 from .config import MarketRules, load_rules_for_date
+from .data_center_cooling import public_options as cooling_public_options
 from .decision_data import (DecisionStore, DecisionEvidenceConflict, SCHEMA_VERSION as DECISION_SCHEMA_VERSION,
                             TAXONOMY_VERSION, utc_now)
 from .engine_version import ENGINE_VERSION, ENGINE_FINGERPRINT, require_compatible
@@ -415,7 +416,7 @@ def write_training_archive(room_id: str, room: TrainingRoom | TrainingExportSnap
             "generation_snapshot": room.generation_snapshot,
             "production_profile_snapshots": {key: model.profile for key, model in room.production.items()},
             "public_spot": room.public_spot,
-            "training_end_day": room.training_end_day.isoformat(), "physical_options": room.physical_options,
+            "training_end_day": room.training_end_day.isoformat(), "physical_options": cooling_public_options(room.physical_options,room.physical.step),
             "opening_contracts": room.opening_contracts,
             "initial_contract_manifest": room.contract_book.manifest,
             "financial_finalized": room.financial_finalized,
@@ -1997,7 +1998,7 @@ class ArenaHandler(BaseHTTPRequestHandler):
                 if body.get("horizon_days") == 1 and end is None and rules.trading_weekdays_only and start_day.weekday() >= 5:
                     raise ValueError("单交割日训练的起始交易日不能是休市日")
                 options = body.get("physical_options", {})
-                if not isinstance(options, dict) or set(options) - {"scenario", "npc_enabled", "preseason_auction", "retail_contract", "weather_forecast_protocol"}:
+                if not isinstance(options, dict) or set(options) - {"scenario", "npc_enabled", "preseason_auction", "retail_contract", "weather_forecast_protocol", "data_center_cooling"}:
                     raise ValueError("合成情景设置无效")
                 from .world_api import SCENARIOS
                 if not isinstance(options.get("scenario", "normal"), str) or options.get("scenario", "normal") not in SCENARIOS:

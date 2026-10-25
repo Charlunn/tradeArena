@@ -189,7 +189,8 @@ def snapshot(server, rid, room, account, data, view, query, *, issue_observation
             try: _, s = identity(room, rid, a, data)
             except PermissionError: continue
             if s: claims[a["username"]] = s
-        out["organizer"] = {"config": {"seed": room.seed, "scenario": room.physical_options,
+        from .data_center_cooling import public_options
+        out["organizer"] = {"config": {"seed": room.seed, "scenario": public_options(room.physical_options,room.physical.step),
                                        "start_day": room.start_day.isoformat(), "end_day": room.training_end_day.isoformat()},
                             "state": {"step": room.physical.step, "generation": deepcopy(room.physical.generator_state),
                                       "production": deepcopy(room.physical.production_state), "batteries": deepcopy(room.physical.batteries)},

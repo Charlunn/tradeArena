@@ -150,6 +150,8 @@ class TrainingRoom:
                 raise ValueError("scaled restore requires complete absolute physical snapshots")
             self.roster_settings["physical_quantity_multiplier_applied"] = quantity_multiplier
         resolved_physical_options = dict(physical_options or {})
+        if 'data_center_cooling' in resolved_physical_options:
+            resolved_physical_options = deepcopy(resolved_physical_options)
         if resolved_physical_options.get("weather_forecast_protocol") not in (None,"immutable-weather-v1"):
             raise ValueError("unsupported weather forecast protocol")
         quantity_scale = max(1., scale / 20.) * quantity_multiplier
@@ -249,7 +251,13 @@ class TrainingRoom:
         self.physical = PhysicalWorld(seed, start_day, self.roster, self.production,
                                       generation_snapshot, self.scenario_controls, scale, self.physical_options,
                                       (rules.spot_price_min*1000, rules.spot_price_max*1000),
-                                      quantity_multiplier=quantity_multiplier)
+                                      quantity_multiplier=quantity_multiplier,
+                                      training_points=((self.training_end_day-self.start_day).days+1)*96)
+        if self.physical.cooling:
+            from .compact_records import immutable_record
+            frozen=immutable_record(self.physical_options['data_center_cooling'])
+            self.physical_options['data_center_cooling']=frozen
+            self.physical.options['data_center_cooling']=frozen
         # Ownership metadata does not create assets or consolidate settlement.
         from .generation_portfolio import validate_portfolios, build_training_portfolios
         if (self.physical_options.get("synthetic_mixed_generation") is True
@@ -1047,6 +1055,11 @@ class TrainingRoom:
         for row in rows:
             for client in clients:
                 model = self.production[client]
+                if self.physical.cooling and client==self.physical.cooling.client_id and self.physical.cooling.energy_enabled:
+                    physical=self.physical.day_rows(row.delivery_day)
+                    unserved_mwh += fsum(p['data_center_cooling'][client]['unserved_total_mwh'] for p in physical)
+                    lost_output_value += fsum(p['lost_output_mwh'][client] for p in physical)*model.profile['output_value_yuan_per_mwh']
+                    continue
                 gross = sum(model.actual_breakdown(row.delivery_day)["gross_mwh"])
                 full = sum(model.actual_breakdown(row.delivery_day, apply_curtail=False)["gross_mwh"])
                 unserved = max(0., sum(model.actual_points(row.delivery_day)) - self.physical.realized_meter_sum(client, row.delivery_day))
@@ -1591,13 +1604,20 @@ class TrainingRoom:
         visible=max(0,len(rows)-delay); visible_rows=rows[:visible]
         metered=[r["meters_mwh"][seat_id] for r in visible_rows]
         onsite=[self.physical.realized_factory_onsite(r,seat_id) for r in visible_rows]
-        return {"mode":model.telemetry_mode,"delay_minutes":delay*15,"visible_points":visible,
+        result={"mode":model.telemetry_mode,"delay_minutes":delay*15,"visible_points":visible,
                 "last_observed_mwh":metered[-1] if metered else None,"observed_energy_mwh":round(sum(metered),3),
                 "observed_gross_mwh":round(sum(r["produced_units"][seat_id] for r in visible_rows),3),
                 "observed_pv_mwh":round(sum(r['pv_mwh'] for r in onsite),3),
                 "observed_waste_heat_mwh":round(sum(r['waste_heat_mwh'] for r in onsite),3),
                 "observed_unserved_grid_mwh":round(sum(r["lost_output_mwh"][seat_id] for r in visible_rows),3),
                 "as_of_point":visible-1 if visible else None}
+        if self.physical.cooling and seat_id==self.physical.cooling.client_id and self.physical.cooling.energy_enabled:
+            components=[r['data_center_cooling'][seat_id] for r in visible_rows]
+            result.update(observed_gross_mwh=round(fsum(c['served_total_mwh'] for c in components),3),
+                observed_it_mwh=round(fsum(c['it_served_mwh'] for c in components),3),
+                observed_cooling_mwh=round(fsum(c['cooling_served_mwh'] for c in components),3),
+                observed_unserved_grid_mwh=round(fsum(c['unserved_total_mwh'] for c in components),3))
+        return result
 
     def financial_months(self, seat_id=None, accounts=None):
         """Month-scoped status; finalized months retain their reference cutoff."""
@@ -1782,6 +1802,7 @@ class TrainingRoom:
         return result
 
     def export(self, token: str) -> dict:
+        from .data_center_cooling import public_options
         is_host, _ = self.authenticate(token)
         if not is_host:
             raise PermissionError("only the organizer can export the full room")
@@ -1797,7 +1818,7 @@ class TrainingRoom:
                 "events": list(self.market.events),
                 "training_end_day": self.training_end_day.isoformat(),
                 "horizon_days": self.horizon_days,
-                "physical_options": dict(self.physical_options),
+                "physical_options": public_options(self.physical_options,self.physical.step),
                 "physical_rows": plain_records(self.physical.rows),
                 "interval_ledger": deepcopy(self.interval_ledger),
                 "opening_contract_counterparty": self.opening_contract_counterparty,
