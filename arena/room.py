@@ -570,7 +570,10 @@ class TrainingRoom:
         # Reconcile floating-point summation only; energy rounding above occurs
         # before storage, so finite battery power/energy is never redistributed.
         index = max(range(4),key=lambda i:abs(points[i]))
-        points[index] += self.planned_meter_hourly(seat_id,day,period)-fsum(points)
+        planned = total  # Same issued rounded forecast already read above.
+        if row.kind == 'vpp':
+            planned += self.physical.planned_battery_hourly(seat_id,day,period)
+        points[index] += planned-fsum(points)
         return tuple(points)
 
     def _generation_factors(self, day: date) -> dict[str, float]:
