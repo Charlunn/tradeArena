@@ -16,6 +16,7 @@ from arena.production import Curtailment
 from arena.settlement import SettlementResult
 from arena.training_clock import TrainingClock
 from arena.request_receipts import restore as restore_receipt
+from scripts.shadow_experiment.encoded_document import encode_document
 from scripts.shadow_experiment.json_budget import BODY_BUDGET,WRAPPER_BUDGET,dumps_document,loads_document,read_document
 
 SCHEMA='day-start-shadow-1'
@@ -49,7 +50,7 @@ def write(r,archive,path):
  'final_bills':[[k,day,cutoff,asdict(packed.unpack())] for (k,day),(cutoff,packed) in r._final_settlements.items()],
  'clock':r.clock.export(),'spot':r.public_spot,'day_ahead':r.day_ahead_results}
  body={'schema':SCHEMA,'engine':ENGINE_FINGERPRINT,'prefix_count':len(raw['commands']),'prefix_hash':digest(raw['commands']),'config_hash':config_digest(raw),'cursor':r.clock_cursor(),'manifest':manifest(data),'prefix_outbox_ids':[x['id'] for x in raw['pending_decisions']],'data':data}
- encoded=dumps_document(encode(body),BODY_BUDGET)
+ encoded=encode_document(body,BODY_BUDGET)
  serialized=dumps_document({'sha256':hashlib.sha256(encoded).hexdigest(),'body':encoded.decode()},WRAPPER_BUDGET)
  target=Path(path);temporary=target.with_suffix('.tmp')
  with temporary.open('wb') as stream:
