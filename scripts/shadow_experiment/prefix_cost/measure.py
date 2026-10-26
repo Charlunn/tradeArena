@@ -34,7 +34,8 @@ def worker(a):
         if a.arm=='full':r=server.load_room(RID,directory=a.output,management=Management(a.output/'management.json'))
         else:r=cp.read(archive,a.fixture/'shadow.json',a.output)
     end=time.perf_counter();usage=resource.getrusage(resource.RUSAGE_SELF)
-    metrics={'arm':a.arm,'counted':a.count,'load_wall_seconds':end-start,'load_cpu_seconds':time.process_time()-cpu,'child_entry_to_ready_seconds':end-PROCESS_ENTRY,'process_cpu_to_ready_seconds':usage.ru_utime+usage.ru_stime,'process_peak_rss_kib_to_ready':usage.ru_maxrss,'economic_calls':dict(counts),'scope':'load includes reads, validation, construction, all replay/tail and index; process peak includes imports; oracle and post-operations occur after READY'}
+    memory={line.split(':')[0]:int(line.split()[1]) for line in Path('/proc/self/status').read_text().splitlines() if line.startswith(('VmHWM:','VmRSS:'))}
+    metrics={'arm':a.arm,'counted':a.count,'load_wall_seconds':end-start,'load_cpu_seconds':time.process_time()-cpu,'child_entry_to_ready_seconds':end-PROCESS_ENTRY,'process_cpu_to_ready_seconds':usage.ru_utime+usage.ru_stime,'process_peak_rss_kib_to_ready':usage.ru_maxrss,'post_exec_peak_rss_kib':memory['VmHWM'],'rss_kib_at_ready':memory['VmRSS'],'economic_calls':dict(counts),'scope':'load includes reads, validation, construction, all replay/tail and index; post-exec VmHWM includes imports; legacy ru_maxrss may retain fork-parent floor; oracle and post-operations occur after READY'}
     (a.output/'metrics.json').write_text(json.dumps(metrics,indent=2));print('READY',flush=True)
     # Exact original record comparison and full-state hash, outside timed region.
     expected=json.loads((a.fixture/'expected.json').read_text());payload=json.loads(archive.read_text());original_audit=payload['pending_decisions']
