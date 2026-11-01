@@ -20,7 +20,7 @@ from scripts.shadow_experiment.encoded_document import encode_document
 from scripts.shadow_experiment.json_budget import BODY_BUDGET,WRAPPER_BUDGET,dumps_document,loads_document,read_document
 
 SCHEMA='day-start-shadow-1'
-ROOM_KNOWN=set('market preseason interval_ledger rules spot_rules start_day seed host_digest additional_host_digests invite_digest training_end_day horizon_days managed observed_snapshots last_ai_point scenario_controls roster_settings month_preset roster roster_summary participants physical_options generation_snapshot production generation_plans generation_weights generation_portfolios physical scenario seats opening_contract_counterparty _opening_contract_cache _contract_book _generation_factors_cache _contract_slots _contract_index_revision finalized_months _final_settlements settlement_adjustments monthly_adjustment_ledger settlement_policy settlements public_spot day_ahead_results commands ai_ordered current_point ai_rounds_today npc_arrival_cursor request_receipts started finished room_id record_decisions pending_decisions clock npc_enabled npc_states npc_arrival_queue npc_arrival_budgets _npc_cash _npc_cash_cursor _npc_company_ids _npc_public_belief_cache _npc_public_belief_version _public_delivery_weather _export_record_counts'.split())
+ROOM_KNOWN=set('market preseason interval_ledger rules spot_rules start_day seed host_digest additional_host_digests invite_digest training_end_day horizon_days managed observed_snapshots last_ai_point scenario_controls roster_settings month_preset roster roster_summary participants physical_options generation_snapshot production generation_plans generation_weights generation_portfolios physical scenario seats opening_contract_counterparty _opening_contract_cache _contract_book _generation_factors_cache _contract_slots _contract_index_revision finalized_months _final_settlements settlement_adjustments monthly_adjustment_ledger settlement_policy settlements public_spot day_ahead_results commands ai_ordered current_point ai_rounds_today npc_arrival_cursor request_receipts started finished room_id record_decisions pending_decisions clock npc_enabled npc_states npc_arrival_queue npc_arrival_budgets _npc_cash _npc_cash_cursor _npc_company_ids _npc_public_belief_cache _npc_public_belief_version _public_delivery_weather _export_record_counts practice parent_room_id practice_room_id'.split())
 PHYSICAL_KNOWN=set('seed start_day roster production fleet controls scale options price_bounds quantity_multiplier dt step cloud wind_factor cooling rows events _forecast_vintages _production_cache _hydro_projection_cache _day_rows _daily_tasks assets generator_state production_state batteries battery_plans lines _meter_totals _weather_projection_key _weather_projection_rows'.split())
 
 def digest(value):return hashlib.sha256(json.dumps(encode(value),sort_keys=True,separators=(',',':'),allow_nan=False).encode()).hexdigest()
@@ -147,4 +147,11 @@ def read(archive,checkpoint,directory,prefix_check=None):
  r.sync_clock();expected=(r.clock.phase,r.clock.trade_step);r.clock=TrainingClock.restore(raw['clock'])
  if (r.clock.phase,r.clock.trade_step)!=expected:raise ValueError('clock mismatch')
  r.pending_decisions=deepcopy(raw['pending_decisions']);r.room_id=Path(archive).stem;r.managed=raw['managed'];r.additional_host_digests=set(raw['additional_host_digests'])
- server._index_room_decisions(r.room_id,r,Path(directory));return r
+ server._index_room_decisions(r.room_id,r,Path(directory))
+ # Match normal load_room's post-replay service contract.  The archive, not
+ # the derived checkpoint, remains authoritative for practice relationships.
+ r.practice=raw.get('practice',False)
+ r.parent_room_id=raw.get('parent_room_id')
+ r.practice_room_id=raw.get('practice_room_id')
+ r.record_decisions=True
+ return r
