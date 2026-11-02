@@ -1,5 +1,6 @@
 """Synthetic-only post-replay service contract for the offline shadow reader."""
 from pathlib import Path
+import json
 from tempfile import TemporaryDirectory
 from shutil import copy2
 from unittest import TestCase, mock
@@ -29,6 +30,8 @@ class ShadowServiceContractTests(TestCase):
                 run.generate('cost_plus', root / 'source')
 
             restored = []
+            initial_plans = []
+            prefix_records = json.loads((prefix / (run.RID + '.json')).read_text())['pending_decisions']
             for label in ('normal', 'shadow'):
                 dest = root / label
                 dest.mkdir()
@@ -43,18 +46,22 @@ class ShadowServiceContractTests(TestCase):
                 self.assertFalse(room.finished)
                 self.assertTrue(room.record_decisions)
                 before = list(DecisionStore(dest / 'decisions.sqlite3').iter_decisions(run.RID))
+                self.assertEqual(before, prefix_records)
+                initial_plans.append(dict(room.physical.battery_plans))
                 ids = iter(UUID(int=900000000 + n) for n in range(1, 10000))
                 with mock.patch('arena.decision_data.uuid4', side_effect=lambda: next(ids)), \
                      mock.patch('arena.decision_data.utc_now', return_value='2026-11-02T00:00:00.000+00:00'):
                     room.set_battery_plan('vpp_001', -.02)
                     room.advance_tick()
+                new_records = list(room.pending_decisions)
                 server.save_room(run.RID, room, directory=dest)
                 self.assertFalse(room.pending_decisions, 'new decision evidence must be indexed')
                 reloaded = server.load_room(run.RID, directory=dest, management=Management(dest / 'management.json'))
                 records = list(DecisionStore(dest / 'decisions.sqlite3').iter_decisions(run.RID))
                 self.assertGreater(len(records), len(before))
-                self.assertEqual(records[:len(before)], before)
+                self.assertEqual(records, before + new_records)
                 restored.append((run.fingerprint(room), run.fingerprint(reloaded), records))
+            self.assertEqual(initial_plans[0], initial_plans[1])
             self.assertEqual(restored[0], restored[1])
             self.assertEqual(restored[0][0], restored[0][1])
 
