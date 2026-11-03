@@ -7,7 +7,7 @@ from pathlib import Path
 from arena import server
 from arena.engine_version import ENGINE_FINGERPRINT,require_compatible
 from arena.finished_checkpoint import encode,decode,ROOM_FIELDS,PHYSICAL_FIELDS,JsonCheckpointRecord
-from arena.compact_records import CompactSequence,RecordRange
+from arena.compact_records import CompactSequence,RecordRange,immutable_record
 from arena.contract_book import SyntheticContractBook
 from arena.core import Market
 from arena.npc_arrivals import ArrivalQueue
@@ -119,7 +119,9 @@ def read(archive,checkpoint,directory,prefix_check=None):
   r.physical.rows.append(JsonCheckpointRecord(row))
   if row['day'] not in r.physical._day_rows:r.physical._day_rows[row['day']]=RecordRange(r.physical.rows,step,step)
   r.physical._day_rows[row['day']].stop+=1
- r.interval_ledger=data['interval'];r.monthly_adjustment_ledger=data['monthly'];r.public_spot=data['spot'];r.day_ahead_results=data['day_ahead']
+ r.interval_ledger=[immutable_record(row) for row in data['interval']]
+ r.monthly_adjustment_ledger=[immutable_record(row) for row in data['monthly']]
+ r.public_spot=data['spot'];r.day_ahead_results=data['day_ahead']
  r.settlements={}
  for actor,bills in data['bills'].items():
   if actor not in r.seats:raise ValueError('bill actor mismatch')
@@ -135,6 +137,14 @@ def read(archive,checkpoint,directory,prefix_check=None):
   for row in rows:seq.append_packed(row)
   r.settlement_adjustments[actor]=seq
  r._final_settlements={(actor,day):(cutoff,JsonCheckpointRecord(SettlementResult(**bill))) for actor,day,cutoff,bill in data['final_bills']}
+ # These histories are already immutable: physical/bill JSON records and
+ # adjustment PackedValues freeze on decode; plain ledgers were frozen above.
+ # Derive local append-only watermarks, never trust serialized counters. Without
+ # them the first tail export decodes and repacks the entire committed prefix.
+ r._export_record_counts={'physical':len(r.physical.rows),'interval':len(r.interval_ledger),
+  'monthly':len(r.monthly_adjustment_ledger),
+  **{'settlements:'+actor:len(rows) for actor,rows in r.settlements.items()},
+  **{'adjustments:'+actor:len(rows) for actor,rows in r.settlement_adjustments.items()}}
  if r.clock_cursor()!=body['cursor'] or r.physical.step!=len(r.physical.rows) or len(r.interval_ledger)!=r.physical.step:raise ValueError('economic cursor mismatch')
  r.sync_clock();expected=(r.clock.phase,r.clock.trade_step);r.clock=TrainingClock.restore(data['clock'])
  if (r.clock.phase,r.clock.trade_step)!=expected:raise ValueError('prefix clock mismatch')

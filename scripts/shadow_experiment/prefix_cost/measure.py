@@ -19,6 +19,10 @@ def worker(a):
     from arena.management import Management
     from arena.decision_data import DecisionStore
     from scripts.shadow_experiment import checkpoint as cp
+    if getattr(a, 'reader_file', None):
+        import importlib.util
+        spec=importlib.util.spec_from_file_location('retained_shadow_reader',a.reader_file)
+        cp=importlib.util.module_from_spec(spec);spec.loader.exec_module(cp)
     from scripts.shadow_experiment.run import fingerprint,RID,fullstate
     from scripts.check_long_enterprise import digest
     counts=Counter();stages={};patches=ExitStack()
@@ -29,6 +33,10 @@ def worker(a):
             def wrapped(*args,_fn=original,_label=label,**kw):
                 counts[_label]+=1;return _fn(*args,**kw)
             patches.enter_context(patch.object(owner,name,wrapped))
+    history=None
+    if getattr(a, 'profile', False):
+        from scripts.shadow_experiment.prefix_cost.history_profile import HistoryProfile
+        history=patches.enter_context(HistoryProfile(cp))
     archive=a.output/(RID+'.json');start=time.perf_counter();cpu=time.process_time()
     with patches:
         if a.arm=='full':r=server.load_room(RID,directory=a.output,management=Management(a.output/'management.json'))
@@ -36,6 +44,8 @@ def worker(a):
     end=time.perf_counter();usage=resource.getrusage(resource.RUSAGE_SELF)
     memory={line.split(':')[0]:int(line.split()[1]) for line in Path('/proc/self/status').read_text().splitlines() if line.startswith(('VmHWM:','VmRSS:'))}
     metrics={'arm':a.arm,'counted':a.count,'load_wall_seconds':end-start,'load_cpu_seconds':time.process_time()-cpu,'child_entry_to_ready_seconds':end-PROCESS_ENTRY,'process_cpu_to_ready_seconds':usage.ru_utime+usage.ru_stime,'process_peak_rss_kib_to_ready':usage.ru_maxrss,'post_exec_peak_rss_kib':memory['VmHWM'],'rss_kib_at_ready':memory['VmRSS'],'economic_calls':dict(counts),'scope':'load includes reads, validation, construction, all replay/tail and index; post-exec VmHWM includes imports; legacy ru_maxrss may retain fork-parent floor; oracle and post-operations occur after READY'}
+    if history is not None:metrics['history_profile']=history.result()
+    if getattr(a, 'reader_file', None):metrics['reader_sha256']=hashlib.sha256(a.reader_file.read_bytes()).hexdigest()
     (a.output/'metrics.json').write_text(json.dumps(metrics,indent=2));print('READY',flush=True)
     # Exact original record comparison and full-state hash, outside timed region.
     expected=json.loads((a.fixture/'expected.json').read_text());payload=json.loads(archive.read_text());original_audit=payload['pending_decisions']
@@ -88,4 +98,4 @@ def run(a):
     for path,sha in originals.items():assert hashlib.sha256(Path(path).read_bytes()).hexdigest()==sha
     (a.output/'results.json').write_text(json.dumps({'status':'passed','samples':results,'all_original_files_unchanged':True},indent=2))
 if __name__=='__main__':
-    p=argparse.ArgumentParser();p.add_argument('--worker',action='store_true');p.add_argument('--arm',choices=['full','shadow']);p.add_argument('--fixture',type=Path);p.add_argument('--output',type=Path,required=True);p.add_argument('--count',action='store_true');a=p.parse_args();worker(a) if a.worker else run(a)
+    p=argparse.ArgumentParser();p.add_argument('--worker',action='store_true');p.add_argument('--arm',choices=['full','shadow']);p.add_argument('--fixture',type=Path);p.add_argument('--output',type=Path,required=True);p.add_argument('--count',action='store_true');p.add_argument('--profile',action='store_true');p.add_argument('--reader-file',type=Path);a=p.parse_args();worker(a) if a.worker else run(a)
