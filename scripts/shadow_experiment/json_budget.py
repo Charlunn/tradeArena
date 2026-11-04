@@ -21,6 +21,8 @@ class Budget:
 BODY_BUDGET=Budget()
 WRAPPER_BUDGET=Budget(max_string_bytes=BODY_BUDGET.max_bytes)
 _NUMBER=re.compile(rb'-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?\Z')
+# Skip ordinary string bytes in C; escapes/control bytes still use explicit checks.
+_STRING_SPECIAL=re.compile(rb'["\\\x00-\x1f]')
 _SPACE=b' \t\r\n';_END=b' \t\r\n,]}'
 
 def preflight(raw,budget=BODY_BUDGET):
@@ -63,6 +65,14 @@ def preflight(raw,budget=BODY_BUDGET):
             start=i+1;i=start
             while i<n:
                 if i-start>limit:raise ValueError('JSON field byte budget')
+                # Never scan beyond the first forbidden content byte. A closing
+                # quote at exactly start+limit is valid; one byte later is not.
+                stop=min(n,start+limit+1)
+                special=_STRING_SPECIAL.search(raw,i,stop)
+                if special is None:
+                    if stop<n:raise ValueError('JSON field byte budget')
+                    i=n;break
+                i=special.start()
                 if raw[i]==34:break
                 if raw[i]<32:raise ValueError('JSON string control character')
                 if raw[i]==92:
