@@ -26,12 +26,16 @@ def run(source,out):
   data=out/name;data.mkdir();(data/(RID+'.json')).write_bytes(original);shutil.copy2(source/'management.json',data/'management.json');b=deepcopy(body);change(b);wire=json.dumps(cp.encode(b),separators=(',',':')).encode();(data/'bad.json').write_text(json.dumps({'body':wire.decode(),'sha256':hashlib.sha256(wire).hexdigest()}))
   try:cp.read(data/(RID+'.json'),data/'bad.json',data);raise AssertionError('invalid shadow accepted:'+name)
   except (ValueError,KeyError) as e:reason=str(e)
-  restored=server.load_room(RID,directory=data,management=Management(data/'management.json'));assert fingerprint(restored)==expected['final_hash'];results.append({'case':name,'shadow_rejected':True,'full_replay_equal':True,'reason':reason})
+  assert not (data/'decisions.sqlite3').exists(),'rejected shadow wrote decision index'
+  assert (data/(RID+'.json')).read_bytes()==original,'rejected shadow changed authority'
+  restored=server.load_room(RID,directory=data,management=Management(data/'management.json'));assert fingerprint(restored)==expected['final_hash'];results.append({'case':name,'shadow_rejected':True,'full_replay_equal':True,'no_index_or_archive_write_on_reject':True,'reason':reason})
  for name,bytes_ in [('truncated',(source/'shadow.json').read_bytes()[:100]),('bad_checksum',b'{"body":"{}","sha256":"bad"}')]:
   data=out/name;data.mkdir();(data/(RID+'.json')).write_bytes(original);shutil.copy2(source/'management.json',data/'management.json');(data/'bad.json').write_bytes(bytes_)
   try:cp.read(data/(RID+'.json'),data/'bad.json',data);raise AssertionError('bad data accepted')
   except ValueError:pass
-  r=server.load_room(RID,directory=data,management=Management(data/'management.json'));assert fingerprint(r)==expected['final_hash'];results.append({'case':name,'shadow_rejected':True,'full_replay_equal':True})
+  assert not (data/'decisions.sqlite3').exists(),'rejected shadow wrote decision index'
+  assert (data/(RID+'.json')).read_bytes()==original,'rejected shadow changed authority'
+  r=server.load_room(RID,directory=data,management=Management(data/'management.json'));assert fingerprint(r)==expected['final_hash'];results.append({'case':name,'shadow_rejected':True,'full_replay_equal':True,'no_index_or_archive_write_on_reject':True})
  records=json.loads(original)['pending_decisions']
  for kind in ('partially_indexed','index_unavailable'):
   data=out/kind;data.mkdir();(data/(RID+'.json')).write_bytes(original);shutil.copy2(source/'management.json',data/'management.json')

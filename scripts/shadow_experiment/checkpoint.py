@@ -4,6 +4,7 @@ from datetime import date,timedelta
 from dataclasses import asdict,fields
 from copy import deepcopy
 from pathlib import Path
+from tempfile import NamedTemporaryFile
 from arena import server
 from arena.engine_version import ENGINE_FINGERPRINT,require_compatible
 from arena.finished_checkpoint import encode,decode,ROOM_FIELDS,PHYSICAL_FIELDS,JsonCheckpointRecord
@@ -39,6 +40,8 @@ def manifest(data):
  return {'npc_actors':sorted(data['npc']),'production_actors':sorted(data['production']),'bill_actors':sorted(data['bills']),'physical_rows':len(data['physical_rows']),'interval_rows':len(data['interval']),'events':len(data['market_events']),'bills':{k:len(v) for k,v in data['bills'].items()},'queue_pending':len(data['queue']['pending'])}
 
 def write(r,archive,path):
+ target=Path(path);authority=Path(archive)
+ if target.resolve()==authority.resolve() or (target.exists() and target.samefile(authority)):raise ValueError('checkpoint target aliases authoritative archive')
  boundary(r);raw=read_document(archive,BODY_BUDGET);require_compatible(raw)
  if raw['commands']!=r.commands or raw['clock_cursor']!=r.clock_cursor():raise ValueError('not committed boundary')
  data={'room':{k:getattr(r,k) for k in ROOM_FIELDS},'physical':{k:getattr(r.physical,k) for k in PHYSICAL_FIELDS},
@@ -52,10 +55,17 @@ def write(r,archive,path):
  body={'schema':SCHEMA,'engine':ENGINE_FINGERPRINT,'prefix_count':len(raw['commands']),'prefix_hash':digest(raw['commands']),'config_hash':config_digest(raw),'cursor':r.clock_cursor(),'manifest':manifest(data),'prefix_outbox_ids':[x['id'] for x in raw['pending_decisions']],'data':data}
  encoded=encode_document(body,BODY_BUDGET)
  serialized=dumps_document({'sha256':hashlib.sha256(encoded).hexdigest(),'body':encoded.decode()},WRAPPER_BUDGET)
- target=Path(path);temporary=target.with_suffix('.tmp')
- with temporary.open('wb') as stream:
-  stream.write(serialized);stream.flush();os.fsync(stream.fileno())
- temporary.replace(target);return body
+ # Each publication owns its temporary inode. A fixed .tmp name can alias the
+ # destination/authority or collide with another writer before atomic replace.
+ temporary=None
+ try:
+  with NamedTemporaryFile(mode='wb',dir=target.parent,prefix=target.name+'.',suffix='.tmp',delete=False) as stream:
+   temporary=Path(stream.name)
+   stream.write(serialized);stream.flush();os.fsync(stream.fileno())
+  temporary.replace(target)
+ finally:
+  if temporary is not None:temporary.unlink(missing_ok=True)
+ return body
 
 def tail(r,c):
  k=c['type']
