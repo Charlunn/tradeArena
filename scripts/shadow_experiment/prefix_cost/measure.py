@@ -42,11 +42,26 @@ def worker(a):
         if a.arm=='full':r=server.load_room(RID,directory=a.output,management=Management(a.output/'management.json'))
         else:r=cp.read(archive,a.fixture/'shadow.json',a.output)
     end=time.perf_counter();usage=resource.getrusage(resource.RUSAGE_SELF)
-    memory={line.split(':')[0]:int(line.split()[1]) for line in Path('/proc/self/status').read_text().splitlines() if line.startswith(('VmHWM:','VmRSS:'))}
+    memory={line.split(':')[0]:int(line.split()[1]) for line in Path('/proc/self/status').read_text().splitlines() if line.startswith(('VmHWM:','VmRSS:','Threads:'))}
     metrics={'arm':a.arm,'counted':a.count,'load_wall_seconds':end-start,'load_cpu_seconds':time.process_time()-cpu,'child_entry_to_ready_seconds':end-PROCESS_ENTRY,'process_cpu_to_ready_seconds':usage.ru_utime+usage.ru_stime,'process_peak_rss_kib_to_ready':usage.ru_maxrss,'post_exec_peak_rss_kib':memory['VmHWM'],'rss_kib_at_ready':memory['VmRSS'],'economic_calls':dict(counts),'scope':'load includes reads, validation, construction, all replay/tail and index; post-exec VmHWM includes imports; legacy ru_maxrss may retain fork-parent floor; oracle and post-operations occur after READY'}
     if history is not None:metrics['history_profile']=history.result()
     if getattr(a, 'reader_file', None):metrics['reader_sha256']=hashlib.sha256(a.reader_file.read_bytes()).hexdigest()
     (a.output/'metrics.json').write_text(json.dumps(metrics,indent=2));print('READY',flush=True)
+    # Diagnostic inspection is after READY, outside the timed recovery. It does
+    # not limit any library or change the process environment in this worker.
+    metrics['process_threads_at_ready']=memory.get('Threads')
+    metrics['thread_environment']={key:os.environ.get(key) for key in
+        ('OPENBLAS_NUM_THREADS','OMP_NUM_THREADS','MKL_NUM_THREADS','VECLIB_MAXIMUM_THREADS','NUMEXPR_NUM_THREADS')}
+    metrics['resource_usage_to_ready']={key:getattr(usage,key) for key in
+        ('ru_minflt','ru_majflt','ru_nvcsw','ru_nivcsw')}
+    try:
+        from threadpoolctl import threadpool_info
+        metrics['thread_pools_after_ready']=[{key:pool.get(key) for key in
+            ('user_api','internal_api','num_threads','prefix','version','threading_layer','architecture')}
+            for pool in threadpool_info()]
+    except ImportError:
+        metrics['thread_pools_after_ready']={'unavailable':'threadpoolctl not installed'}
+    (a.output/'metrics.json').write_text(json.dumps(metrics,indent=2))
     # Exact original record comparison and full-state hash, outside timed region.
     expected=json.loads((a.fixture/'expected.json').read_text());payload=json.loads(archive.read_text());original_audit=payload['pending_decisions']
     audits=list(DecisionStore(a.output/'decisions.sqlite3').iter_decisions(RID));assert audits==original_audit
