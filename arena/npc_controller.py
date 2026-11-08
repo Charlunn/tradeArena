@@ -5,6 +5,7 @@ prices and own production plans, never unreleased physical outcomes.
 """
 from dataclasses import replace
 from datetime import timedelta
+from decimal import Decimal, ROUND_CEILING, ROUND_FLOOR
 from hashlib import sha256
 from math import floor
 
@@ -187,6 +188,101 @@ def trace_plan_block(room, actor_id, profile, remaining, reason, day=None):
          "company_id": policy_identity(room, actor_id), "attention": profile.attention})
 
 
+def _visible_execution(room, actor_id, day, hour, own, observation, remaining):
+    """A bounded fill at one participant-visible, external best-price level.
+
+    This is a fresh opt-in execution policy, not a probability assigned to an
+    old quote. The baseline is confirmed contracts and cash with no NEW fill.
+    Only same-side continuous orders supplied by the caller may be cancelled.
+    """
+    if observation is None:
+        return None
+    side = observation.side
+    opposite = [order for order in room.market.orders_for(day, hour)
+                if order.status == "open" and order.market_type == "continuous"
+                and order.agent_id != actor_id and order.side != side
+                and order.remaining_mwh > 0.]
+    if not opposite:
+        return None
+    best = (min if side == "buy" else max)(order.price for order in opposite)
+    # Existing marketable orders already have priority. Do not cancel them to
+    # recreate the same opportunity at the back of the queue.
+    if any(order.price >= best if side == "buy" else order.price <= best for order in own):
+        return "retain_marketable"
+    charge = int(bool(own) and room.rules.count_cancel) + int(room.rules.count_submit)
+    if remaining < charge:
+        return None
+    tick = Decimal("0.0001")
+    rounding = ROUND_CEILING if side == "buy" else ROUND_FLOOR
+    crossing = Decimal(str(best)).quantize(tick, rounding=rounding)
+    if not Decimal(str(room.rules.fusion_price_min)) <= crossing <= Decimal(str(room.rules.fusion_price_max)):
+        return None
+    price = float(crossing)
+    crossed = [order for order in opposite
+               if (order.price <= price if side == "buy" else order.price >= price)]
+    # Off-grid quotes can make one tick cross several levels. Price priority
+    # still proves a best-level fill; time priority cannot do so without its
+    # private queue sequence, which is not a participant-visible observation.
+    if room.rules.matching_priority == "time_price" and any(order.price != best for order in crossed):
+        return None
+    depth = sum(order.remaining_mwh for order in opposite if order.price == best)
+    cancelled = sum(order.remaining_mwh for order in own)
+    # Auction orders and opposite-side orders survive this amendment and still
+    # reserve their genuine gross/position capacity.
+    cancelled_ids = {order.id for order in own}
+    actor_orders = [order for order in room.market.orders_for(day, hour)
+                    if order.agent_id == actor_id]
+    working = sum(order.remaining_mwh for order in actor_orders
+                  if order.status == "open" and order.side == side
+                  and order.id not in cancelled_ids)
+    gross = sum(order.quantity_mwh - order.remaining_mwh +
+                (order.remaining_mwh if order.status == "open" and order.id not in cancelled_ids else 0.)
+                for order in actor_orders)
+    limit = min(observation.quantity_limit_mwh - working, depth,
+                room.rules.max_order_quantity_mwh, room.rules.max_hourly_gross_mwh - gross)
+    # Real rooms expose the same own forecast and position bounds as the manual
+    # entry validator. Lightweight adapters still receive the final atomic check.
+    if hasattr(room, "_forecast"):
+        actor_side = room.participants[actor_id].side
+        position = sum(observation.contracts_mwh)
+        forecast = room._forecast(actor_id, day, hour)
+        if side == "buy":
+            ceiling = forecast * room.rules.max_user_contract_to_forecast_ratio
+            limit = min(limit, ceiling - position - working)
+        elif actor_side == "sell":
+            floor_position = -forecast * room.rules.max_user_contract_to_forecast_ratio
+            limit = min(limit, position - floor_position - working)
+        elif hasattr(room, "_baseline"):
+            floor_position = room._baseline(actor_id, day, hour) - forecast * .25
+            limit = min(limit, position - floor_position - working)
+    limit = floor((max(0., limit) + 1e-10) * 1000) / 1000
+    if limit < max(.001, cancelled - 1e-9):
+        return None
+    # Mirror the engine's actual configured price and six-decimal trade ledger.
+    # Scoring the crossing quote instead would misprice midpoint/resting fills.
+    execution = (best if room.rules.execution_price == "resting" else
+                 price if room.rules.execution_price == "incoming" else (best + price) / 2)
+    execution = round(execution, 6)
+    if not observation.min_contract_price <= execution <= observation.max_contract_price:
+        return None
+    observation = replace(observation, quote_price=execution,
+                          quantity_limit_mwh=limit, working_same_side_mwh=0.,
+                          minimum_quantity_mwh=min(observation.minimum_quantity_mwh, limit))
+    baseline = score_hedge(observation, 0., room.spot_rules)
+    choice = choose_hedge(observation, room.spot_rules, actions_remaining=remaining)
+    quantity = floor((choice.quantity_mwh + 1e-10) * 1000) / 1000
+    if quantity < max(observation.minimum_quantity_mwh, cancelled - 1e-9):
+        return None  # Never trade a tiny fill for a larger useful pending plan.
+    actual = score_hedge(observation, quantity, room.spot_rules)
+    if baseline.objective_yuan is None or actual.objective_yuan is None:
+        return None
+    improvement = baseline.objective_yuan - actual.objective_yuan
+    if improvement <= 1e-6:
+        return None
+    return improvement / 1000, {"delivery_day": day, "period": hour, "side": side,
+                                "price": price, "quantity_mwh": quantity}
+
+
 def _revise_plan(room, actor_id, eligible, profile, state, remaining):
     """One material amendment per attended round; retain queue position otherwise.
 
@@ -198,6 +294,7 @@ def _revise_plan(room, actor_id, eligible, profile, state, remaining):
     if profile.attention == "opening" or sum(state.revisions.values()) >= cap:
         return 0
     candidates = []
+    visible = getattr(room, "physical_options", {}).get("npc_execution_protocol") == "visible-book-v1"
     for day in eligible:
         if day.isoformat() not in state.attempted_maturities:
             continue
@@ -208,6 +305,11 @@ def _revise_plan(room, actor_id, eligible, profile, state, remaining):
             planned = room.planned_meter_hourly(actor_id, day, hour)
             position = room._position(actor_id, day, hour)
             side = room.participants[actor_id].side
+            if visible:
+                # Two-way actors amend only their current exposure direction;
+                # own opposite-side liquidity is neither a target nor a fill.
+                effective_side = side if side in {"buy", "sell"} else "buy" if planned >= position else "sell"
+                own = [order for order in own if order.side == effective_side]
             no_exposure = ((side == "buy" and planned <= position + .001) or
                            (side == "sell" and planned >= position - .001) or
                            (side == "both" and abs(planned - position) < .001))
@@ -227,6 +329,14 @@ def _revise_plan(room, actor_id, eligible, profile, state, remaining):
             adverse_pending = 0.
             old_score = None
             observation = assessment.get("observation")
+            if visible:
+                execution = _visible_execution(room, actor_id, day, hour, own, observation, remaining)
+                if execution == "retain_marketable":
+                    continue
+                if execution is not None:
+                    priority, visible_proposal = execution
+                    candidates.append((priority, day, hour, own, visible_proposal))
+                    continue
             if own and observation is not None:
                 # Revalue the ACTUAL remaining old orders, not a newly rejected
                 # quote. Include signed cash as well as quantity, even if both

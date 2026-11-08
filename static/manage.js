@@ -50,11 +50,11 @@
     const delivery=clock.phase==='delivery';
     $('manage-tick').hidden=!delivery;
     $('manage-day').hidden=!delivery;
-    const enterprise=room.npc_mode==='enterprise';
-    $('manage-ai').hidden=enterprise||delivery;
-    $('manage-ai').disabled=running||enterprise||delivery;
-    $('npc-clock-hint').hidden=!enterprise;
-    $('npc-clock-hint').textContent=enterprise?'企业 NPC 随共享比赛时钟自动决策：手动模式请点“推进一步”，定时模式请恢复时钟。':'';
+    const enterprise=room.npc_mode==='enterprise',staggered=room.npc_attention_protocol==='staggered-baseline-v1';
+    $('manage-ai').hidden=enterprise||staggered||delivery;
+    $('manage-ai').disabled=running||enterprise||staggered||delivery;
+    $('npc-clock-hint').hidden=!(enterprise||staggered);
+    $('npc-clock-hint').textContent=enterprise?'企业 NPC 随共享比赛时钟自动决策：手动模式请点“推进一步”，定时模式请恢复时钟。':staggered?'基础策略 NPC 随共享比赛时钟分散参与各交割日：手动模式请点“推进一步”，定时模式请恢复时钟。':'';
     $('manage-tick').disabled=running;
     $('manage-day').disabled=running;
     if(trainingBusy||trainingOperation?.read())clockButtons.forEach(id=>$(id).disabled=true);
@@ -256,6 +256,7 @@
   async function roomAction(action,body,retrying=false){
     if(isLeaving())throw new Error('正在退出登录，本页操作已停止。');
     if(action==='ai-round'&&overview?.room?.npc_mode==='enterprise')throw new Error('企业 NPC 随共享时钟自动决策，请使用“推进一步”或恢复时钟。');
+    if(action==='ai-round'&&overview?.room?.npc_attention_protocol==='staggered-baseline-v1')throw new Error('基础策略 NPC 随共享时钟分散参与，请使用“推进一步”或恢复时钟。');
     const session=overview?.room_session;if(!session)throw new Error('请先创建培训房间');
     const progression=window.TrainingOperation.actions.has(action);
     const pending=progression?(retrying?trainingOperation.repeat():trainingOperation.begin(action,body||{})):null;

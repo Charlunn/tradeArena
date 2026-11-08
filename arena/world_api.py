@@ -235,11 +235,15 @@ def create(server, data, account, body):
     if type(body.get("scripted_opponent", True)) is not bool: raise ValueError("NPC开关须为布尔值")
     if end is None and horizon == 1 and rules.trading_weekdays_only and start.weekday() >= 5:
         raise ValueError("单交割日训练的起始交易日不能是休市日，请选择工作日交易日的D+2交割日期")
+    physical_options = {"scenario": scenario, "npc_enabled": body.get("scripted_opponent", True),
+                        "synthetic_mixed_generation": True}
+    if physical_options["npc_enabled"]:
+        physical_options["npc_attention_protocol"] = "staggered-baseline-v1"
     room = TrainingRoom(rules, start, server.strict_int(body.get("seed", 42)),
                         token_hash(Management.room_token(data, rid, account["username"])), token_hash(token_urlsafe(24)),
                         clock_options=body.get("clock", {"mode":"timed", "preparation_seconds":60, "auto_continue":True}), horizon_days=server.strict_int(horizon) if horizon is not None else None,
                         training_end_day=end,
-                        physical_options={"scenario": scenario, "npc_enabled": bool(body.get("scripted_opponent", True)), "synthetic_mixed_generation": True})
+                        physical_options=physical_options)
     room.managed, room.room_id, room.record_decisions = True, rid, True
     server.save_room(rid, room); server.ROOMS[rid] = room; data["room_id"] = rid
     for a in data["accounts"].values():

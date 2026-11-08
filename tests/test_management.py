@@ -230,7 +230,19 @@ class ManagementWorkflowTest(unittest.TestCase):
                          token=first["room_session"]["token"])
                 self.assertEqual(invalid_day.exception.code, 400)
                 invalid_day.exception.close()
-                call(f"/api/rooms/{room['room']['id']}/ai-round", {}, room["room_session"]["token"])
+                current = arena_server.ROOMS[room['room']['id']]
+                self.assertEqual(current.physical_options['npc_attention_protocol'],
+                                 'staggered-baseline-v1')
+                before = (current.current_point, len(current.commands), len(current.market.events))
+                with self.assertRaises(HTTPError) as extra_round:
+                    call(f"/api/rooms/{room['room']['id']}/ai-round", {}, room["room_session"]["token"])
+                self.assertEqual(extra_round.exception.code, 400)
+                extra_round.exception.close()
+                current = arena_server.ROOMS[room['room']['id']]
+                self.assertEqual((current.current_point, len(current.commands),
+                                  len(current.market.events)), before)
+                call(f"/api/rooms/{room['room']['id']}/clock-step",
+                     {'expected_cursor': current.clock_cursor()}, room["room_session"]["token"])
                 report = call("/api/manage/decision-report", token=admin)
                 self.assertGreater(report["summary"]["by_controller"].get("ai", 0), 0)
                 self.assertGreaterEqual(report["summary"]["by_controller"].get("organizer", 0), 1)

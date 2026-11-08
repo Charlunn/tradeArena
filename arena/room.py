@@ -29,6 +29,7 @@ from .spot_rules import load_spot_rules_for_date
 from .decision_data import new_record
 from .training_clock import TrainingClock
 from .compact_records import CompactSequence, PackedValue, plain_records
+from .baseline_attention import PROTOCOL as BASELINE_ATTENTION_PROTOCOL, attention_point, round_at_point
 
 
 def token_hash(token: str) -> str:
@@ -154,6 +155,17 @@ class TrainingRoom:
             resolved_physical_options = deepcopy(resolved_physical_options)
         if resolved_physical_options.get("weather_forecast_protocol") not in (None,"immutable-weather-v1"):
             raise ValueError("unsupported weather forecast protocol")
+        attention_protocol = resolved_physical_options.get("npc_attention_protocol")
+        execution_protocol = resolved_physical_options.get("npc_execution_protocol")
+        if attention_protocol not in (None, BASELINE_ATTENTION_PROTOCOL):
+            raise ValueError("unsupported NPC attention protocol")
+        if execution_protocol not in (None, "visible-book-v1"):
+            raise ValueError("unsupported NPC execution protocol")
+        enterprise_policy = resolved_physical_options.get("npc_policy") == "enterprise-reconstruction-v1"
+        if attention_protocol is not None and enterprise_policy:
+            raise ValueError("baseline attention protocol is incompatible with enterprise NPC policy")
+        if execution_protocol is not None and not enterprise_policy:
+            raise ValueError("visible-book execution protocol requires enterprise NPC policy")
         quantity_scale = max(1., scale / 20.) * quantity_multiplier
         # Saved rules already contain absolute limits. Mark the frozen settings
         # so archive reload/practice cloning cannot apply the scale twice.
@@ -332,6 +344,10 @@ class TrainingRoom:
     def uses_enterprise_arrivals(self) -> bool:
         return (self.physical_options.get("npc_policy") == "enterprise-reconstruction-v1" and
                 self.physical_options.get("npc_arrivals") is True)
+
+    @property
+    def uses_staggered_baseline(self) -> bool:
+        return self.physical_options.get("npc_attention_protocol") == BASELINE_ATTENTION_PROTOCOL
 
     def advance_arrivals(self, target: int, before_tie: str | None = None) -> int:
         """Journal one externally admitted frontier, not its internal NPC events."""
@@ -958,7 +974,22 @@ class TrainingRoom:
             return run_enterprise_round(self, round_number)
         return self._legacy_ai_orders(round_number)
 
-    def _legacy_ai_orders(self, round_number: int) -> int:
+    def _dispatch_baseline_attention(self) -> int:
+        """Attend once per point without adding rounds, hours, or maturities."""
+        if (not self.uses_staggered_baseline or not self.started or self.finished or
+                self.last_ai_point == self.current_point):
+            return 0
+        logical_round = round_at_point(self.current_point)
+        if logical_round is None:
+            return 0
+        self.last_ai_point = self.current_point
+        self.ai_rounds_today = max(self.ai_rounds_today, logical_round)
+        active = self._active_ai() if self.npc_enabled else set()
+        due = {actor for actor in active
+               if attention_point(self.seed, self.trading_day, actor, logical_round) == self.current_point}
+        return self._legacy_ai_orders(logical_round, actor_ids=due)
+
+    def _legacy_ai_orders(self, round_number: int, actor_ids: set[str] | None = None) -> int:
         day = self.earliest_delivery
         if (day is None or not self.market.is_trading_day or not self.started or
                 self.finished or not 40 <= self.current_point < 60):
@@ -966,6 +997,8 @@ class TrainingRoom:
         eligible_days = [day + timedelta(days=i) for i in range((self.month_end-day).days+1)]
         placed = 0
         active = self._active_ai() if self.npc_enabled else set()
+        if actor_ids is not None:
+            active = active.intersection(actor_ids)
         history = tuple(self.public_spot.get(self.trading_day.isoformat(), []))
         for period in range(self.rules.periods_per_day):
             arrivals = sorted(active, key=lambda key: _rng(self.seed, self.trading_day, period,
@@ -1034,7 +1067,8 @@ class TrainingRoom:
         return placed
 
     def ai_round(self) -> int:
-        if self.physical_options.get("npc_policy") == "enterprise-reconstruction-v1":
+        if (self.physical_options.get("npc_policy") == "enterprise-reconstruction-v1" or
+                self.uses_staggered_baseline):
             raise ValueError("NPC attendance follows the shared training clock; advance that clock instead")
         if not self.started or self.finished:
             raise ValueError("room is not trading")
@@ -1101,7 +1135,9 @@ class TrainingRoom:
         self.current_point += 1
         if self.current_point < 96:
             interval = self.rules.points_per_period * 2
-            if (not self.uses_enterprise_arrivals and 40 <= self.current_point < 60 and
+            if self.uses_staggered_baseline:
+                self._dispatch_baseline_attention()
+            elif (not self.uses_enterprise_arrivals and 40 <= self.current_point < 60 and
                     not (self.clock.preparation_seconds > 0 and self.current_point == 40) and
                     (self.physical_options.get("npc_policy") == "enterprise-reconstruction-v1" or
                      self.current_point == 10 * self.rules.points_per_period + 1 or

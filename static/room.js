@@ -86,7 +86,7 @@ const isLeaving=()=>window.TrainingOperation.isLeaving();
 const routeParams=new URLSearchParams(location.search);
 const requestedRoom=routeParams.get('room')||routeParams.get('room_id');
 const requestedHour=routeParams.has('hour')?Math.max(0,Math.min(23,Number(routeParams.get('hour'))||0)):null;
-const state = {session:null, room:null, lobby:null, selectedDay:routeParams.get('delivery_day')||null, selectedPeriod:requestedHour, busy:false, username:null, pendingAttempt:null, polling:false};
+const state = {session:null, room:null, lobby:null, selectedDay:routeParams.get('delivery_day')||null, followMaturity:null, selectionRevision:0, selectedPeriod:requestedHour, busy:false, username:null, pendingAttempt:null, polling:false};
 function isScheduledTradingDay(room) {
   if(typeof room.is_trading_day==='boolean')return room.is_trading_day;
   const rules = state.meta?.default_rules;
@@ -97,8 +97,26 @@ function isScheduledTradingDay(room) {
 }
 const marketState = room => room.finished?'completed':!room.started?'waiting':room.clock?.phase&&room.clock.phase!=='trading'?room.clock.phase:!isScheduledTradingDay(room)?'non_trading_day':!room.earliest_delivery?'no_delivery_window':'open';
 const marketLabel = room => ({completed:'已结束',waiting:'待开赛',preparation:'开赛准备',delivery:'物理交割中',review:'复核与日结算',non_trading_day:'休市（非交易日）',no_delivery_window:'本交易日无可申报交割日',open:'合约交易中'})[marketState(room)]||'状态待核';
-const isTradeOpen = room => !state.syncUnavailable&&marketState(room)==='open' && !!state.selectedDay && room.selected_delivery_day === state.selectedDay && state.selectedDay >= room.earliest_delivery && state.selectedDay <= room.month_end;
-const canPrepareOrder = room => !state.syncUnavailable && (isTradeOpen(room) || (marketState(room)==='preparation' && isScheduledTradingDay(room) && !!room.earliest_delivery && room.selected_delivery_day===state.selectedDay && state.selectedDay>=room.earliest_delivery && state.selectedDay<=room.month_end));
+function validDeliveryDate(day){
+  if(typeof day!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(day))return false;
+  const time=Date.parse(`${day}T00:00:00Z`);
+  return Number.isFinite(time)&&new Date(time).toISOString().slice(0,10)===day;
+}
+function selectedDayTradable(room){
+  if(!room||!validDeliveryDate(state.selectedDay)||room.selected_delivery_day!==state.selectedDay)return false;
+  // Member snapshots carry the authoritative selected-day decision. Observers
+  // and older servers fall back to the validated public delivery calendar.
+  if(typeof room.selected_day_tradable==='boolean')return room.selected_day_tradable;
+  return validDeliveryDate(room.earliest_delivery)&&validDeliveryDate(room.month_end)&&state.selectedDay>=room.earliest_delivery&&state.selectedDay<=room.month_end;
+}
+const isTradeOpen = room => !state.syncUnavailable&&!!room&&marketState(room)==='open'&&selectedDayTradable(room);
+const canPrepareOrder = room => !state.syncUnavailable&&!!room&&selectedDayTradable(room)&&(marketState(room)==='open'||(marketState(room)==='preparation'&&isScheduledTradingDay(room)));
+function maturityFollowBlocked(){
+  return state.busy||!!state.pendingAttempt||!!$('room-quick-form')||!!$('room-bulk-form')||!!$('auction-form')||!!state.orderModal||!!($('fusion-room-modal')&&!$('fusion-room-modal').hidden);
+}
+function shouldFollowMaturity(room){
+  return state.followMaturity===true&&!room.finished&&room.started&&!maturityFollowBlocked()&&validDeliveryDate(state.selectedDay)&&validDeliveryDate(room.earliest_delivery)&&validDeliveryDate(room.month_end)&&state.selectedDay<room.earliest_delivery&&room.earliest_delivery<=room.month_end;
+}
 let noticeTimer;
 
 function notice(message, error=false, source='action',leavingFeedback=false) {
@@ -219,10 +237,11 @@ function renderOwn(room) {
 }
 
 function render(room) {
-  if(isLeaving())return;
+  if(isLeaving()||(state.selectedDay&&room.selected_delivery_day!==state.selectedDay))return;
   state.room = room;
   restorePending();
   state.selectedDay = room.selected_delivery_day || state.selectedDay || room.earliest_delivery || room.month_end;
+  if(state.followMaturity===null)state.followMaturity=state.selectedDay===room.earliest_delivery;
   if (state.selectedPeriod === null) {
     const forecast = room.own?.forecast_mwh || [];
     const laterActive = forecast.findIndex((quantity, period) => period >= 12 && quantity > 0.05);
@@ -235,9 +254,10 @@ function render(room) {
   const worldLink=$('account-world');if(worldLink){worldLink.hidden=false;const target=new URLSearchParams({room:state.session.id,delivery_day:state.selectedDay,hour:String(state.selectedPeriod??12)});window.ArenaUnit.addTo(target);worldLink.href=`/enterprise?${target}`;}
   const manageLink=$('account-manage');if(manageLink){const target=new URLSearchParams({world:state.session.id,delivery_day:state.selectedDay,hour:String(state.selectedPeriod??12)});window.ArenaUnit.addTo(target);manageLink.href=`/manage?${target}`;}
   $('room-day').textContent = room.trading_day;
-  $('room-status').textContent = `${marketLabel(room)} · 页面每3秒同步一次`;
+  const selectedUnavailable=!selectedDayTradable(room);
+  $('room-status').textContent = `${marketLabel(room)} · 页面每3秒同步一次${selectedUnavailable?' · 所选交割日不可申报，草稿保留；请选择有效交割日。':''}`;
   const next=$('room-next');
-  if(next)next.textContent=!room.own?'组织者当前查看全场盘口；成员用各自账号与主体交易。':!room.started?'主体已就绪，等待组织者开赛；企业工作台可对照计划与合同，交割后产生账单。':room.finished?'本局已结束；交易结果查询查看账单，企业工作台查看赛后复盘。':marketState(room)==='open'?'选择交割日和小时申报；申报不等于成交，“我的交易信息”查看委托、成交与撤销。':'当前不可申报；可查看已有委托、成交与交易结果，等待组织者推进。';
+  if(next)next.textContent=!room.own?'组织者当前查看全场盘口；成员用各自账号与主体交易。':!room.started?'主体已就绪，等待组织者开赛；企业工作台可对照计划与合同，交割后产生账单。':room.finished?'本局已结束；交易结果查询查看账单，企业工作台查看赛后复盘。':selectedUnavailable?(state.followMaturity?'所选交割日不可申报，草稿保留；关闭草稿后可跟随最新交割日，或手动选择有效交割日。':'所选交割日不可申报，草稿保留；请手动选择有效交割日。'):marketState(room)==='open'?'选择交割日和小时申报；申报不等于成交，“我的交易信息”查看委托、成交与撤销。':'当前不可申报；可查看已有委托、成交与交易结果，等待组织者推进。';
   const clockNode=$('room-clock-status');
   if(room.clock){
     const c=room.clock,phase=({waiting:'待开赛',preparation:'开赛准备',trading:'交易阶段',delivery:'交割阶段',review:'复盘与结算'})[c.phase]||'状态待核';
@@ -350,7 +370,7 @@ function openRoomTrade(hour){
 
 function refreshQuickTradeContext(){
   if(isLeaving())return;
-  const bulk=$('room-bulk-form');if(bulk){bulk.querySelector('[type=submit]').disabled=state.busy||!isTradeOpen(state.room);if(marketState(state.room)==='preparation')$('bulk-feedback').textContent='盘前准备：可填写草稿，十点正式开盘后方可申报；草稿不占排队顺序。';}
+  const bulk=$('room-bulk-form');if(bulk){bulk.querySelector('[type=submit]').disabled=!!state.pendingAttempt||state.busy||!isTradeOpen(state.room);if(state.syncUnavailable||!selectedDayTradable(state.room))$('bulk-feedback').textContent='所选交割日尚未同步或不可申报，草稿保留；请核对有效交割日。';else if(marketState(state.room)==='preparation')$('bulk-feedback').textContent='盘前准备：可填写草稿，十点正式开盘后方可申报；草稿不占排队顺序。';else if(!isTradeOpen(state.room))$('bulk-feedback').textContent='当前交易窗口已关闭，草稿保留。';}
   const form=$('room-quick-form');if(!form)return;
   const aligned=form.dataset.day===state.selectedDay&&state.room?.selected_delivery_day===form.dataset.day;
   form.dataset.ready=String(aligned&&!state.syncUnavailable&&isTradeOpen(state.room));
@@ -359,7 +379,7 @@ function refreshQuickTradeContext(){
     $('room-quick-book').innerHTML=q.bookRows;
     $('room-quick-snapshot').textContent=`最后成功同步 ${new Date().toLocaleTimeString('zh-CN')}；公开报价会变化，不保证成交。暂停仅冻结时间，合法窗口的连续竞价仍实时撮合。`;
   }}
-  $('room-quick-window').textContent=form.dataset.ready==='true'?'':marketState(state.room)==='preparation'?'盘前准备：先填好量价，十点开盘后点击确定；草稿不占排队顺序。':'当前日期尚未同步或窗口已关闭，请重新核对后申报。';
+  $('room-quick-window').textContent=form.dataset.ready==='true'?'':state.syncUnavailable||!selectedDayTradable(state.room)?'所选交割日尚未同步或不可申报，草稿保留；请核对有效交割日。':marketState(state.room)==='preparation'?'盘前准备：先填好量价，十点开盘后点击确定；草稿不占排队顺序。':'当前窗口已关闭，草稿保留；请重新核对后申报。';
   updateQuickTradeForm(form);
 }
 
@@ -421,31 +441,58 @@ async function refresh() {
   if (state.polling) return state.readSettled;
   state.polling = true;
   state.readSettled = (async () => {
+    let context;
+    const sameContext=()=>context&&!isLeaving()&&state.session===context.session&&state.session?.id===context.room&&state.session?.token===context.token&&state.username===context.username&&state.room?.own?.seat_id===context.actor&&(state.revision||0)===context.revision;
+    const sameSelection=()=>context.day===state.selectedDay&&context.selectionRevision===(state.selectionRevision||0);
     try {
-      let day;
-      do {
-        day=state.selectedDay;
-        const revision=state.revision||0, room=await fetchRoom(day);
-        if(isLeaving())return false;
-        if (!state.busy && revision===(state.revision||0) && day===state.selectedDay) {
-          const snapshot=JSON.stringify(room),unchanged=!state.syncUnavailable&&state.room===state.lastPolledRoom&&snapshot===state.lastPolledSnapshot;
-          state.syncUnavailable=false;if($('notice').dataset.source==='sync')$('notice').classList.remove('show');
-          if(unchanged){if(window.renderRoomPage)window.renderRoomPage();}
-          else {render(room);state.lastPolledRoom=state.room;state.lastPolledSnapshot=snapshot;}
+      while(!isLeaving()&&state.session&&!state.busy){
+        context={session:state.session,room:state.session.id,token:state.session.token,username:state.username,actor:state.room?.own?.seat_id,revision:state.revision||0,day:state.selectedDay,selectionRevision:state.selectionRevision||0};
+        let room;
+        try{room=await fetchRoom(context.day);}
+        catch(error){
+          if(!sameContext()||state.busy)return false;
+          // A failed obsolete read must not overwrite the newer selection's status.
+          if(!sameSelection())continue;
+          throw error;
         }
-      } while (!isLeaving() && !state.busy && day!==state.selectedDay);
-      return !state.busy;
-    } catch (error) { if(isLeaving())return false;state.syncUnavailable=true;const text=error.restoring?error.message:'连接中断，正在自动重连；当前显示上次同步，操作暂不可用。';$('room-status').textContent=text;document.querySelectorAll('[data-room-trade],[data-room-cancel],#room-bulk,[data-info-cancel],#room-cancel-confirm').forEach(button=>{button.disabled=true;});refreshQuickTradeContext();notice(text,true,'sync');return false; }
+        if(!sameContext()||state.busy)return false;
+        if(!sameSelection())continue;
+        if(context.day&&room.selected_delivery_day!==context.day)throw new Error('交割日快照不一致，请重新同步。');
+        if(shouldFollowMaturity(room)){
+          state.selectedDay=room.earliest_delivery;
+          state.selectionRevision=(state.selectionRevision||0)+1;
+          lockDeliverySelection();
+          // Never relabel the old day's capacity. Only a complete target-day
+          // snapshot may be rendered; a failed target read leaves the lock set.
+          continue;
+        }
+        const snapshot=JSON.stringify(room),unchanged=!state.syncUnavailable&&state.room===state.lastPolledRoom&&snapshot===state.lastPolledSnapshot;
+        state.syncUnavailable=false;if($('notice').dataset.source==='sync')$('notice').classList.remove('show');
+        if(unchanged){if(window.renderRoomPage)window.renderRoomPage();}
+        else {context.actor=room.own?.seat_id;render(room);state.lastPolledRoom=state.room;state.lastPolledSnapshot=snapshot;}
+        return true;
+      }
+      return false;
+    } catch (error) { if(!sameContext())return false;state.syncUnavailable=true;const text=error.restoring?error.message:'连接中断，正在自动重连；当前显示上次同步，操作暂不可用。';$('room-status').textContent=text;document.querySelectorAll('[data-room-trade],[data-room-cancel],#room-bulk,[data-info-cancel],#room-cancel-confirm,#room-order-form button,#auction-form [type=submit]').forEach(button=>{button.disabled=true;});refreshQuickTradeContext();notice(text,true,'sync');return false; }
     finally { state.polling=false; }
   })();
   return state.readSettled;
 }
 
-async function selectDeliveryDay(day) {
-  state.selectedDay=day;
-  const route=new URL(location.href);route.searchParams.set('delivery_day',day);history.replaceState(null,'',route);
-  document.querySelectorAll('[data-room-trade],[data-room-cancel],#room-bulk').forEach(button=>{button.disabled=true;});
+function lockDeliverySelection(){
+  state.syncUnavailable=true;
+  $('room-status').textContent='正在同步所选交割日，操作暂不可用；草稿保留。';
+  document.querySelectorAll('[data-room-trade],[data-room-cancel],#room-bulk,[data-info-cancel],#room-cancel-confirm,#room-order-form button,#auction-form [type=submit]').forEach(button=>{button.disabled=true;});
   refreshQuickTradeContext();
+}
+
+async function selectDeliveryDay(day) {
+  if(isLeaving())return;
+  state.selectedDay=day;
+  state.followMaturity=validDeliveryDate(day)&&day===state.room?.earliest_delivery;
+  state.selectionRevision=(state.selectionRevision||0)+1;
+  const route=new URL(location.href);route.searchParams.set('delivery_day',day);history.replaceState(null,'',route);
+  lockDeliverySelection();
   await refresh();
 }
 
@@ -737,7 +784,8 @@ async function restoreRoomSession() {
     state.stopLive?.();
     state.stopLive=window.connectRoomLive({session:state.session,refresh,blocked:()=>isLeaving()||state.busy,
       onStale:()=>{if(isLeaving())return;state.syncUnavailable=true;refreshQuickTradeContext();$('room-status').textContent='实时连接中断，正在重连；请等待盘口核查完成。';},
-      onReady:()=>{state.syncUnavailable=false;refreshQuickTradeContext();}});
+      // Live readiness cannot clear a newer selection's read lock.
+      onReady:()=>{if(!isLeaving())refreshQuickTradeContext();}});
   } catch(error) {if(isLeaving())return;state.syncUnavailable=true;document.body.dataset.roomSync='unavailable';$('room-status').textContent=`房间连接失败：${error.message}`;notice(`房间连接失败：${error.message}`,true,'sync'); }
 }
 restoreRoomSession();

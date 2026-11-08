@@ -1379,6 +1379,8 @@ class ArenaHandler(BaseHTTPRequestHandler):
                                      "subjects": len(room.seats), "rules_version": room.rules.version,
                                      "scenario": room.physical_options.get("scenario", "normal"), "npc_enabled": room.npc_enabled,
                                      "npc_mode": "enterprise" if room.physical_options.get("npc_policy") == "enterprise-reconstruction-v1" else "baseline",
+                                     "npc_attention_protocol": room.physical_options.get("npc_attention_protocol"),
+                                     "npc_execution_protocol": room.physical_options.get("npc_execution_protocol"),
                                      "physical_quantity_multiplier": room.roster_settings.get("physical_quantity_multiplier", 1),
                                      "clock": room.clock.snapshot(), "clock_cursor": room.clock_cursor(),
                                      "preseason": {"enabled": room.preseason["enabled"], "phase": room.preseason["phase"]}}
@@ -2020,7 +2022,10 @@ class ArenaHandler(BaseHTTPRequestHandler):
                     if not options.get("npc_enabled", True):
                         raise ValueError("企业计划策略不能同时关闭NPC")
                     options.update(npc_policy="enterprise-reconstruction-v1",
-                                   npc_arrivals=True, npc_production_plans=True)
+                                   npc_arrivals=True, npc_production_plans=True,
+                                   npc_execution_protocol="visible-book-v1")
+                elif options.get("npc_enabled", True):
+                    options["npc_attention_protocol"] = "staggered-baseline-v1"
                 seed = strict_int(body.get("seed", 42))
                 room_id = uuid4().hex[:12]
                 host_token = MANAGEMENT.room_token(data, room_id, account["username"])
