@@ -1,0 +1,291 @@
+{
+  "scope": "Synthetic first trading window only; not full-day settlement or real calibration",
+  "cases": [
+    {
+      "seed": 42,
+      "coverage_cap": 0.0,
+      "extra_buyer": false,
+      "opening_buyers": [
+        {
+          "actor": "load_cement_002",
+          "forecast_mwh": 12.0512,
+          "initial_mwh": 0.0,
+          "initial_coverage": 0.0
+        }
+      ],
+      "orders_by_side": {
+        "sell": 90,
+        "buy": 42
+      },
+      "trades": 42,
+      "traded_mwh": 11.559,
+      "physical_hash": "fe243756201919e299c54c156d6001ec8386e401e8ed66d1f3a59d98784a43e8",
+      "invariants": "passed"
+    },
+    {
+      "seed": 42,
+      "coverage_cap": 0.4,
+      "extra_buyer": false,
+      "opening_buyers": [
+        {
+          "actor": "load_cement_002",
+          "forecast_mwh": 12.0512,
+          "initial_mwh": 0.0,
+          "initial_coverage": 0.0
+        }
+      ],
+      "orders_by_side": {
+        "sell": 90,
+        "buy": 42
+      },
+      "trades": 42,
+      "traded_mwh": 10.112,
+      "physical_hash": "fe243756201919e299c54c156d6001ec8386e401e8ed66d1f3a59d98784a43e8",
+      "invariants": "passed"
+    },
+    {
+      "seed": 42,
+      "coverage_cap": 0.8,
+      "extra_buyer": false,
+      "opening_buyers": [
+        {
+          "actor": "load_cement_002",
+          "forecast_mwh": 12.0512,
+          "initial_mwh": 0.0,
+          "initial_coverage": 0.0
+        }
+      ],
+      "orders_by_side": {
+        "sell": 78,
+        "buy": 42
+      },
+      "trades": 42,
+      "traded_mwh": 8.666,
+      "physical_hash": "fe243756201919e299c54c156d6001ec8386e401e8ed66d1f3a59d98784a43e8",
+      "invariants": "passed"
+    },
+    {
+      "seed": 42,
+      "coverage_cap": 0.0,
+      "extra_buyer": true,
+      "opening_buyers": [
+        {
+          "actor": "load_cement_002",
+          "forecast_mwh": 12.0512,
+          "initial_mwh": 0.0,
+          "initial_coverage": 0.0
+        },
+        {
+          "actor": "load_cement_003",
+          "forecast_mwh": 12.0512,
+          "initial_mwh": 0.0,
+          "initial_coverage": 0.0
+        }
+      ],
+      "orders_by_side": {
+        "sell": 90,
+        "buy": 66
+      },
+      "trades": 42,
+      "traded_mwh": 11.559,
+      "physical_hash": "67858e35d642b6c0693cb0baee192d501aa8ebd8c811bf85401ad018d316a1d2",
+      "invariants": "passed"
+    },
+    {
+      "seed": 42,
+      "coverage_cap": 0.4,
+      "extra_buyer": true,
+      "opening_buyers": [
+        {
+          "actor": "load_cement_002",
+          "forecast_mwh": 12.0512,
+          "initial_mwh": 0.0,
+          "initial_coverage": 0.0
+        },
+        {
+          "actor": "load_cement_003",
+          "forecast_mwh": 12.0512,
+          "initial_mwh": 2.84628,
+          "initial_coverage": 0.2361822889006904
+        }
+      ],
+      "orders_by_side": {
+        "sell": 90,
+        "buy": 66
+      },
+      "trades": 42,
+      "traded_mwh": 10.112,
+      "physical_hash": "67858e35d642b6c0693cb0baee192d501aa8ebd8c811bf85401ad018d316a1d2",
+      "invariants": "passed"
+    },
+    {
+      "seed": 42,
+      "coverage_cap": 0.8,
+      "extra_buyer": true,
+      "opening_buyers": [
+        {
+          "actor": "load_cement_002",
+          "forecast_mwh": 12.0512,
+          "initial_mwh": 0.0,
+          "initial_coverage": 0.0
+        },
+        {
+          "actor": "load_cement_003",
+          "forecast_mwh": 12.0512,
+          "initial_mwh": 5.69256,
+          "initial_coverage": 0.4723645778013808
+        }
+      ],
+      "orders_by_side": {
+        "sell": 78,
+        "buy": 45
+      },
+      "trades": 42,
+      "traded_mwh": 8.666,
+      "physical_hash": "67858e35d642b6c0693cb0baee192d501aa8ebd8c811bf85401ad018d316a1d2",
+      "invariants": "passed"
+    },
+    {
+      "seed": 73,
+      "coverage_cap": 0.0,
+      "extra_buyer": false,
+      "opening_buyers": [
+        {
+          "actor": "load_cement_002",
+          "forecast_mwh": 12.0512,
+          "initial_mwh": 0.0,
+          "initial_coverage": 0.0
+        }
+      ],
+      "orders_by_side": {
+        "sell": 90,
+        "buy": 42
+      },
+      "trades": 40,
+      "traded_mwh": 6.886,
+      "physical_hash": "71464616580d815749a9a4c89d9d1448385139cb08c8f6f906b2ed07962047d6",
+      "invariants": "passed"
+    },
+    {
+      "seed": 73,
+      "coverage_cap": 0.4,
+      "extra_buyer": false,
+      "opening_buyers": [
+        {
+          "actor": "load_cement_002",
+          "forecast_mwh": 12.0512,
+          "initial_mwh": 3.795040000000001,
+          "initial_coverage": 0.3149097185342539
+        }
+      ],
+      "orders_by_side": {
+        "sell": 90,
+        "buy": 42
+      },
+      "trades": 40,
+      "traded_mwh": 2.7,
+      "physical_hash": "71464616580d815749a9a4c89d9d1448385139cb08c8f6f906b2ed07962047d6",
+      "invariants": "passed"
+    },
+    {
+      "seed": 73,
+      "coverage_cap": 0.8,
+      "extra_buyer": false,
+      "opening_buyers": [
+        {
+          "actor": "load_cement_002",
+          "forecast_mwh": 12.0512,
+          "initial_mwh": 7.590080000000002,
+          "initial_coverage": 0.6298194370685078
+        }
+      ],
+      "orders_by_side": {
+        "sell": 66
+      },
+      "trades": 0,
+      "traded_mwh": 0,
+      "physical_hash": "71464616580d815749a9a4c89d9d1448385139cb08c8f6f906b2ed07962047d6",
+      "invariants": "passed"
+    },
+    {
+      "seed": 73,
+      "coverage_cap": 0.0,
+      "extra_buyer": true,
+      "opening_buyers": [
+        {
+          "actor": "load_cement_002",
+          "forecast_mwh": 12.0512,
+          "initial_mwh": 0.0,
+          "initial_coverage": 0.0
+        },
+        {
+          "actor": "load_cement_003",
+          "forecast_mwh": 12.0512,
+          "initial_mwh": 0.0,
+          "initial_coverage": 0.0
+        }
+      ],
+      "orders_by_side": {
+        "sell": 90,
+        "buy": 66
+      },
+      "trades": 39,
+      "traded_mwh": 6.713,
+      "physical_hash": "6eebee48b671d21c93d03897920d01f62e0b7ed888f544f49d4aac7150a6d884",
+      "invariants": "passed"
+    },
+    {
+      "seed": 73,
+      "coverage_cap": 0.4,
+      "extra_buyer": true,
+      "opening_buyers": [
+        {
+          "actor": "load_cement_002",
+          "forecast_mwh": 12.0512,
+          "initial_mwh": 3.795040000000001,
+          "initial_coverage": 0.3149097185342539
+        },
+        {
+          "actor": "load_cement_003",
+          "forecast_mwh": 12.0512,
+          "initial_mwh": 3.795040000000001,
+          "initial_coverage": 0.3149097185342539
+        }
+      ],
+      "orders_by_side": {
+        "sell": 90,
+        "buy": 66
+      },
+      "trades": 39,
+      "traded_mwh": 2.6229999999999998,
+      "physical_hash": "6eebee48b671d21c93d03897920d01f62e0b7ed888f544f49d4aac7150a6d884",
+      "invariants": "passed"
+    },
+    {
+      "seed": 73,
+      "coverage_cap": 0.8,
+      "extra_buyer": true,
+      "opening_buyers": [
+        {
+          "actor": "load_cement_002",
+          "forecast_mwh": 12.0512,
+          "initial_mwh": 7.590080000000002,
+          "initial_coverage": 0.6298194370685078
+        },
+        {
+          "actor": "load_cement_003",
+          "forecast_mwh": 12.0512,
+          "initial_mwh": 7.590080000000002,
+          "initial_coverage": 0.6298194370685078
+        }
+      ],
+      "orders_by_side": {
+        "sell": 66
+      },
+      "trades": 0,
+      "traded_mwh": 0,
+      "physical_hash": "6eebee48b671d21c93d03897920d01f62e0b7ed888f544f49d4aac7150a6d884",
+      "invariants": "passed"
+    }
+  ]
+}
