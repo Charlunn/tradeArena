@@ -1,0 +1,9 @@
+test_cap_does_not_change_default_rules (test_coverage_participation.CoverageParticipationTests.test_cap_does_not_change_default_rules) ... ok
+test_control_retains_quiet_market_and_zero_cap_creates_real_buying (test_coverage_participation.CoverageParticipationTests.test_control_retains_quiet_market_and_zero_cap_creates_real_buying) ... ok
+test_extra_buyer_is_distinct_direct_participant (test_coverage_participation.CoverageParticipationTests.test_extra_buyer_is_distinct_direct_participant) ... ok
+test_zero_cap_has_no_initial_exposure (test_coverage_participation.CoverageParticipationTests.test_zero_cap_has_no_initial_exposure) ... ok
+
+----------------------------------------------------------------------
+Ran 4 tests in 1.845s
+
+OK

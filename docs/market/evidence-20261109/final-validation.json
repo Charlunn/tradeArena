@@ -1,0 +1,13 @@
+{
+  "python_pass": 502,
+  "python_seconds": 1114.815,
+  "python_exit": 0,
+  "unique_executed_test_ids": 502,
+  "js_pass": 80,
+  "paired_cases": 12,
+  "repeated_cases": 12,
+  "repeat_byte_equal": true,
+  "restored_focused_tests": 4,
+  "production_changed": false,
+  "browser_new_acceptance": false
+}

@@ -1,0 +1,7 @@
+{
+  "commit": "25d04132fcf038d77cb7b2d5d55aafc0a38543f2",
+  "bundle_sha256": "3ccca425e160d76c084f6afcb69a26b0a13188948e75294af8254ee1dc44d415",
+  "fsck": "passed",
+  "restored_tests": 4,
+  "library_file_id": "libfile_7bdcbf76abc88191b52ebb2f0a5c57f5"
+}
