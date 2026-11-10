@@ -267,6 +267,14 @@ def sample(r, target, label):
                   'earliest_delivery': r.earliest_delivery, 'rows': rows})
 
 
+def baseline_decision_side(observation):
+    """Pinned baseline's hourly side, not a VPP's static 'both' eligibility."""
+    seat = observation['seat']
+    if seat['kind'] == 'vpp':
+        return 'sell' if 18 <= observation['period'] <= 22 else 'buy'
+    return seat['side']
+
+
 def summarize(r, records):
     assessments = [x for x in records if x['kind'] == 'enterprise_assessment']
     reasons = Counter()
@@ -296,7 +304,7 @@ def summarize(r, records):
     waits = Counter()
     for a in records:
         if a['kind'] == 'quote_decision' and a['intent']['action'] == 'wait':
-            obs = a['observation']; sig = obs['ai_private_signal']; side = obs['seat']['side']
+            obs = a['observation']; sig = obs['ai_private_signal']; side = baseline_decision_side(obs)
             if obs['actions_remaining'] <= 0: why = 'quota_exhausted'
             elif (side == 'sell' and sig['reservation_price'] > r.rules.fusion_price_max) or (side == 'buy' and sig['reservation_price'] < r.rules.fusion_price_min): why = 'outside_economic_price_bound'
             elif sig['expected_uncovered_mwh'] <= .001: why = 'no_target_gap'

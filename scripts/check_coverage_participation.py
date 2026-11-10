@@ -1,4 +1,11 @@
-"""Synthetic opening-coverage sensitivity, not a production parameter recommendation."""
+"""Synthetic all-market opening-coverage sensitivity, not parameter calibration.
+
+The cap scales opening portfolios for both buyers and sellers, including VPPs.
+It is not a buyer-only intervention. Equal physical hashes show unchanged physical
+trajectories, not isolated buyer causality: seller exposure and contract reference
+samples can change too. ``opening_buyers`` includes buy-capable bidirectional
+actors; ``permitted_side`` describes eligibility, not a particular hourly decision.
+"""
 from collections import Counter
 from dataclasses import asdict, replace
 from datetime import date, timedelta
@@ -32,10 +39,12 @@ def run(seed, cap, extra_buyer=False):
     target=room.earliest_delivery
     opening=[]
     for p in room.roster:
-        if p.side=='buy':
+        if p.side in {'buy','both'}:
             forecast=sum(room._forecast(p.id,target,h) for h in range(24))
             position=sum(room._position(p.id,target,h) for h in range(24))
-            opening.append({'actor':p.id,'forecast_mwh':forecast,'initial_mwh':position,
+            opening.append({'actor':p.id,'kind':p.kind,'permitted_side':p.side,
+                            'role':'bidirectional_buyer_seller' if p.side=='both' else 'buyer',
+                            'forecast_mwh':forecast,'initial_mwh':position,
                             'initial_coverage':position/forecast if forecast else None})
     while room.current_point<60:
         room.advance_tick()
@@ -43,6 +52,8 @@ def run(seed, cap, extra_buyer=False):
     assert all(t.buyer_id!=t.seller_id for t in room.market.trades)
     assert all(room.market.actions_used(p.id)<=24 for p in room.roster)
     return {'seed':seed,'coverage_cap':cap,'extra_buyer':extra_buyer,'opening_buyers':opening,
+            'coverage_intervention_scope':'all_opening_buyers_and_sellers',
+            'physical_hash_scope':'Physical trajectories excluding settlement references; equality does not isolate buyer causality.',
             'orders_by_side':dict(Counter(o.side for o in room.market.orders.values())),
             'trades':len(room.market.trades),'traded_mwh':sum(t.quantity_mwh for t in room.market.trades),
             'physical_hash':fixture.digest([{k:v for k,v in r.items() if k!='settlement_references'} for r in room.physical.rows]),

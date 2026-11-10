@@ -2,6 +2,21 @@ import unittest
 from scripts.check_coverage_participation import build, run
 
 class CoverageParticipationTests(unittest.TestCase):
+    def test_opening_buyers_include_bidirectional_vpp_with_scope(self):
+        result=run(73,.8)
+        buyers={row['actor']:row for row in result['opening_buyers']}
+        self.assertEqual(set(buyers),{'load_cement_002','vpp_001'})
+        self.assertEqual(buyers['load_cement_002']['kind'],'industrial')
+        self.assertEqual(buyers['load_cement_002']['permitted_side'],'buy')
+        self.assertEqual(buyers['vpp_001']['kind'],'vpp')
+        self.assertEqual(buyers['vpp_001']['permitted_side'],'both')
+        self.assertEqual(buyers['vpp_001']['role'],'bidirectional_buyer_seller')
+        self.assertGreater(buyers['vpp_001']['forecast_mwh'],0)
+        self.assertAlmostEqual(buyers['vpp_001']['initial_coverage'],
+            buyers['vpp_001']['initial_mwh']/buyers['vpp_001']['forecast_mwh'])
+        self.assertEqual(result['coverage_intervention_scope'],'all_opening_buyers_and_sellers')
+        self.assertIn('does not isolate buyer',result['physical_hash_scope'])
+
     def test_zero_cap_has_no_initial_exposure(self):
         room=build(73,0.)
         self.assertTrue(all(not any(r['quantity_mwh']) for r in room.contract_book.records))
