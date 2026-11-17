@@ -76,6 +76,45 @@ class AttendanceCoverageTests(unittest.TestCase):
         with c.attendance('baseline'):
             self.assertEqual(expected,c.hour.room_module.TrainingRoom._active_ai(r))
 
+    def test_partial_endpoints_match_selected_lists(self):
+        f=self.frozen()
+        for fraction,mode in ((0.,'baseline'),(1.,'balanced')):
+            a=c.schedule(f,f[4],'partial',fraction);b=c.schedule(f,f[4],mode)
+            self.assertEqual(a,b)
+
+    def test_partial_retains_baseline_budget_per_layer(self):
+        f=list(self.frozen());f[1]=( ('industrial_per_sector',8),('solar',9) );f=tuple(f)
+        rows=c.schedule(f,f[4],'partial',.5)
+        for day in rows:
+            for layer in day['layers']:
+                budget=layer['quota']//2
+                self.assertEqual(layer['rotation_slots'],budget)
+                self.assertEqual(len(layer['selected']),layer['quota'])
+                self.assertEqual(len(set(layer['selected'])),layer['quota'])
+                self.assertEqual(layer['retained'],layer['baseline_selected'][:layer['quota']-budget])
+                self.assertTrue(set(layer['retained']) <= set(layer['selected']))
+                self.assertLessEqual(len(set(layer['selected'])-set(layer['baseline_selected'])),budget)
+
+    def test_partial_prefix_and_prior_history(self):
+        f=self.frozen();rows=c.schedule(f,f[4],'partial',.5)
+        self.assertEqual(rows[:2],c.schedule(f,date(2026,11,10),'partial',.5))
+        seen={}
+        for day in rows:
+            for actor in day['selected']:
+                self.assertEqual(day['prior_counts'][actor],seen.get(actor,0))
+                seen[actor]=seen.get(actor,0)+1
+
+    def test_partial_invalid_fraction_and_context(self):
+        f=self.frozen()
+        for value in (-.1,1.1,float('nan'),float('inf')):
+            with self.assertRaises(ValueError):c.schedule(f,f[4],'partial',value)
+            with self.assertRaises(ValueError):
+                with c.attendance('partial',value):pass
+        room=self.fake_room()
+        with c.attendance('partial',.5):
+            self.assertEqual(c.hour.room_module.TrainingRoom._active_ai(room),set(c.schedule(f,f[3],'partial',.5)[0]['selected']))
+        self.assertIs(c.hour.room_module.TrainingRoom._active_ai,c.ORIGINAL)
+
     def test_invalid_parameters(self):
         with self.assertRaises(ValueError):c.schedule(self.frozen(),date(2026,11,8),'balanced')
         with self.assertRaises(ValueError):c.schedule(self.frozen(),date(2026,11,9),'unknown')
